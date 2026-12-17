@@ -9,5 +9,6 @@
       "/api/*"
     ]
   },
-  "main": "dist/server/index.js"
+  "main": "dist/server/index.js",
+  "previews": {}
 }
