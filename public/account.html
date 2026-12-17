@@ -241,51 +241,10 @@
 
         <!-- ADMIN SUB-TAB 1: SESSIONS (MAIN) -->
         <div id="admin-pane-sessions">
-          <!-- LOCATION & DEFAULT SETTINGS -->
-          <div class="portal-card">
-            <h3>Location &amp; Schedule Settings</h3>
-            <p class="admin-help">Choose a Howard County Library branch or enter a custom location, and set default spots for weekly Saturdays.</p>
-            <form id="location-form">
-              <div class="portal-row" style="align-items:end;">
-                <div>
-                  <label for="cfg-loc-preset">Tutoring Location</label>
-                  <select id="cfg-loc-preset"></select>
-                </div>
-                <div>
-                  <label for="cfg-default-cap">Default Spots per 30-min Block</label>
-                  <input id="cfg-default-cap" type="number" min="1" max="30" value="4" required>
-                </div>
-              </div>
-              <div id="cfg-preset-preview" class="location-preset-preview"></div>
-              <div id="cfg-custom-loc-fields" class="custom-loc-fields hidden">
-                <div class="portal-row">
-                  <div>
-                    <label for="cfg-loc-name">Custom Location Name</label>
-                    <input id="cfg-loc-name" type="text" placeholder="e.g., Community Center">
-                  </div>
-                  <div>
-                    <label for="cfg-loc-address">Custom Address</label>
-                    <input id="cfg-loc-address" type="text" placeholder="Street address, City, MD ZIP">
-                  </div>
-                </div>
-              </div>
-              <div class="portal-row" style="margin-top:12px; align-items:end;">
-                <div>
-                  <label for="cfg-loc-notes">Room / Arrival Notes (optional)</label>
-                  <input id="cfg-loc-notes" type="text" placeholder="e.g., 2nd floor study tables">
-                </div>
-                <div>
-                  <button class="btn" type="submit" style="width:100%;">Save Settings</button>
-                </div>
-              </div>
-            </form>
-            <div id="location-status" class="msg" role="status" aria-live="polite"></div>
-          </div>
-
-          <!-- CUSTOMIZE A SPECIFIC SATURDAY -->
+          <!-- SPECIFIC SATURDAY SETTINGS (CONDENSED LOCATION + SCHEDULE) -->
           <div class="portal-card">
             <h3>Customize a Specific Saturday</h3>
-            <p class="admin-help">Saturdays open automatically every week using your defaults above. Override spots or location for any specific Saturday here.</p>
+            <p class="admin-help">Saturdays open automatically every week. Pick a Saturday to set its Howard County Library location (or custom address), room notes, and spots per 30-minute block.</p>
             <form id="add-day-form">
               <div class="portal-row" style="align-items:end;">
                 <div>
@@ -293,20 +252,39 @@
                   <select id="admin-date" required></select>
                 </div>
                 <div>
+                  <label for="admin-day-loc-preset">Location</label>
+                  <select id="admin-day-loc-preset"></select>
+                </div>
+                <div>
                   <label for="admin-cap">Spots per 30-min Block</label>
                   <input id="admin-cap" type="number" min="1" max="30" value="4" required>
                 </div>
-                <div>
-                  <label for="admin-day-loc-preset">Location Override</label>
-                  <select id="admin-day-loc-preset"></select>
+              </div>
+              <div id="admin-day-preset-preview" class="location-preset-preview"></div>
+              <div id="admin-day-custom-wrap" class="custom-loc-fields hidden">
+                <div class="portal-row">
+                  <div>
+                    <label for="admin-day-loc-name">Custom Location Name</label>
+                    <input id="admin-day-loc-name" type="text" placeholder="e.g., Community Center">
+                  </div>
+                  <div>
+                    <label for="admin-day-loc-address">Custom Address</label>
+                    <input id="admin-day-loc-address" type="text" placeholder="Street address, City, MD ZIP">
+                  </div>
                 </div>
               </div>
-              <div id="admin-day-custom-wrap" class="custom-loc-fields hidden">
-                <label for="admin-day-location">Custom Location for this Saturday</label>
-                <input id="admin-day-location" type="text" placeholder="e.g., Community Room · 123 Main St, Columbia, MD">
+              <div class="portal-row" style="margin-top:12px; align-items:end;">
+                <div>
+                  <label for="admin-day-notes">Room / Arrival Notes (optional)</label>
+                  <input id="admin-day-notes" type="text" placeholder="e.g., 2nd floor study tables">
+                </div>
+                <div>
+                  <button class="btn" type="submit" style="width:100%;">Save Saturday</button>
+                </div>
               </div>
-              <div style="margin-top:14px;">
-                <button class="btn" type="submit">Save Saturday</button>
+              <div class="portal-checkbox" style="margin-top:14px;">
+                <input id="admin-apply-default" type="checkbox">
+                <label for="admin-apply-default">Also use this location and spot count as the default for all upcoming Saturdays</label>
               </div>
             </form>
             <div id="admin-status" class="msg" role="status" aria-live="polite"></div>
@@ -635,33 +613,60 @@
 
     function populateLibraryDropdowns() {
       const libraryOptions = HOCO_LIBRARIES.map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
-      if ($("cfg-loc-preset")) {
-        $("cfg-loc-preset").innerHTML = libraryOptions + `<option value="custom">Custom location…</option>`;
-      }
       if ($("admin-day-loc-preset")) {
-        $("admin-day-loc-preset").innerHTML = `<option value="default">Use default location</option>` + libraryOptions + `<option value="custom">Custom location…</option>`;
+        $("admin-day-loc-preset").innerHTML = libraryOptions + `<option value="custom">Custom location…</option>`;
       }
       if ($("ws-loc-preset")) {
         $("ws-loc-preset").innerHTML = `<option value="default">Use default location</option>` + libraryOptions + `<option value="custom">Custom location…</option>`;
       }
     }
 
-    function syncConfigLocationControls() {
-      const presetSel = $("cfg-loc-preset");
+    function syncAdminDayLocationControls() {
+      const presetSel = $("admin-day-loc-preset");
       if (!presetSel) return;
       const val = presetSel.value;
       const isCustom = val === "custom";
-      $("cfg-custom-loc-fields").classList.toggle("hidden", !isCustom);
-      $("cfg-preset-preview").classList.toggle("hidden", isCustom);
-      $("cfg-loc-name").required = isCustom;
-      $("cfg-loc-address").required = isCustom;
+      $("admin-day-custom-wrap").classList.toggle("hidden", !isCustom);
+      $("admin-day-preset-preview").classList.toggle("hidden", isCustom);
+      $("admin-day-loc-name").required = isCustom;
+      $("admin-day-loc-address").required = isCustom;
 
       if (!isCustom) {
         const lib = findLibraryPreset(val) || HOCO_LIBRARIES[0];
-        $("cfg-loc-name").value = lib.name;
-        $("cfg-loc-address").value = lib.address;
-        $("cfg-preset-preview").innerHTML = `<strong>${esc(lib.name)}</strong> · ${esc(lib.address)}`;
+        $("admin-day-loc-name").value = lib.name;
+        $("admin-day-loc-address").value = lib.address;
+        $("admin-day-preset-preview").innerHTML = `<strong>${esc(lib.name)}</strong> · ${esc(lib.address)}`;
       }
+    }
+
+    function loadAdminDayFormForDate(date) {
+      if (!$("admin-day-loc-preset")) return;
+      const override = sessionDocsByDate.get(date);
+      const cap = override?.slots?.[TIME_SLOTS[0]] ?? siteConfig.defaultCapacity ?? 4;
+      $("admin-cap").value = cap;
+
+      const locPreset = override?.locationPreset || (!override?.location ? siteConfig.locationPreset : "");
+      const locName = override?.locationName || (!override?.location ? siteConfig.locationName : "");
+      const locAddr = override?.locationAddress || (!override?.location ? siteConfig.locationAddress : "");
+      const locNotes = override?.locationNotes !== undefined ? override.locationNotes : (siteConfig.locationNotes || "");
+
+      const matched = findLibraryPreset(locPreset) || findLibraryPreset(locName)
+        || (override?.location ? HOCO_LIBRARIES.find((l) => override.location.toLowerCase().startsWith(l.name.toLowerCase())) : null);
+
+      if (matched && locPreset !== "custom") {
+        $("admin-day-loc-preset").value = matched.id;
+      } else if (override?.location && !locName) {
+        $("admin-day-loc-preset").value = "custom";
+        const parts = override.location.split("·").map((p) => p.trim());
+        $("admin-day-loc-name").value = parts[0] || override.location;
+        $("admin-day-loc-address").value = parts.slice(1).join(" · ") || "";
+      } else {
+        $("admin-day-loc-preset").value = "custom";
+        $("admin-day-loc-name").value = locName || "";
+        $("admin-day-loc-address").value = locAddr || "";
+      }
+      $("admin-day-notes").value = locNotes;
+      syncAdminDayLocationControls();
     }
 
     function applyLocationUI() {
@@ -670,30 +675,11 @@
         ? `${siteConfig.locationAddress} · ${siteConfig.locationNotes}`
         : siteConfig.locationAddress;
       $("intro-location-address").textContent = addrLine || DEFAULT_CONFIG.locationAddress;
-
-      // Sync Admin Location Settings form
-      if ($("cfg-loc-preset")) {
-        const matched = findLibraryPreset(siteConfig.locationPreset) || findLibraryPreset(siteConfig.locationName);
-        if (matched && siteConfig.locationPreset !== "custom") {
-          $("cfg-loc-preset").value = matched.id;
-        } else {
-          $("cfg-loc-preset").value = "custom";
-          $("cfg-loc-name").value = siteConfig.locationName || "";
-          $("cfg-loc-address").value = siteConfig.locationAddress || "";
-        }
-        $("cfg-loc-notes").value = siteConfig.locationNotes || "";
-        $("cfg-default-cap").value = siteConfig.defaultCapacity || DEFAULT_CONFIG.defaultCapacity;
-        syncConfigLocationControls();
-      }
     }
 
     populateLibraryDropdowns();
-    $("cfg-loc-preset").onchange = syncConfigLocationControls;
-    $("admin-day-loc-preset").onchange = () => {
-      const isCustom = $("admin-day-loc-preset").value === "custom";
-      $("admin-day-custom-wrap").classList.toggle("hidden", !isCustom);
-      $("admin-day-location").required = isCustom;
-    };
+    $("admin-day-loc-preset").onchange = syncAdminDayLocationControls;
+    $("admin-date").onchange = () => loadAdminDayFormForDate($("admin-date").value);
     $("ws-loc-preset").onchange = () => {
       const isCustom = $("ws-loc-preset").value === "custom";
       $("ws-custom-loc-wrap").classList.toggle("hidden", !isCustom);
@@ -1005,6 +991,7 @@
       $("date-select").value = (prevDate && upcomingSats.some((s) => s.date === prevDate)) ? prevDate : closestSat;
       $("admin-date").value = (prevCustomizeDate && upcomingSats.some((s) => s.date === prevCustomizeDate)) ? prevCustomizeDate : closestSat;
       $("admin-date-select").value = (prevAdminDate && allSaturdays.some((s) => s.date === prevAdminDate)) ? prevAdminDate : closestSat;
+      loadAdminDayFormForDate($("admin-date").value);
       if ($("ws-date") && !$("ws-date").value) {
         $("ws-date").value = closestSat;
       }
@@ -1461,37 +1448,6 @@
       });
     }
 
-    // ADMIN: Location & Default Settings (Howard County library presets + Custom)
-    $("location-form").onsubmit = async (e) => {
-      e.preventDefault();
-      const presetVal = $("cfg-loc-preset").value;
-      const isCustom = presetVal === "custom";
-      const presetLib = !isCustom ? findLibraryPreset(presetVal) : null;
-      const locationName = isCustom ? $("cfg-loc-name").value.trim() : (presetLib?.name || DEFAULT_CONFIG.locationName);
-      const locationAddress = isCustom ? $("cfg-loc-address").value.trim() : (presetLib?.address || DEFAULT_CONFIG.locationAddress);
-      const locationNotes = $("cfg-loc-notes").value.trim();
-      const defaultCapacity = parseInt($("cfg-default-cap").value, 10) || 4;
-      if (!locationName || !locationAddress) {
-        setMsg("location-status", "Please enter both a location name and address.", true);
-        return;
-      }
-      try {
-        await setDoc(doc(db, "sessions", CONFIG_DOC_ID), {
-          type: "config",
-          locationPreset: isCustom ? "custom" : presetVal,
-          locationName,
-          locationAddress,
-          locationNotes,
-          defaultCapacity,
-          updatedAt: serverTimestamp()
-        }, { merge: true });
-        setMsg("location-status", `Saved location (${locationName}) and default schedule settings!`);
-        await loadScheduleAndWorkshops();
-      } catch (err) {
-        setMsg("location-status", "Could not save settings: " + err.message, true);
-      }
-    };
-
     // ADMIN: Open a Workshop (with Howard County library preset + Custom dropdown)
     $("workshop-form").onsubmit = async (e) => {
       e.preventDefault();
@@ -1634,7 +1590,7 @@
       });
     }
 
-    // ADMIN: Customize a Specific Saturday (with HCLS library override + Custom dropdown)
+    // ADMIN: Customize a Specific Saturday (condensed Location + Schedule Settings)
     $("add-day-form").onsubmit = async (e) => {
       e.preventDefault();
       const date = $("admin-date").value;
@@ -1644,27 +1600,58 @@
       }
       const cap = parseInt($("admin-cap").value, 10) || siteConfig.defaultCapacity || 4;
       const presetVal = $("admin-day-loc-preset").value;
-      let location = "";
-      if (presetVal === "custom") {
-        location = $("admin-day-location").value.trim();
-      } else if (presetVal !== "default") {
-        const lib = findLibraryPreset(presetVal);
-        if (lib) location = `${lib.name} · ${lib.address}`;
+      const isCustom = presetVal === "custom";
+      const presetLib = !isCustom ? findLibraryPreset(presetVal) : null;
+      const locationName = isCustom ? $("admin-day-loc-name").value.trim() : (presetLib?.name || DEFAULT_CONFIG.locationName);
+      const locationAddress = isCustom ? $("admin-day-loc-address").value.trim() : (presetLib?.address || DEFAULT_CONFIG.locationAddress);
+      const locationNotes = $("admin-day-notes").value.trim();
+      const applyDefault = $("admin-apply-default").checked;
+
+      if (!locationName || !locationAddress) {
+        setMsg("admin-status", "Please enter both a location name and address.", true);
+        return;
       }
+
+      const baseLoc = `${locationName} · ${locationAddress}`;
+      const location = locationNotes ? `${baseLoc} (${locationNotes})` : baseLoc;
       const slots = {};
       TIME_SLOTS.forEach((t) => (slots[t] = cap));
+
       try {
         await setDoc(doc(db, "sessions", date), {
           type: "session",
           date,
           slots,
+          locationPreset: isCustom ? "custom" : presetVal,
+          locationName,
+          locationAddress,
+          locationNotes,
           location,
           closed: false,
           updatedAt: serverTimestamp()
         }, { merge: true });
-        setMsg("admin-status", `Saved ${formatDateLabel(date)} with ${cap} spots per block.`);
+
+        if (applyDefault) {
+          await setDoc(doc(db, "sessions", CONFIG_DOC_ID), {
+            type: "config",
+            locationPreset: isCustom ? "custom" : presetVal,
+            locationName,
+            locationAddress,
+            locationNotes,
+            defaultCapacity: cap,
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+        }
+
+        $("admin-apply-default").checked = false;
+        setMsg("admin-status", applyDefault
+          ? `Saved ${formatDateLabel(date)} (${locationName}, ${cap} spots) and set as default for all upcoming Saturdays!`
+          : `Saved ${formatDateLabel(date)} (${locationName}, ${cap} spots per block).`
+        );
         await loadScheduleAndWorkshops();
+        $("admin-date").value = date;
         $("admin-date-select").value = date;
+        loadAdminDayFormForDate(date);
         await loadAdminRoster();
       } catch (err) { setMsg("admin-status", err.message, true); }
     };
