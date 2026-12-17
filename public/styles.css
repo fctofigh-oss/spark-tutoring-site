@@ -430,7 +430,7 @@ main { animation: page-enter .3s ease-out both; }
 .account-highlight-icon { flex: none; width: 34px; height: 34px; border-radius: 8px; background: #f3eff9; color: var(--purple); display: inline-flex; align-items: center; justify-content: center; margin-top: 2px; }
 .account-highlight-icon svg { display: block; flex-shrink: 0; }
 .account-highlights strong { display: block; font-size: 15px; color: var(--ink); line-height: 1.4; }
-.account-highlights span { display: block; font-size: 14px; color: var(--muted); line-height: 1.55; margin-top: 2px; }
+.account-highlights div > span { display: block; font-size: 14px; color: var(--muted); line-height: 1.55; margin-top: 2px; }
 .account-back { display: inline-flex; align-items: center; gap: 6px; margin-top: 24px; font-size: 14px; font-weight: 600; color: var(--purple); }
 .account-back:hover { color: var(--purple-dark); text-decoration: underline; text-underline-offset: 4px; }
 
@@ -569,4 +569,54 @@ main { animation: page-enter .3s ease-out both; }
   .dashboard-tabs { max-width: none; }
   .modal { padding: 22px 18px; }
 }
+
+/* Weekly recurring badges, auto-fill student chips, workshops, and full-slots mailing list */
+.badge-soft { display: inline-flex; align-items: center; padding: 3px 9px; font-size: 12px; font-weight: 600; border-radius: 999px; background: #f3eff9; color: var(--purple); border: 1px solid #dfd3f2; }
+.badge-workshop { display: inline-flex; align-items: center; padding: 3px 9px; font-size: 12px; font-weight: 600; border-radius: 999px; background: #eef6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+.badge-closed { display: inline-flex; align-items: center; padding: 3px 9px; font-size: 12px; font-weight: 600; border-radius: 999px; background: #f4f4f5; color: #52525b; border: 1px solid #e4e4e7; }
+.tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 6px; border-radius: 999px; background: var(--purple); color: #fff; font-size: 11px; font-weight: 700; }
+
+.schedule-location-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; margin-top: 14px; padding: 12px 16px; border-radius: 10px; background: #f8f6fc; border: 1px solid #e7ddf5; font-size: 14px; color: var(--ink); }
+.schedule-location-bar span { color: var(--muted); }
+.recurring-banner { margin-top: 14px; font-size: 14px; color: var(--muted); }
+.recurring-banner strong { color: var(--ink); }
+
+.child-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.child-chips-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.child-chip { padding: 5px 12px; border-radius: 999px; border: 1px solid #d7c7ee; background: #f8f6fc; color: var(--purple); font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
+.child-chip:hover, .child-chip.active { background: var(--purple); border-color: var(--purple); color: #fff; }
+
+.waitlist-card { margin-top: 20px; padding: 22px 24px; border-radius: 12px; background: #f3eff9; border: 1px solid #dfd2f3; border-left: 4px solid var(--purple); }
+.waitlist-card h4 { margin: 0 0 6px; font-size: 18px; color: var(--ink); }
+.waitlist-card p { margin: 0 0 16px; font-size: 14px; color: var(--muted); line-height: 1.6; }
+.waitlist-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+.waitlist-form label { font-size: 13px; margin-bottom: 4px; }
+.waitlist-alt { margin-top: 12px; font-size: 13px; color: var(--muted); }
+.waitlist-alt a { color: var(--purple); text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
+
+.workshop-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 18px; margin-bottom: 20px; padding: 16px 20px; border-radius: 12px; background: #f3eff9; border: 1px solid #dfd2f3; }
+.workshop-banner strong { display: block; font-size: 15px; color: var(--ink); }
+.workshop-banner span { font-size: 14px; color: var(--muted); }
+
+.workshop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin-top: 16px; }
+.workshop-card { border: 1px solid var(--line); border-top: 3px solid var(--purple); border-radius: 12px; padding: 20px; background: #fff; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; }
+.workshop-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.workshop-card h4 { margin: 0; font-size: 19px; color: var(--ink); line-height: 1.3; }
+.workshop-meta { margin-top: 8px; font-size: 13.5px; color: var(--muted); line-height: 1.6; }
+.workshop-desc { margin-top: 10px; font-size: 14px; color: var(--ink); line-height: 1.6; }
+.workshop-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.workshop-spots { font-size: 13px; font-weight: 600; color: var(--muted); }
+
+.portal-card textarea { width: 100%; padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 8px; font: 15px/1.5 Arial, Helvetica, sans-serif; color: var(--ink); background: #fff; resize: vertical; min-height: 76px; }
+.portal-card textarea:focus { outline: none; border-color: var(--purple); box-shadow: 0 0 0 3px rgba(103, 58, 166, 0.16); }
+.inline-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.admin-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.admin-card-head h3 { margin: 0; }
+.admin-help { font-size: 14px; color: var(--muted); margin: -6px 0 16px; line-height: 1.55; }
+.modal-check { margin-top: 14px; }
+
+@media (max-width: 720px) {
+  .waitlist-form { grid-template-columns: 1fr; }
+}
+
 

@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
-  <meta name="description" content="Sign up or log in to book free Saturday K–8 STEM tutoring sessions with HOCO STEM Tutoring at Central Branch Library.">
+  <meta name="description" content="Sign up or log in to book free weekly Saturday K–8 STEM tutoring sessions and workshops with HOCO STEM Tutoring.">
   <meta property="og:title" content="Account &amp; Booking | HOCO STEM Tutoring">
-  <meta property="og:description" content="Sign up or log in to book free Saturday K–8 STEM tutoring sessions with HOCO STEM Tutoring.">
+  <meta property="og:description" content="Sign up or log in to book free weekly Saturday K–8 STEM tutoring sessions and workshops with HOCO STEM Tutoring.">
   <meta property="og:type" content="website">
   <title>Account &amp; Booking | HOCO STEM Tutoring</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
@@ -39,15 +39,15 @@
       <div class="account-intro">
         <p class="eyebrow">Parent &amp; Student Portal</p>
         <h1>Book free Saturday STEM tutoring.</h1>
-        <p class="account-intro-lead">Create a free family account to reserve 30-minute one-on-one tutoring slots, view upcoming sessions, or update bookings anytime.</p>
+        <p class="account-intro-lead">Create a free family account once to hold your weekly Saturday tutoring spot, join open workshops, and manage bookings anytime.</p>
         <ul class="account-highlights">
           <li>
             <span class="account-highlight-icon" aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             </span>
             <div>
-              <strong>Saturdays, 1:00–5:00 PM</strong>
-              <span>30-minute sessions · reserve up to 3 blocks per Saturday.</span>
+              <strong>Every Saturday, 1:00–5:00 PM</strong>
+              <span>30-minute one-on-one sessions every week — sign up once to keep your spot.</span>
             </div>
           </li>
           <li>
@@ -55,8 +55,8 @@
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
             </span>
             <div>
-              <strong>Central Branch Library</strong>
-              <span>10375 Little Patuxent Parkway · Columbia, MD</span>
+              <strong id="intro-location-name">Central Branch Library</strong>
+              <span id="intro-location-address">10375 Little Patuxent Parkway · Columbia, MD 21044</span>
             </div>
           </li>
           <li>
@@ -65,7 +65,7 @@
             </span>
             <div>
               <strong>Grades K–8 · 100% Free</strong>
-              <span>Math, science, technology, engineering, and homework help.</span>
+              <span>Math, science, technology, engineering, homework help, and special workshops.</span>
             </div>
           </li>
         </ul>
@@ -80,7 +80,7 @@
 
         <div class="auth-card-head">
           <h2 id="auth-heading">Welcome back</h2>
-          <p id="auth-sub">Sign in to book Saturday sessions or manage your upcoming spots.</p>
+          <p id="auth-sub">Sign in to manage your weekly Saturday spot or join an open workshop.</p>
         </div>
 
         <form id="login-form" class="portal-form">
@@ -106,6 +106,23 @@
           <div class="field-group">
             <label for="signup-name">Parent / Guardian Full Name</label>
             <input id="signup-name" type="text" autocomplete="name" placeholder="e.g., Jordan Rivera" required>
+          </div>
+          <div class="field-group portal-row">
+            <div>
+              <label for="signup-student">Student First Name <span style="font-weight:400; color:var(--muted);">(optional)</span></label>
+              <input id="signup-student" type="text" placeholder="Auto-fills bookings">
+            </div>
+            <div>
+              <label for="signup-grade">Student Grade <span style="font-weight:400; color:var(--muted);">(optional)</span></label>
+              <select id="signup-grade">
+                <option value="">Select grade</option>
+                <option value="K">Kindergarten</option>
+                <option value="1">1st</option><option value="2">2nd</option>
+                <option value="3">3rd</option><option value="4">4th</option>
+                <option value="5">5th</option><option value="6">6th</option>
+                <option value="7">7th</option><option value="8">8th</option>
+              </select>
+            </div>
           </div>
           <div class="field-group">
             <label for="signup-email">Email address</label>
@@ -143,36 +160,157 @@
       </div>
 
       <div class="portal-tabs dashboard-tabs" role="tablist" aria-label="Dashboard sections">
-        <button id="nav-book" class="active" type="button" role="tab" aria-selected="true">Book a Session</button>
+        <button id="nav-book" class="active" type="button" role="tab" aria-selected="true">Weekly Sessions</button>
+        <button id="nav-workshops" type="button" role="tab" aria-selected="false">Workshops<span id="workshops-count" class="tab-count hidden">0</span></button>
         <button id="nav-mine" type="button" role="tab" aria-selected="false">My Bookings</button>
         <button id="nav-admin" class="hidden" type="button" role="tab" aria-selected="false">Admin Panel</button>
       </div>
 
       <!-- BOOKING TAB -->
       <div id="panel-book" class="portal-card">
+        <div id="open-workshops-banner" class="workshop-banner hidden">
+          <div>
+            <strong>Open workshops available!</strong>
+            <span id="open-workshops-summary">Sign up for an upcoming Spark STEM workshop.</span>
+          </div>
+          <button id="view-workshops-btn" class="btn btn-sm" type="button">View Workshops</button>
+        </div>
+
         <div class="portal-row" style="align-items:end;">
           <div>
             <label for="date-select">Select a Saturday</label>
             <select id="date-select"></select>
           </div>
           <div class="schedule-meta">
-            Saturdays 1:00–5:00 PM &middot; 30-min sessions &middot; Max <strong>3 slots</strong> per Saturday
+            <strong>Every Saturday, 1:00–5:00 PM</strong> &middot; 30-min sessions &middot; Sign up once to keep your weekly spot
           </div>
         </div>
+
+        <div class="schedule-location-bar" id="book-location-bar">
+          <div><strong>Location:</strong> <span id="book-location-display">Central Branch Library · 10375 Little Patuxent Parkway, Columbia, MD 21044</span></div>
+        </div>
+
         <div id="book-status" class="msg" role="status" aria-live="polite"></div>
+
+        <!-- FULL SLOTS MAILING LIST SIGN-UP (SHOWN ONLY WHEN ALL SLOTS ARE FULL) -->
+        <div id="waitlist-box" class="waitlist-card hidden">
+          <h4>All slots are full for this Saturday</h4>
+          <p>Join our mailing list and we'll let you know as soon as spots open up or new sessions and workshops are announced.</p>
+          <form id="waitlist-form" class="waitlist-form">
+            <div>
+              <label for="wl-name">Your name</label>
+              <input id="wl-name" type="text" required>
+            </div>
+            <div>
+              <label for="wl-email">Email address</label>
+              <input id="wl-email" type="email" required>
+            </div>
+            <div>
+              <button class="btn" type="submit" style="width:100%;">Join Mailing List</button>
+            </div>
+          </form>
+          <div id="waitlist-status" class="msg" role="status" aria-live="polite"></div>
+          <p class="waitlist-alt">Prefer our general updates form? <a href="https://forms.gle/iGoVz4782qsb9BJr7" target="_blank" rel="noopener noreferrer">Sign up via Google Forms</a>.</p>
+        </div>
+
         <div id="slots-container" class="slot-grid"></div>
+      </div>
+
+      <!-- WORKSHOPS TAB -->
+      <div id="panel-workshops" class="portal-card hidden">
+        <h3>Open Workshops</h3>
+        <p class="admin-help">Special hands-on STEM workshops open for K–8 students. Your student's name and grade will auto-fill when you register.</p>
+        <div id="workshop-status" class="msg" role="status" aria-live="polite"></div>
+        <div id="workshops-container" class="workshop-grid"></div>
       </div>
 
       <!-- MY BOOKINGS TAB -->
       <div id="panel-mine" class="portal-card hidden">
-        <h3>My Upcoming Bookings</h3>
+        <h3>My Bookings</h3>
+        <p class="admin-help">Weekly tutoring spots stay reserved for your student every Saturday until you cancel them.</p>
         <div id="mine-container" class="portal-table-wrap"></div>
       </div>
 
       <!-- ADMIN TAB -->
       <div id="panel-admin" class="hidden">
+        <!-- LOCATION & DEFAULT SETTINGS -->
         <div class="portal-card">
-          <h3>Add a Saturday</h3>
+          <h3>Location &amp; Schedule Settings</h3>
+          <p class="admin-help">Set the tutoring location shown across the portal and the default spots available for every weekly Saturday.</p>
+          <form id="location-form">
+            <div class="portal-row">
+              <div>
+                <label for="cfg-loc-name">Location Name</label>
+                <input id="cfg-loc-name" type="text" placeholder="e.g., Central Branch Library" required>
+              </div>
+              <div>
+                <label for="cfg-loc-address">Address</label>
+                <input id="cfg-loc-address" type="text" placeholder="10375 Little Patuxent Parkway, Columbia, MD 21044" required>
+              </div>
+            </div>
+            <div class="portal-row" style="margin-top:12px; align-items:end;">
+              <div>
+                <label for="cfg-loc-notes">Room / Arrival Notes (optional)</label>
+                <input id="cfg-loc-notes" type="text" placeholder="e.g., 2nd floor study tables">
+              </div>
+              <div>
+                <label for="cfg-default-cap">Default Spots per 30-min Block</label>
+                <input id="cfg-default-cap" type="number" min="1" max="30" value="4" required>
+              </div>
+              <div>
+                <button class="btn" type="submit" style="width:100%;">Save Settings</button>
+              </div>
+            </div>
+          </form>
+          <div id="location-status" class="msg" role="status" aria-live="polite"></div>
+        </div>
+
+        <!-- OPEN A WORKSHOP -->
+        <div class="portal-card">
+          <h3>Open a Workshop</h3>
+          <p class="admin-help">Create a special workshop for families to register right inside the portal.</p>
+          <form id="workshop-form">
+            <div class="portal-row">
+              <div>
+                <label for="ws-title">Workshop Title</label>
+                <input id="ws-title" type="text" placeholder="e.g., Intro to Scratch Coding" required>
+              </div>
+              <div>
+                <label for="ws-date">Date</label>
+                <input id="ws-date" type="date" required>
+              </div>
+              <div>
+                <label for="ws-time">Time</label>
+                <input id="ws-time" type="text" placeholder="e.g., 2:00 PM – 3:30 PM" required>
+              </div>
+            </div>
+            <div class="portal-row" style="margin-top:12px;">
+              <div>
+                <label for="ws-location">Location</label>
+                <input id="ws-location" type="text" placeholder="Central Branch Library" required>
+              </div>
+              <div>
+                <label for="ws-cap">Max Spots</label>
+                <input id="ws-cap" type="number" min="1" max="100" value="12" required>
+              </div>
+            </div>
+            <div style="margin-top:12px;">
+              <label for="ws-desc">Description (optional)</label>
+              <textarea id="ws-desc" placeholder="What students will build or learn, recommended grades, or anything to bring."></textarea>
+            </div>
+            <div style="margin-top:14px;">
+              <button class="btn" type="submit">Open Workshop</button>
+            </div>
+          </form>
+          <div id="admin-ws-status" class="msg" role="status" aria-live="polite"></div>
+          <div id="admin-workshops-list" class="portal-table-wrap" style="margin-top:18px;"></div>
+          <div id="admin-ws-roster" class="portal-table-wrap" style="margin-top:14px;"></div>
+        </div>
+
+        <!-- CUSTOMIZE A SPECIFIC SATURDAY -->
+        <div class="portal-card">
+          <h3>Customize a Specific Saturday</h3>
+          <p class="admin-help">Saturdays open automatically every week using your defaults above. Use this to change spots, override location, or close a holiday Saturday.</p>
           <form id="add-day-form" class="portal-row" style="align-items:end;">
             <div>
               <label for="admin-date">Saturday Date</label>
@@ -180,36 +318,53 @@
             </div>
             <div>
               <label for="admin-cap">Spots per 30-min Block</label>
-              <input id="admin-cap" type="number" min="1" max="20" value="4" required>
+              <input id="admin-cap" type="number" min="1" max="30" value="4" required>
             </div>
             <div>
-              <button class="btn" type="submit" style="width:100%;">Create 1:00–5:00 PM Slots</button>
+              <label for="admin-day-location">Location Override (optional)</label>
+              <input id="admin-day-location" type="text" placeholder="Leave blank for default">
+            </div>
+            <div>
+              <button class="btn" type="submit" style="width:100%;">Save Saturday</button>
             </div>
           </form>
           <div id="admin-status" class="msg" role="status" aria-live="polite"></div>
         </div>
 
+        <!-- SATURDAY ROSTER -->
         <div class="portal-card">
           <div class="portal-row" style="align-items:end;">
             <div>
-              <label for="admin-date-select">View Roster / Edit Capacity</label>
+              <label for="admin-date-select">View Roster for Saturday</label>
               <select id="admin-date-select"></select>
             </div>
-            <div>
-              <button id="delete-day-btn" class="btn btn-danger btn-sm" type="button">Delete Selected Saturday</button>
+            <div class="inline-actions">
+              <button id="toggle-day-closed-btn" class="btn btn-outline btn-sm" type="button">Close Selected Saturday</button>
             </div>
           </div>
           <div id="admin-roster" class="portal-table-wrap"></div>
+        </div>
+
+        <!-- MAILING LIST SIGN-UPS -->
+        <div class="portal-card">
+          <div class="admin-card-head">
+            <h3>Mailing List Sign-Ups</h3>
+            <button id="copy-waitlist-btn" class="btn btn-outline btn-sm" type="button">Copy All Emails</button>
+          </div>
+          <p class="admin-help">Families who signed up for the mailing list when all tutoring slots were full.</p>
+          <div id="admin-waitlist-status" class="msg" role="status" aria-live="polite"></div>
+          <div id="admin-waitlist" class="portal-table-wrap"></div>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- BOOKING MODAL -->
+  <!-- BOOKING / WORKSHOP MODAL -->
   <div id="book-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal">
       <h3 id="modal-title">Book <span id="modal-slot-label"></span></h3>
-      <p class="modal-sub">Enter your student's details to reserve this 30-minute tutoring spot.</p>
+      <p id="modal-sub" class="modal-sub">Enter your student's details to hold this spot.</p>
+      <div id="saved-children-chips" class="child-chips hidden"></div>
       <form id="book-form">
         <label for="b-student">Student First Name</label>
         <input id="b-student" type="text" placeholder="e.g., Maya" required>
@@ -224,7 +379,7 @@
               <option value="7">7th</option><option value="8">8th</option>
             </select>
           </div>
-          <div>
+          <div id="b-subject-wrap">
             <label for="b-subject">Subject</label>
             <select id="b-subject" required>
               <option value="Math">Math</option>
@@ -237,8 +392,13 @@
         </div>
         <label for="b-note">What are they working on? (optional)</label>
         <input id="b-note" type="text" placeholder="e.g., Fractions, algebra homework">
+        <div id="b-recurring-wrap" class="portal-checkbox modal-check">
+          <input id="b-recurring" type="checkbox" checked>
+          <label for="b-recurring">Hold this time <strong>every Saturday</strong> (sign up once — cancel anytime).</label>
+        </div>
+        <div id="modal-error" class="msg" role="alert"></div>
         <div class="modal-actions">
-          <button class="btn" type="submit">Confirm Booking</button>
+          <button id="modal-submit-btn" class="btn" type="submit">Confirm Booking</button>
           <button id="modal-cancel" class="btn btn-outline" type="button">Cancel</button>
         </div>
       </form>
@@ -297,6 +457,14 @@
       "3:00 PM", "3:30 PM", "4:00 PM", "4:30 PM"
     ];
     const MAX_PER_DAY = 3;
+    const WEEKLY_WEEKS_AHEAD = 8;
+    const CONFIG_DOC_ID = "__config__";
+    const DEFAULT_CONFIG = {
+      locationName: "Central Branch Library",
+      locationAddress: "10375 Little Patuxent Parkway, Columbia, MD 21044",
+      locationNotes: "",
+      defaultCapacity: 4
+    };
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
@@ -304,15 +472,200 @@
 
     let currentUser = null;
     let userProfile = null;
-    let allSessions = [];
-    let pendingSlot = null;
+    let siteConfig = { ...DEFAULT_CONFIG };
+    let savedStudents = [];
+    let sessionDocsByDate = new Map();
+    let allSaturdays = [];
+    let allWorkshops = [];
+    let pendingBooking = null; // { mode: 'tutoring', date, time } | { mode: 'workshop', workshop }
+    let latestMailingList = [];
+    let currentDayMyCount = 0;
 
     const $ = (id) => document.getElementById(id);
+    const esc = (str) => String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
     const setMsg = (id, text, isErr = false) => {
       const el = $(id);
+      if (!el) return;
       el.textContent = text;
       el.className = text ? "msg " + (isErr ? "error" : "success") : "msg";
     };
+
+    // Date helpers (local calendar YYYY-MM-DD so Saturdays never shift across time zones)
+    function toYMD(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function formatDateLabel(ymd) {
+      if (!ymd) return "";
+      const [y, m, d] = ymd.split("-").map(Number);
+      const dt = new Date(y, m - 1, d);
+      return dt.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+    }
+
+    function getUpcomingSaturdays(count = WEEKLY_WEEKS_AHEAD) {
+      const now = new Date();
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const daysUntilSat = (6 - start.getDay() + 7) % 7;
+      start.setDate(start.getDate() + daysUntilSat);
+      const list = [];
+      for (let i = 0; i < count; i++) {
+        const sat = new Date(start);
+        sat.setDate(start.getDate() + i * 7);
+        list.push(toYMD(sat));
+      }
+      return list;
+    }
+
+    function formatLocationLine(overrideLocation = "") {
+      if (overrideLocation && overrideLocation.trim()) return overrideLocation.trim();
+      const parts = [siteConfig.locationName, siteConfig.locationAddress].filter(Boolean);
+      const base = parts.join(" · ");
+      return siteConfig.locationNotes ? `${base} (${siteConfig.locationNotes})` : base;
+    }
+
+    function applyLocationUI() {
+      $("intro-location-name").textContent = siteConfig.locationName || DEFAULT_CONFIG.locationName;
+      const addrLine = siteConfig.locationNotes
+        ? `${siteConfig.locationAddress} · ${siteConfig.locationNotes}`
+        : siteConfig.locationAddress;
+      $("intro-location-address").textContent = addrLine || DEFAULT_CONFIG.locationAddress;
+
+      // Sync Admin Location Settings form
+      if ($("cfg-loc-name")) {
+        $("cfg-loc-name").value = siteConfig.locationName || DEFAULT_CONFIG.locationName;
+        $("cfg-loc-address").value = siteConfig.locationAddress || DEFAULT_CONFIG.locationAddress;
+        $("cfg-loc-notes").value = siteConfig.locationNotes || "";
+        $("cfg-default-cap").value = siteConfig.defaultCapacity || DEFAULT_CONFIG.defaultCapacity;
+      }
+      // Pre-fill workshop location input when blank
+      if ($("ws-location") && !$("ws-location").value) {
+        $("ws-location").value = siteConfig.locationName || DEFAULT_CONFIG.locationName;
+      }
+    }
+
+    // Saved student auto-fill helpers (Firestore userProfile + localStorage fallback)
+    function studentStorageKey(uid) {
+      return `spark_saved_students_${uid}`;
+    }
+
+    function loadLocalStudents(uid) {
+      try {
+        const raw = localStorage.getItem(studentStorageKey(uid));
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function persistLocalStudents(uid, list) {
+      try {
+        localStorage.setItem(studentStorageKey(uid), JSON.stringify(list));
+      } catch { /* ignore storage errors */ }
+    }
+
+    function mergeStudentIntoList(list, student) {
+      if (!student?.name) return list;
+      const cleanName = student.name.trim();
+      if (!cleanName) return list;
+      const entry = {
+        name: cleanName,
+        grade: student.grade || "K",
+        subject: student.subject || "Math"
+      };
+      const filtered = list.filter((s) => s.name.toLowerCase() !== cleanName.toLowerCase());
+      return [entry, ...filtered].slice(0, 6);
+    }
+
+    async function saveStudentPreference(student) {
+      if (!currentUser || !student?.name) return;
+      savedStudents = mergeStudentIntoList(savedStudents, student);
+      persistLocalStudents(currentUser.uid, savedStudents);
+      try {
+        await setDoc(doc(db, "users", currentUser.uid), {
+          savedStudentName: savedStudents[0].name,
+          savedStudentGrade: savedStudents[0].grade,
+          savedStudentSubject: savedStudents[0].subject,
+          savedStudents
+        }, { merge: true });
+      } catch { /* localStorage still preserves auto-fill */ }
+    }
+
+    function hydrateSavedStudentsFromProfile() {
+      let list = [];
+      if (Array.isArray(userProfile?.savedStudents)) {
+        list = [...userProfile.savedStudents];
+      } else if (userProfile?.savedStudentName) {
+        list = [{
+          name: userProfile.savedStudentName,
+          grade: userProfile.savedStudentGrade || "K",
+          subject: userProfile.savedStudentSubject || "Math"
+        }];
+      }
+      if (currentUser) {
+        loadLocalStudents(currentUser.uid).forEach((localEntry) => {
+          if (!list.some((s) => s.name.toLowerCase() === localEntry.name.toLowerCase())) {
+            list.push(localEntry);
+          }
+        });
+      }
+      savedStudents = list;
+    }
+
+    async function seedSavedStudentsFromPastBookings() {
+      if (!currentUser || savedStudents.length > 0) return;
+      try {
+        const snap = await getDocs(query(collection(db, "bookings"), where("userId", "==", currentUser.uid)));
+        const docs = snap.docs
+          .map((d) => d.data())
+          .filter((b) => b.studentName && b.type !== "mailing_list");
+        docs.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+        docs.forEach((b) => {
+          savedStudents = mergeStudentIntoList(savedStudents, {
+            name: b.studentName,
+            grade: b.grade || "K",
+            subject: b.subject || "Math"
+          });
+        });
+        if (savedStudents.length > 0) {
+          persistLocalStudents(currentUser.uid, savedStudents);
+        }
+      } catch { /* ignore */ }
+    }
+
+    function renderSavedStudentChips() {
+      const wrap = $("saved-children-chips");
+      if (!savedStudents.length) {
+        wrap.classList.add("hidden");
+        wrap.innerHTML = "";
+        return;
+      }
+      wrap.classList.remove("hidden");
+      wrap.innerHTML = `<span class="child-chips-label">Saved student:</span>` + savedStudents.map((s, idx) => `
+        <button type="button" class="child-chip${idx === 0 ? " active" : ""}" data-student-idx="${idx}">
+          ${esc(s.name)} (Gr. ${esc(s.grade)})
+        </button>
+      `).join("");
+      wrap.querySelectorAll("[data-student-idx]").forEach((btn) => {
+        btn.onclick = () => {
+          const picked = savedStudents[Number(btn.dataset.studentIdx)];
+          if (!picked) return;
+          $("b-student").value = picked.name;
+          $("b-grade").value = picked.grade || "K";
+          if (picked.subject && $("b-subject")) $("b-subject").value = picked.subject;
+          wrap.querySelectorAll(".child-chip").forEach((c) => c.classList.toggle("active", c === btn));
+        };
+      });
+    }
 
     // Auth tabs
     function setAuthMode(mode) {
@@ -325,8 +678,8 @@
       $("signup-form").classList.toggle("hidden", !isSignup);
       $("auth-heading").textContent = isSignup ? "Create a family account" : "Welcome back";
       $("auth-sub").textContent = isSignup
-        ? "Sign up once to reserve Saturday tutoring sessions for your K–8 student."
-        : "Sign in to book Saturday sessions or manage your upcoming spots.";
+        ? "Sign up once to hold your weekly Saturday tutoring spot or register for workshops."
+        : "Sign in to manage your weekly Saturday spot or join an open workshop.";
       setMsg("auth-status", "");
     }
     $("tab-login").onclick = () => setAuthMode("login");
@@ -351,18 +704,25 @@
 
     // Dashboard tabs
     function showTab(name) {
-      ["book", "mine", "admin"].forEach((t) => {
+      ["book", "workshops", "mine", "admin"].forEach((t) => {
         const isActive = t === name;
         $("nav-" + t).classList.toggle("active", isActive);
         $("nav-" + t).setAttribute("aria-selected", String(isActive));
         $("panel-" + t).classList.toggle("hidden", !isActive);
       });
+      if (name === "workshops") renderWorkshops();
       if (name === "mine") loadMyBookings();
-      if (name === "admin") loadAdminRoster();
+      if (name === "admin") {
+        loadAdminRoster();
+        renderAdminWorkshops();
+        loadAdminMailingList();
+      }
     }
     $("nav-book").onclick = () => showTab("book");
+    $("nav-workshops").onclick = () => showTab("workshops");
     $("nav-mine").onclick = () => showTab("mine");
     $("nav-admin").onclick = () => showTab("admin");
+    $("view-workshops-btn").onclick = () => showTab("workshops");
 
     // Sign Up / Log In / Reset / Log Out
     $("signup-form").onsubmit = async (e) => {
@@ -371,10 +731,17 @@
       try {
         const name = $("signup-name").value.trim();
         const email = $("signup-email").value.trim();
+        const initialStudent = $("signup-student").value.trim();
+        const initialGrade = $("signup-grade").value || "K";
         const cred = await createUserWithEmailAndPassword(auth, email, $("signup-password").value);
-        await setDoc(doc(db, "users", cred.user.uid), {
-          name, email, role: "parent", createdAt: serverTimestamp()
-        });
+        const profileData = { name, email, role: "parent", createdAt: serverTimestamp() };
+        if (initialStudent) {
+          profileData.savedStudentName = initialStudent;
+          profileData.savedStudentGrade = initialGrade;
+          profileData.savedStudents = [{ name: initialStudent, grade: initialGrade, subject: "Math" }];
+          persistLocalStudents(cred.user.uid, profileData.savedStudents);
+        }
+        await setDoc(doc(db, "users", cred.user.uid), profileData);
       } catch (err) { setMsg("auth-status", err.message.replace("Firebase: ", ""), true); }
     };
 
@@ -397,80 +764,342 @@
 
     $("logout-btn").onclick = () => signOut(auth);
 
-    // Load available Saturday dates
-    async function loadDates() {
-      const snap = await getDocs(collection(db, "sessions"));
-      allSessions = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      allSessions.sort((a, b) => a.date.localeCompare(b.date));
+    // Load site config, weekly Saturdays, and workshops from `sessions` collection
+    async function loadPublicConfig() {
+      try {
+        const snap = await getDoc(doc(db, "sessions", CONFIG_DOC_ID));
+        if (snap.exists()) {
+          siteConfig = { ...DEFAULT_CONFIG, ...snap.data() };
+          applyLocationUI();
+        }
+      } catch { /* unauthenticated read may be restricted by rules; loads on sign-in */ }
+    }
 
-      const today = new Date().toISOString().slice(0, 10);
-      const upcoming = allSessions.filter((s) => s.date >= today);
+    async function loadScheduleAndWorkshops() {
+      const snap = await getDocs(collection(db, "sessions"));
+      sessionDocsByDate = new Map();
+      const workshops = [];
+      let loadedConfig = { ...DEFAULT_CONFIG };
+
+      snap.docs.forEach((d) => {
+        const data = d.data();
+        if (d.id === CONFIG_DOC_ID || data.type === "config") {
+          loadedConfig = { ...DEFAULT_CONFIG, ...data };
+        } else if (data.type === "workshop" || d.id.startsWith("workshop_")) {
+          workshops.push({ id: d.id, ...data });
+        } else if (data.date || /^\d{4}-\d{2}-\d{2}$/.test(d.id)) {
+          const dateKey = data.date || d.id;
+          sessionDocsByDate.set(dateKey, { id: d.id, date: dateKey, ...data });
+        }
+      });
+
+      siteConfig = loadedConfig;
+      applyLocationUI();
+
+      // Auto-generate upcoming weekly Saturdays and merge any Firestore overrides
+      const upcomingWeekly = getUpcomingSaturdays(WEEKLY_WEEKS_AHEAD);
+      const dateSet = new Set(upcomingWeekly);
+      sessionDocsByDate.forEach((_, dateKey) => dateSet.add(dateKey));
+      const sortedDates = Array.from(dateSet).sort((a, b) => a.localeCompare(b));
+
+      const today = toYMD(new Date());
+      allSaturdays = sortedDates.map((date) => {
+        const override = sessionDocsByDate.get(date);
+        const cap = Number(siteConfig.defaultCapacity) || 4;
+        const defaultSlots = {};
+        TIME_SLOTS.forEach((t) => (defaultSlots[t] = cap));
+        return {
+          date,
+          slots: override?.slots ? { ...defaultSlots, ...override.slots } : defaultSlots,
+          location: override?.location || "",
+          closed: Boolean(override?.closed),
+          isCustom: Boolean(override)
+        };
+      });
+
+      const upcomingSats = allSaturdays.filter((s) => s.date >= today);
+
+      const prevDate = $("date-select").value;
+      const prevAdminDate = $("admin-date-select").value;
 
       const fillSelect = (sel, list) => {
-        sel.innerHTML = list.length
-          ? list.map((s) => `<option value="${s.date}">${s.date}</option>`).join("")
-          : `<option value="">No Saturdays posted yet</option>`;
+        sel.innerHTML = list.map((s) => {
+          const suffix = s.closed ? " (Closed)" : "";
+          return `<option value="${esc(s.date)}">${esc(formatDateLabel(s.date))}${suffix}</option>`;
+        }).join("");
       };
-      fillSelect($("date-select"), upcoming);
-      fillSelect($("admin-date-select"), allSessions);
+      fillSelect($("date-select"), upcomingSats);
+      fillSelect($("admin-date-select"), allSaturdays);
 
-      renderSlots();
-      if (userProfile?.role === "admin") loadAdminRoster();
+      if (prevDate && upcomingSats.some((s) => s.date === prevDate)) $("date-select").value = prevDate;
+      if (prevAdminDate && allSaturdays.some((s) => s.date === prevAdminDate)) {
+        $("admin-date-select").value = prevAdminDate;
+      } else if (upcomingSats.length) {
+        $("admin-date-select").value = upcomingSats[0].date;
+      }
+
+      // Sort workshops by date ascending
+      workshops.sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+      allWorkshops = workshops;
+      updateOpenWorkshopsIndicators();
+
+      await renderSlots();
+      await renderWorkshops();
+      if (userProfile?.role === "admin") {
+        await loadAdminRoster();
+        renderAdminWorkshops();
+        await loadAdminMailingList();
+      }
+    }
+
+    function updateOpenWorkshopsIndicators() {
+      const today = toYMD(new Date());
+      const openList = allWorkshops.filter((w) => w.open !== false && (!w.date || w.date >= today));
+      const countEl = $("workshops-count");
+      const banner = $("open-workshops-banner");
+      if (openList.length > 0) {
+        countEl.textContent = String(openList.length);
+        countEl.classList.remove("hidden");
+        banner.classList.remove("hidden");
+        $("open-workshops-summary").textContent = openList.length === 1
+          ? `${openList[0].title} (${formatDateLabel(openList[0].date)} · ${openList[0].time})`
+          : `${openList.length} workshops are currently open for registration.`;
+      } else {
+        countEl.classList.add("hidden");
+        banner.classList.add("hidden");
+      }
+    }
+
+    // Index-free active tutoring bookings for a given Saturday (includes weekly recurring bookings!)
+    async function getActiveTutoringBookingsForDate(date) {
+      const [dateSnap, recurringSnap] = await Promise.all([
+        getDocs(query(collection(db, "bookings"), where("date", "==", date))),
+        getDocs(query(collection(db, "bookings"), where("recurring", "==", true)))
+      ]);
+      const byId = new Map();
+      [...dateSnap.docs, ...recurringSnap.docs].forEach((d) => {
+        byId.set(d.id, { id: d.id, ...d.data() });
+      });
+      return Array.from(byId.values()).filter((b) => {
+        if ((b.type || "tutoring") !== "tutoring") return false;
+        if (b.recurring) {
+          const start = b.startDate || b.date || "";
+          if (start && start > date) return false;
+          if (Array.isArray(b.cancelledDates) && b.cancelledDates.includes(date)) return false;
+          return true;
+        }
+        return b.date === date;
+      });
     }
 
     // Render 1:00–5:00 PM slots for selected Saturday
     async function renderSlots() {
       const date = $("date-select").value;
       const container = $("slots-container");
+      const waitlistBox = $("waitlist-box");
       setMsg("book-status", "");
-      if (!date) {
-        container.innerHTML = "<p style='color:var(--muted);'>No upcoming Saturdays scheduled yet.</p>";
+      setMsg("waitlist-status", "");
+      waitlistBox.classList.add("hidden");
+
+      const session = allSaturdays.find((s) => s.date === date);
+      if (!session) {
+        container.innerHTML = "<p style='color:var(--muted);'>No upcoming Saturdays available.</p>";
         return;
       }
-      const session = allSessions.find((s) => s.date === date);
-      const bSnap = await getDocs(query(collection(db, "bookings"), where("date", "==", date)));
-      const bookings = bSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      const myCount = bookings.filter((b) => b.userId === currentUser.uid).length;
 
+      $("book-location-display").textContent = formatLocationLine(session.location);
+
+      if (session.closed) {
+        container.innerHTML = "<p style='color:var(--muted);'>No tutoring session is scheduled for this Saturday. Please choose another Saturday above.</p>";
+        return;
+      }
+
+      const bookings = await getActiveTutoringBookingsForDate(date);
+      currentDayMyCount = bookings.filter((b) => b.userId === currentUser.uid).length;
+
+      let totalLeft = 0;
       container.innerHTML = "";
       TIME_SLOTS.forEach((time) => {
-        const cap = session.slots?.[time] ?? 4;
+        const cap = Number(session.slots?.[time] ?? siteConfig.defaultCapacity ?? 4);
         const taken = bookings.filter((b) => b.time === time).length;
         const left = Math.max(0, cap - taken);
+        totalLeft += left;
+
+        const mySlotBooking = bookings.find((b) => b.time === time && b.userId === currentUser.uid);
         const card = document.createElement("div");
         card.className = "slot-card" + (left === 0 ? " full" : "");
         card.innerHTML = `
           <div>
-            <div class="slot-time">${time}</div>
-            <div class="slot-spots">${left} of ${cap} spots left</div>
+            <div class="slot-time">${esc(time)}</div>
+            <div class="slot-spots">${left} of ${cap} spots left${mySlotBooking ? " · You're booked" : ""}</div>
           </div>
         `;
         const btn = document.createElement("button");
         btn.className = "btn btn-sm";
         btn.textContent = left === 0 ? "Full" : "Book";
-        btn.disabled = left === 0 || myCount >= MAX_PER_DAY;
-        if (myCount >= MAX_PER_DAY && left > 0) btn.title = "Max 3 slots per Saturday reached";
-        btn.onclick = () => openModal(date, time);
+        btn.disabled = left === 0;
+        btn.onclick = () => {
+          if (currentDayMyCount >= MAX_PER_DAY) {
+            setMsg("book-status", `You've reached the maximum of ${MAX_PER_DAY} slots for ${formatDateLabel(date)}.`, true);
+            return;
+          }
+          openTutoringModal(date, time);
+        };
         card.appendChild(btn);
         container.appendChild(card);
       });
 
-      if (myCount >= MAX_PER_DAY) {
-        setMsg("book-status", `You have booked ${myCount}/${MAX_PER_DAY} slots for ${date} (maximum reached).`, false);
+      // If ALL slots are full, show the mailing list sign-up card
+      if (totalLeft === 0) {
+        waitlistBox.classList.remove("hidden");
+        $("wl-name").value = userProfile?.name || "";
+        $("wl-email").value = currentUser?.email || "";
       }
     }
     $("date-select").onchange = renderSlots;
 
-    // Booking modal
-    function openModal(date, time) {
-      pendingSlot = { date, time };
-      $("modal-slot-label").textContent = `${date} at ${time}`;
-      $("book-form").reset();
-      $("book-modal").classList.remove("hidden");
-      $("b-student").focus();
+    // Mailing list sign-up when all slots are full
+    $("waitlist-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const name = $("wl-name").value.trim();
+      const email = $("wl-email").value.trim().toLowerCase();
+      const date = $("date-select").value;
+      if (!name || !email) return;
+
+      setMsg("waitlist-status", "Adding you to the mailing list...");
+      try {
+        const existingSnap = await getDocs(query(collection(db, "bookings"), where("type", "==", "mailing_list")));
+        const already = existingSnap.docs.some((d) => (d.data().parentEmail || "").toLowerCase() === email);
+        if (already) {
+          setMsg("waitlist-status", "You're already on our mailing list! We'll email you as soon as spots open up.");
+          return;
+        }
+        const primaryStudent = savedStudents[0] || {};
+        await addDoc(collection(db, "bookings"), {
+          type: "mailing_list",
+          userId: currentUser.uid,
+          parentName: name,
+          parentEmail: email,
+          studentName: primaryStudent.name || "",
+          grade: primaryStudent.grade || "",
+          requestedDate: date,
+          createdAt: serverTimestamp()
+        });
+        try {
+          await setDoc(doc(db, "users", currentUser.uid), { onMailingList: true }, { merge: true });
+        } catch { /* ignore */ }
+        setMsg("waitlist-status", "You're on the mailing list! We'll notify you when spots open up.");
+        if (userProfile?.role === "admin") loadAdminMailingList();
+      } catch (err) {
+        setMsg("waitlist-status", "Could not join mailing list: " + err.message, true);
+      }
+    };
+
+    // Workshops (Parent view)
+    async function renderWorkshops() {
+      const container = $("workshops-container");
+      const today = toYMD(new Date());
+      const openWorkshops = allWorkshops.filter((w) => w.open !== false && (!w.date || w.date >= today));
+
+      if (!openWorkshops.length) {
+        container.innerHTML = "<p style='color:var(--muted);'>No open workshops right now. Check back soon or reserve a weekly Saturday tutoring session!</p>";
+        return;
+      }
+
+      let wsBookings = [];
+      try {
+        const snap = await getDocs(query(collection(db, "bookings"), where("type", "==", "workshop")));
+        wsBookings = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      } catch { /* ignore */ }
+
+      container.innerHTML = "";
+      openWorkshops.forEach((w) => {
+        const regList = wsBookings.filter((b) => b.workshopId === w.id);
+        const cap = Number(w.capacity) || 12;
+        const left = Math.max(0, cap - regList.length);
+        const alreadyMine = regList.some((b) => b.userId === currentUser.uid);
+
+        const card = document.createElement("div");
+        card.className = "workshop-card";
+        card.innerHTML = `
+          <div>
+            <div class="workshop-card-top">
+              <h4>${esc(w.title)}</h4>
+              <span class="badge-workshop">Workshop</span>
+            </div>
+            <div class="workshop-meta">
+              <div><strong>Date:</strong> ${esc(formatDateLabel(w.date))} · ${esc(w.time || "")}</div>
+              <div><strong>Location:</strong> ${esc(w.location || siteConfig.locationName)}</div>
+            </div>
+            ${w.description ? `<p class="workshop-desc">${esc(w.description)}</p>` : ""}
+          </div>
+          <div class="workshop-card-foot">
+            <span class="workshop-spots">${left} of ${cap} spots left</span>
+          </div>
+        `;
+        const btn = document.createElement("button");
+        btn.className = "btn btn-sm";
+        if (alreadyMine) {
+          btn.textContent = "Registered";
+          btn.disabled = true;
+        } else if (left === 0) {
+          btn.textContent = "Full";
+          btn.disabled = true;
+        } else {
+          btn.textContent = "Sign Up";
+          btn.onclick = () => openWorkshopModal(w);
+        }
+        card.querySelector(".workshop-card-foot").appendChild(btn);
+        container.appendChild(card);
+      });
     }
+
+    // Shared Booking & Workshop Modal (with automatic kid name & grade auto-fill!)
+    function prefillStudentFields() {
+      renderSavedStudentChips();
+      const primary = savedStudents[0];
+      if (primary) {
+        $("b-student").value = primary.name || "";
+        $("b-grade").value = primary.grade || "K";
+        if (primary.subject) $("b-subject").value = primary.subject;
+      }
+    }
+
+    function openTutoringModal(date, time) {
+      pendingBooking = { mode: "tutoring", date, time };
+      const session = allSaturdays.find((s) => s.date === date);
+      $("modal-title").innerHTML = `Book <span id="modal-slot-label">${esc(formatDateLabel(date))} at ${esc(time)}</span>`;
+      $("modal-sub").textContent = `Location: ${formatLocationLine(session?.location || "")}`;
+      $("b-subject-wrap").classList.remove("hidden");
+      $("b-subject").required = true;
+      $("b-recurring-wrap").classList.remove("hidden");
+      $("modal-submit-btn").textContent = "Confirm Booking";
+      $("book-form").reset();
+      $("b-recurring").checked = true;
+      prefillStudentFields();
+      setMsg("modal-error", "");
+      $("book-modal").classList.remove("hidden");
+      ($("b-student").value ? $("b-note") : $("b-student")).focus();
+    }
+
+    function openWorkshopModal(workshop) {
+      pendingBooking = { mode: "workshop", workshop };
+      $("modal-title").innerHTML = `Register: <span id="modal-slot-label">${esc(workshop.title)}</span>`;
+      $("modal-sub").textContent = `${formatDateLabel(workshop.date)} · ${workshop.time} · ${workshop.location || siteConfig.locationName}`;
+      $("b-subject-wrap").classList.add("hidden");
+      $("b-subject").required = false;
+      $("b-recurring-wrap").classList.add("hidden");
+      $("modal-submit-btn").textContent = "Confirm Registration";
+      $("book-form").reset();
+      prefillStudentFields();
+      setMsg("modal-error", "");
+      $("book-modal").classList.remove("hidden");
+      ($("b-student").value ? $("b-note") : $("b-student")).focus();
+    }
+
     function closeModal() {
       $("book-modal").classList.add("hidden");
+      setMsg("modal-error", "");
     }
     $("modal-cancel").onclick = closeModal;
     $("book-modal").addEventListener("click", (e) => {
@@ -482,34 +1111,99 @@
 
     $("book-form").onsubmit = async (e) => {
       e.preventDefault();
-      if (!pendingSlot) return;
-      const { date, time } = pendingSlot;
-      try {
-        await addDoc(collection(db, "bookings"), {
-          userId: currentUser.uid,
-          parentName: userProfile.name,
-          parentEmail: currentUser.email,
-          date,
-          time,
-          studentName: $("b-student").value.trim(),
-          grade: $("b-grade").value,
-          subject: $("b-subject").value,
-          note: $("b-note").value.trim(),
-          createdAt: serverTimestamp()
-        });
-        closeModal();
-        setMsg("book-status", `Booked ${date} at ${time}!`);
-        renderSlots();
-      } catch (err) {
-        alert("Could not book: " + err.message);
+      if (!pendingBooking) return;
+      const studentName = $("b-student").value.trim();
+      const grade = $("b-grade").value;
+      const subject = $("b-subject").value;
+      const note = $("b-note").value.trim();
+      if (!studentName) return;
+
+      if (pendingBooking.mode === "tutoring") {
+        const { date, time } = pendingBooking;
+        const recurring = $("b-recurring").checked;
+        try {
+          // Re-verify live slot count & 3-slot limit right before writing
+          const active = await getActiveTutoringBookingsForDate(date);
+          const myCount = active.filter((b) => b.userId === currentUser.uid).length;
+          if (myCount >= MAX_PER_DAY) {
+            setMsg("modal-error", `You've reached the maximum of ${MAX_PER_DAY} slots for this Saturday.`, true);
+            return;
+          }
+          const session = allSaturdays.find((s) => s.date === date);
+          const cap = Number(session?.slots?.[time] ?? siteConfig.defaultCapacity ?? 4);
+          const taken = active.filter((b) => b.time === time).length;
+          if (taken >= cap) {
+            setMsg("modal-error", "Sorry, that time slot just filled up. Please pick another time.", true);
+            return;
+          }
+
+          await addDoc(collection(db, "bookings"), {
+            type: "tutoring",
+            userId: currentUser.uid,
+            parentName: userProfile.name,
+            parentEmail: currentUser.email,
+            date,
+            startDate: date,
+            time,
+            recurring,
+            studentName,
+            grade,
+            subject,
+            note,
+            createdAt: serverTimestamp()
+          });
+          await saveStudentPreference({ name: studentName, grade, subject });
+          closeModal();
+          setMsg("book-status", recurring
+            ? `Booked ${studentName} for every Saturday at ${time} (starting ${formatDateLabel(date)})!`
+            : `Booked ${studentName} for ${formatDateLabel(date)} at ${time}!`
+          );
+          await renderSlots();
+        } catch (err) {
+          setMsg("modal-error", "Could not book: " + err.message, true);
+        }
+      } else if (pendingBooking.mode === "workshop") {
+        const { workshop } = pendingBooking;
+        try {
+          const snap = await getDocs(query(collection(db, "bookings"), where("type", "==", "workshop")));
+          const regList = snap.docs.map((d) => d.data()).filter((b) => b.workshopId === workshop.id);
+          const cap = Number(workshop.capacity) || 12;
+          if (regList.length >= cap) {
+            setMsg("modal-error", "Sorry, this workshop just filled up.", true);
+            return;
+          }
+          await addDoc(collection(db, "bookings"), {
+            type: "workshop",
+            workshopId: workshop.id,
+            workshopTitle: workshop.title,
+            date: workshop.date,
+            time: workshop.time,
+            location: workshop.location || siteConfig.locationName,
+            userId: currentUser.uid,
+            parentName: userProfile.name,
+            parentEmail: currentUser.email,
+            studentName,
+            grade,
+            note,
+            createdAt: serverTimestamp()
+          });
+          await saveStudentPreference({ name: studentName, grade, subject: savedStudents[0]?.subject || "Math" });
+          closeModal();
+          setMsg("workshop-status", `Registered ${studentName} for "${workshop.title}"!`);
+          await renderWorkshops();
+        } catch (err) {
+          setMsg("modal-error", "Could not register: " + err.message, true);
+        }
       }
     };
 
-    // My Bookings
+    // My Bookings (tutoring + weekly recurring + workshops)
     async function loadMyBookings() {
       const snap = await getDocs(query(collection(db, "bookings"), where("userId", "==", currentUser.uid)));
-      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      list.sort((a, b) => a.date.localeCompare(b.date) || TIME_SLOTS.indexOf(a.time) - TIME_SLOTS.indexOf(b.time));
+      const list = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((b) => b.type !== "mailing_list");
+      list.sort((a, b) => (a.date || "").localeCompare(b.date || "") || TIME_SLOTS.indexOf(a.time) - TIME_SLOTS.indexOf(b.time));
 
       if (!list.length) {
         $("mine-container").innerHTML = "<p style='color:var(--muted);'>You have no bookings yet.</p>";
@@ -517,59 +1211,237 @@
       }
       $("mine-container").innerHTML = `
         <table>
-          <thead><tr><th>Date</th><th>Time</th><th>Student</th><th>Subject</th><th></th></tr></thead>
+          <thead><tr><th>Schedule</th><th>Time</th><th>Student</th><th>Details</th><th></th></tr></thead>
           <tbody>
-            ${list.map((b) => `
-              <tr>
-                <td>${b.date}</td>
-                <td>${b.time}</td>
-                <td>${b.studentName} (Gr. ${b.grade})</td>
-                <td>${b.subject}</td>
-                <td><button class="btn btn-danger btn-sm" data-cancel="${b.id}">Cancel</button></td>
-              </tr>
-            `).join("")}
+            ${list.map((b) => {
+              const isWorkshop = b.type === "workshop";
+              const schedCell = isWorkshop
+                ? `${esc(formatDateLabel(b.date))}<br><span class="badge-workshop">Workshop</span>`
+                : b.recurring
+                  ? `<span class="badge-soft">Every Saturday</span><br><span style="font-size:12px;color:var(--muted);">From ${esc(formatDateLabel(b.startDate || b.date))}</span>`
+                  : `${esc(formatDateLabel(b.date))}`;
+              const detailsCell = isWorkshop
+                ? `<strong>${esc(b.workshopTitle || "Workshop")}</strong><br><span style="font-size:12px;color:var(--muted);">${esc(b.location || "")}</span>`
+                : `${esc(b.subject || "STEM")}${b.note ? ` — ${esc(b.note)}` : ""}`;
+              return `
+                <tr>
+                  <td>${schedCell}</td>
+                  <td><strong>${esc(b.time)}</strong></td>
+                  <td>${esc(b.studentName)} (Gr. ${esc(b.grade)})</td>
+                  <td>${detailsCell}</td>
+                  <td><button class="btn btn-danger btn-sm" data-cancel="${esc(b.id)}" data-recurring="${b.recurring ? "1" : "0"}">${b.recurring ? "Cancel Weekly" : "Cancel"}</button></td>
+                </tr>
+              `;
+            }).join("")}
           </tbody>
         </table>
       `;
       $("mine-container").querySelectorAll("[data-cancel]").forEach((btn) => {
         btn.onclick = async () => {
-          if (!confirm("Cancel this tutoring slot?")) return;
+          const msg = btn.dataset.recurring === "1"
+            ? "Cancel your weekly recurring tutoring spot?"
+            : "Cancel this booking?";
+          if (!confirm(msg)) return;
           await deleteDoc(doc(db, "bookings", btn.dataset.cancel));
-          loadMyBookings();
-          renderSlots();
+          await loadMyBookings();
+          await renderSlots();
+          await renderWorkshops();
         };
       });
     }
 
-    // Admin: Add Saturday
+    // ADMIN: Location & Default Settings
+    $("location-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const locationName = $("cfg-loc-name").value.trim();
+      const locationAddress = $("cfg-loc-address").value.trim();
+      const locationNotes = $("cfg-loc-notes").value.trim();
+      const defaultCapacity = parseInt($("cfg-default-cap").value, 10) || 4;
+      try {
+        await setDoc(doc(db, "sessions", CONFIG_DOC_ID), {
+          type: "config",
+          locationName,
+          locationAddress,
+          locationNotes,
+          defaultCapacity,
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+        setMsg("location-status", "Location and default schedule settings saved!");
+        await loadScheduleAndWorkshops();
+      } catch (err) {
+        setMsg("location-status", "Could not save settings: " + err.message, true);
+      }
+    };
+
+    // ADMIN: Open a Workshop
+    $("workshop-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const title = $("ws-title").value.trim();
+      const date = $("ws-date").value;
+      const time = $("ws-time").value.trim();
+      const location = $("ws-location").value.trim() || siteConfig.locationName;
+      const capacity = parseInt($("ws-cap").value, 10) || 12;
+      const description = $("ws-desc").value.trim();
+      if (!title || !date || !time) return;
+
+      const wsId = `workshop_${Date.now()}`;
+      try {
+        await setDoc(doc(db, "sessions", wsId), {
+          type: "workshop",
+          title,
+          date,
+          time,
+          location,
+          capacity,
+          description,
+          open: true,
+          createdAt: serverTimestamp()
+        });
+        $("workshop-form").reset();
+        $("ws-location").value = siteConfig.locationName || DEFAULT_CONFIG.locationName;
+        $("ws-cap").value = "12";
+        setMsg("admin-ws-status", `Opened workshop "${title}"!`);
+        await loadScheduleAndWorkshops();
+      } catch (err) {
+        setMsg("admin-ws-status", "Could not open workshop: " + err.message, true);
+      }
+    };
+
+    function renderAdminWorkshops() {
+      const container = $("admin-workshops-list");
+      if (!allWorkshops.length) {
+        container.innerHTML = "<p style='color:var(--muted);'>No workshops created yet.</p>";
+        $("admin-ws-roster").innerHTML = "";
+        return;
+      }
+      container.innerHTML = `
+        <table>
+          <thead><tr><th>Workshop</th><th>Date &amp; Time</th><th>Location</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            ${allWorkshops.map((w) => {
+              const isOpen = w.open !== false;
+              return `
+                <tr>
+                  <td><strong>${esc(w.title)}</strong><br><span style="font-size:12px;color:var(--muted);">Max ${esc(w.capacity || 12)} spots</span></td>
+                  <td>${esc(formatDateLabel(w.date))}<br><span style="font-size:12px;color:var(--muted);">${esc(w.time || "")}</span></td>
+                  <td>${esc(w.location || siteConfig.locationName)}</td>
+                  <td><span class="${isOpen ? "badge-soft" : "badge-closed"}">${isOpen ? "Open" : "Closed"}</span></td>
+                  <td>
+                    <div class="inline-actions">
+                      <button class="btn btn-outline btn-sm" type="button" data-ws-roster="${esc(w.id)}">Roster</button>
+                      <button class="btn btn-outline btn-sm" type="button" data-ws-toggle="${esc(w.id)}" data-open="${isOpen ? "1" : "0"}">${isOpen ? "Close" : "Reopen"}</button>
+                      <button class="btn btn-danger btn-sm" type="button" data-ws-del="${esc(w.id)}">Delete</button>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join("")}
+          </tbody>
+        </table>
+      `;
+      container.querySelectorAll("[data-ws-toggle]").forEach((btn) => {
+        btn.onclick = async () => {
+          const id = btn.dataset.wsToggle;
+          const nextOpen = btn.dataset.open !== "1";
+          await setDoc(doc(db, "sessions", id), { open: nextOpen, updatedAt: serverTimestamp() }, { merge: true });
+          setMsg("admin-ws-status", nextOpen ? "Workshop reopened." : "Workshop closed.");
+          await loadScheduleAndWorkshops();
+        };
+      });
+      container.querySelectorAll("[data-ws-del]").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!confirm("Delete this workshop?")) return;
+          await deleteDoc(doc(db, "sessions", btn.dataset.wsDel));
+          setMsg("admin-ws-status", "Workshop deleted.");
+          $("admin-ws-roster").innerHTML = "";
+          await loadScheduleAndWorkshops();
+        };
+      });
+      container.querySelectorAll("[data-ws-roster]").forEach((btn) => {
+        btn.onclick = () => loadWorkshopRoster(btn.dataset.wsRoster);
+      });
+    }
+
+    async function loadWorkshopRoster(wsId) {
+      const ws = allWorkshops.find((w) => w.id === wsId);
+      const snap = await getDocs(query(collection(db, "bookings"), where("type", "==", "workshop")));
+      const list = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((b) => b.workshopId === wsId);
+      const target = $("admin-ws-roster");
+      if (!list.length) {
+        target.innerHTML = `<p style="color:var(--muted);">No registrations yet for <strong>${esc(ws?.title || "workshop")}</strong>.</p>`;
+        return;
+      }
+      target.innerHTML = `
+        <h4 style="margin:0 0 8px;">Roster: ${esc(ws?.title || "Workshop")} (${list.length}/${esc(ws?.capacity || 12)})</h4>
+        <table>
+          <thead><tr><th>Student</th><th>Notes</th><th>Parent</th><th></th></tr></thead>
+          <tbody>
+            ${list.map((b) => `
+              <tr>
+                <td>${esc(b.studentName)} (Gr. ${esc(b.grade)})</td>
+                <td>${esc(b.note || "—")}</td>
+                <td>${esc(b.parentName)}<br><span style="font-size:12px;color:var(--muted);">${esc(b.parentEmail)}</span></td>
+                <td><button class="btn btn-danger btn-sm" data-ws-rem="${esc(b.id)}">Remove</button></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+      target.querySelectorAll("[data-ws-rem]").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!confirm("Remove this student from the workshop?")) return;
+          await deleteDoc(doc(db, "bookings", btn.dataset.wsRem));
+          await loadWorkshopRoster(wsId);
+          await renderWorkshops();
+        };
+      });
+    }
+
+    // ADMIN: Customize a Specific Saturday
     $("add-day-form").onsubmit = async (e) => {
       e.preventDefault();
       const date = $("admin-date").value;
-      const cap = parseInt($("admin-cap").value, 10) || 4;
+      const cap = parseInt($("admin-cap").value, 10) || siteConfig.defaultCapacity || 4;
+      const location = $("admin-day-location").value.trim();
       const slots = {};
       TIME_SLOTS.forEach((t) => (slots[t] = cap));
       try {
-        await setDoc(doc(db, "sessions", date), { date, slots, updatedAt: serverTimestamp() });
-        setMsg("admin-status", `Saved ${date} with ${cap} spots per block.`);
-        await loadDates();
+        await setDoc(doc(db, "sessions", date), {
+          type: "session",
+          date,
+          slots,
+          location,
+          closed: false,
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+        setMsg("admin-status", `Saved ${formatDateLabel(date)} with ${cap} spots per block.`);
+        await loadScheduleAndWorkshops();
         $("admin-date-select").value = date;
-        loadAdminRoster();
+        await loadAdminRoster();
       } catch (err) { setMsg("admin-status", err.message, true); }
     };
 
-    // Admin: Roster
+    // ADMIN: Roster for Selected Saturday (includes weekly recurring bookings!)
     async function loadAdminRoster() {
       const date = $("admin-date-select").value;
+      const sat = allSaturdays.find((s) => s.date === date);
+      const toggleBtn = $("toggle-day-closed-btn");
+      if (sat) {
+        toggleBtn.textContent = sat.closed ? "Reopen Selected Saturday" : "Close Selected Saturday";
+        toggleBtn.className = sat.closed ? "btn btn-sm" : "btn btn-danger btn-sm";
+      }
+
       if (!date) {
-        $("admin-roster").innerHTML = "<p style='color:var(--muted);'>Select or create a Saturday above.</p>";
+        $("admin-roster").innerHTML = "<p style='color:var(--muted);'>Select a Saturday above.</p>";
         return;
       }
-      const snap = await getDocs(query(collection(db, "bookings"), where("date", "==", date)));
-      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const list = await getActiveTutoringBookingsForDate(date);
       list.sort((a, b) => TIME_SLOTS.indexOf(a.time) - TIME_SLOTS.indexOf(b.time));
 
       if (!list.length) {
-        $("admin-roster").innerHTML = `<p style="color:var(--muted);">No bookings yet for ${date}.</p>`;
+        $("admin-roster").innerHTML = `<p style="color:var(--muted);">No bookings yet for ${esc(formatDateLabel(date))}.</p>`;
         return;
       }
       $("admin-roster").innerHTML = `
@@ -578,11 +1450,11 @@
           <tbody>
             ${list.map((b) => `
               <tr>
-                <td><strong>${b.time}</strong></td>
-                <td>${b.studentName} (Gr. ${b.grade})</td>
-                <td>${b.subject}${b.note ? " — " + b.note : ""}</td>
-                <td>${b.parentName}<br><span style="font-size:12px;color:var(--muted);">${b.parentEmail}</span></td>
-                <td><button class="btn btn-danger btn-sm" data-del="${b.id}">Remove</button></td>
+                <td><strong>${esc(b.time)}</strong>${b.recurring ? `<br><span class="badge-soft">Weekly</span>` : ""}</td>
+                <td>${esc(b.studentName)} (Gr. ${esc(b.grade)})</td>
+                <td>${esc(b.subject || "STEM")}${b.note ? " — " + esc(b.note) : ""}</td>
+                <td>${esc(b.parentName)}<br><span style="font-size:12px;color:var(--muted);">${esc(b.parentEmail)}</span></td>
+                <td><button class="btn btn-danger btn-sm" data-del="${esc(b.id)}">Remove</button></td>
               </tr>
             `).join("")}
           </tbody>
@@ -592,19 +1464,83 @@
         btn.onclick = async () => {
           if (!confirm("Remove this booking from the roster?")) return;
           await deleteDoc(doc(db, "bookings", btn.dataset.del));
-          loadAdminRoster();
-          renderSlots();
+          await loadAdminRoster();
+          await renderSlots();
         };
       });
     }
     $("admin-date-select").onchange = loadAdminRoster;
 
-    $("delete-day-btn").onclick = async () => {
+    $("toggle-day-closed-btn").onclick = async () => {
       const date = $("admin-date-select").value;
-      if (!date || !confirm(`Delete Saturday ${date} from the schedule?`)) return;
-      await deleteDoc(doc(db, "sessions", date));
-      loadDates();
+      const sat = allSaturdays.find((s) => s.date === date);
+      if (!date || !sat) return;
+      const nextClosed = !sat.closed;
+      if (!confirm(nextClosed ? `Close tutoring for ${formatDateLabel(date)}?` : `Reopen tutoring for ${formatDateLabel(date)}?`)) return;
+      await setDoc(doc(db, "sessions", date), {
+        type: "session",
+        date,
+        closed: nextClosed,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      await loadScheduleAndWorkshops();
     };
+
+    // ADMIN: Mailing List Sign-Ups
+    async function loadAdminMailingList() {
+      try {
+        const snap = await getDocs(query(collection(db, "bookings"), where("type", "==", "mailing_list")));
+        latestMailingList = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        latestMailingList.sort((a, b) => (b.requestedDate || "").localeCompare(a.requestedDate || ""));
+        const container = $("admin-waitlist");
+        if (!latestMailingList.length) {
+          container.innerHTML = "<p style='color:var(--muted);'>No mailing list sign-ups yet.</p>";
+          return;
+        }
+        container.innerHTML = `
+          <table>
+            <thead><tr><th>Parent</th><th>Email</th><th>Student</th><th>Full Date</th><th></th></tr></thead>
+            <tbody>
+              ${latestMailingList.map((w) => `
+                <tr>
+                  <td>${esc(w.parentName)}</td>
+                  <td>${esc(w.parentEmail)}</td>
+                  <td>${w.studentName ? `${esc(w.studentName)}${w.grade ? ` (Gr. ${esc(w.grade)})` : ""}` : "—"}</td>
+                  <td>${w.requestedDate ? esc(formatDateLabel(w.requestedDate)) : "—"}</td>
+                  <td><button class="btn btn-danger btn-sm" data-wl-del="${esc(w.id)}">Remove</button></td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        `;
+        container.querySelectorAll("[data-wl-del]").forEach((btn) => {
+          btn.onclick = async () => {
+            if (!confirm("Remove this entry from the mailing list?")) return;
+            await deleteDoc(doc(db, "bookings", btn.dataset.wlDel));
+            await loadAdminMailingList();
+          };
+        });
+      } catch (err) {
+        $("admin-waitlist").innerHTML = `<p style="color:var(--muted);">Could not load mailing list.</p>`;
+      }
+    }
+
+    $("copy-waitlist-btn").onclick = async () => {
+      if (!latestMailingList.length) {
+        setMsg("admin-waitlist-status", "No emails to copy yet.", true);
+        return;
+      }
+      const emails = Array.from(new Set(latestMailingList.map((w) => w.parentEmail).filter(Boolean))).join(", ");
+      try {
+        await navigator.clipboard.writeText(emails);
+        setMsg("admin-waitlist-status", `Copied ${latestMailingList.length} email address(es) to clipboard.`);
+      } catch {
+        setMsg("admin-waitlist-status", emails);
+      }
+    };
+
+    // Load public location config (if readable before sign-in)
+    loadPublicConfig();
 
     // Watch Auth State
     onAuthStateChanged(auth, async (user) => {
@@ -617,11 +1553,15 @@
         userProfile = snap.exists() ? snap.data() : { name: "Parent", role: "parent" };
         $("user-name").textContent = userProfile.name;
 
+        hydrateSavedStudentsFromProfile();
+        await seedSavedStudentsFromPastBookings();
+
         const isAdmin = userProfile.role === "admin";
         $("admin-badge").classList.toggle("hidden", !isAdmin);
         $("nav-admin").classList.toggle("hidden", !isAdmin);
-        await loadDates();
+        await loadScheduleAndWorkshops();
       } else {
+        savedStudents = [];
         $("dashboard-view").classList.add("hidden");
         $("auth-view").classList.remove("hidden");
       }
