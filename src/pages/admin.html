@@ -1,0 +1,62 @@
+<!--{
+  "title": "Team dashboard",
+  "description": "Spark Tutoring team dashboard.",
+  "noindex": true,
+  "footer": false,
+  "scripts": ["admin"]
+}-->
+<div class="admin-shell">
+  <div class="container">
+    <form class="panel admin-login" data-login hidden>
+      <img src="/assets/spark-star.png" alt="" width="259" height="276" style="width:64px;margin-bottom:18px">
+      <h1 style="font-size:34px">Team dashboard</h1>
+      <p class="hint" style="margin-bottom:22px">See who’s signed up each Saturday, export rosters and manage sessions.</p>
+      <div class="field"><label class="label" for="pw">Team password</label><input class="input" id="pw" type="password" autocomplete="current-password" required></div>
+      <button class="button button-gold" type="submit" style="width:100%">Sign in</button>
+      <p class="status-msg" data-login-status role="alert"></p>
+    </form>
+
+    <div data-dash hidden>
+      <div class="admin-top">
+        <div><p class="eyebrow" style="margin-bottom:8px">Team dashboard</p><h1 data-dash-title>Sign-ups</h1></div>
+        <div class="admin-tools">
+          <select class="select" data-date aria-label="Choose Saturday"></select>
+          <button class="button button-ghost button-sm" type="button" data-refresh>Refresh</button>
+          <button class="button button-ghost button-sm" type="button" onclick="print()">Print</button>
+          <button class="button button-sm" type="button" data-export>Export CSV</button>
+          <button class="button button-ghost button-sm" type="button" data-logout>Sign out</button>
+        </div>
+      </div>
+      <p class="status-msg" data-dash-status role="status"></p>
+      <div class="stat-grid" data-stats></div>
+      <div class="admin-slots" data-admin-slots></div>
+      <div class="table-scroll">
+        <table class="roster">
+          <thead><tr><th>Times</th><th>Student</th><th>Subject</th><th>Parent</th><th>Notes</th><th class="no-print"></th></tr></thead>
+          <tbody data-roster></tbody>
+        </table>
+      </div>
+      <div class="admin-side">
+        <div class="panel">
+          <h2 style="font-size:24px">No session on a Saturday</h2>
+          <p class="hint" style="margin-bottom:16px">Holiday or library closure? Families will see a notice instead of the booking form.</p>
+          <form class="inline-form" data-closure-form>
+            <div class="field"><label class="label" for="cl-date">Saturday</label><input class="input" id="cl-date" type="date" required></div>
+            <div class="field"><label class="label" for="cl-reason">Reason <span class="opt">Optional</span></label><input class="input" id="cl-reason" maxlength="140" placeholder="Library closed for the holiday"></div>
+            <button class="button button-sm" type="submit">Add</button>
+          </form>
+          <ul data-closures style="margin:16px 0 0;padding-left:18px"></ul>
+        </div>
+        <div class="panel">
+          <h2 style="font-size:24px">Spots per block</h2>
+          <p class="hint" style="margin-bottom:16px">How many students can be tutored at once (roughly, the number of tutors coming).</p>
+          <form class="inline-form" data-cap-form>
+            <div class="field"><label class="label" for="cap">Students per 30-minute block</label><input class="input" id="cap" type="number" min="1" max="50" required></div>
+            <button class="button button-sm" type="submit">Save</button>
+          </form>
+          <div data-totals style="margin-top:22px" class="hint"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

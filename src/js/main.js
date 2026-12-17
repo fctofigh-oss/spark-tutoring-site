@@ -1,0 +1,125 @@
+import { getSession, fmtDay, fmtTime } from './_session.js';
+
+document.documentElement.classList.remove('no-js');
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- header + menu ---------- */
+const header = document.querySelector('[data-header]');
+const toggle = header?.querySelector('.menu-toggle');
+const nav = header?.querySelector('#site-nav');
+const onScroll = () => header?.classList.toggle('is-scrolled', scrollY > 12);
+addEventListener('scroll', onScroll, { passive: true });
+onScroll();
+
+const setMenu = (open) => {
+  if (!toggle) return;
+  header.classList.toggle('menu-open', open);
+  toggle.setAttribute('aria-expanded', String(open));
+  toggle.querySelector('.sr-only').textContent = open ? 'Close menu' : 'Menu';
+  document.body.style.overflow = open ? 'hidden' : '';
+};
+toggle?.addEventListener('click', () => setMenu(toggle.getAttribute('aria-expanded') !== 'true'));
+nav?.addEventListener('click', (e) => { if (e.target.closest('a')) setMenu(false); });
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && toggle?.getAttribute('aria-expanded') === 'true') { setMenu(false); toggle.focus(); }
+});
+matchMedia('(min-width: 921px)').addEventListener('change', () => setMenu(false));
+
+/* ---------- scroll reveal ---------- */
+const reveals = document.querySelectorAll('.reveal');
+if ('IntersectionObserver' in window && !reduceMotion) {
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
+  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+  reveals.forEach((el) => {
+    // content already on screen at load shows at once instead of fading in a second time
+    if (el.getBoundingClientRect().top < innerHeight * 0.9) el.classList.add('is-in', 'is-instant');
+    else io.observe(el);
+  });
+} else reveals.forEach((el) => el.classList.add('is-in'));
+
+/* ---------- night sky ---------- */
+// The WebGL sky (three.js, ~150 KB gzipped) loads only when it can run smoothly.
+// Otherwise the CSS gradient and static stars on .sky stay as they are.
+const sky = document.querySelector('[data-sky]');
+const webglOK = () => {
+  try { return !!(window.WebGL2RenderingContext && document.createElement('canvas').getContext('webgl2')); } catch { return false; }
+};
+const skyMode = document.body.dataset.skyMode;
+// On phones the animated sky only runs on the home and booking pages; other pages keep the CSS sky.
+// The booking page also gets it on phones, for the gold glow that rises when a time is picked.
+const skyWanted = skyMode === 'star' || skyMode === 'book' || !matchMedia('(max-width: 760px)').matches;
+if (sky && skyWanted && !reduceMotion && !navigator.connection?.saveData && webglOK()) {
+  // on the home page, fetch the star's extra modules alongside the sky instead of after it
+  const starModules = skyMode === 'star' ? Promise.all([
+    import('three/examples/jsm/environments/RoomEnvironment.js'),
+    import('three/examples/jsm/postprocessing/EffectComposer.js'),
+    import('three/examples/jsm/postprocessing/RenderPass.js'),
+    import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
+    import('three/examples/jsm/postprocessing/OutputPass.js'),
+  ]) : null;
+  starModules?.catch(() => {});
+  import('./_sky.js').then((m) => m.default(sky, skyMode, starModules)).catch(() => document.documentElement.classList.remove('sky-3d'));
+} else {
+  // the head script guessed the 3D sky would run; it won't, so bring back the static star
+  document.documentElement.classList.remove('sky-3d');
+}
+
+/* ---------- live "next session" chips ---------- */
+const chips = document.querySelectorAll('[data-next-session]');
+if (chips.length) {
+  getSession().then((s) => {
+    let text;
+    if (s.cancelled) text = `No session on ${fmtDay(s.sessionDate, true)}`;
+    else if (!s.open) text = `Booking for ${fmtDay(s.nextSessionDate, true)} opens ${fmtDay(new Date(s.nextOpensAt), true, true)} at ${fmtTime(s.nextOpensAt)}`;
+    else if (s.full) text = `${fmtDay(s.sessionDate, true)} is fully booked`;
+    else text = `Next session: ${fmtDay(s.sessionDate)}, 1–5 PM`;
+    chips.forEach((c) => {
+      c.querySelector('[data-text]').innerHTML = text;
+      c.hidden = false;
+    });
+  }).catch(() => chips.forEach((c) => { c.hidden = true; }));
+}
+
+/* ---------- photo lightbox ---------- */
+const viewer = document.querySelector('.lightbox');
+if (viewer) {
+  const items = [...document.querySelectorAll('[data-gallery]')];
+  const img = viewer.querySelector('img');
+  const cap = viewer.querySelector('[data-caption]');
+  const count = viewer.querySelector('[data-count]');
+  let i = 0, last;
+  const show = (n) => {
+    i = (n + items.length) % items.length;
+    const src = items[i].querySelector('img');
+    img.src = src.currentSrc || src.src; img.alt = src.alt;
+    img.style.animation = 'none'; void img.offsetWidth; img.style.animation = '';
+    cap.textContent = items[i].closest('figure')?.querySelector('figcaption')?.textContent || '';
+    count.textContent = `${i + 1} of ${items.length}`;
+  };
+  items.forEach((b, n) => b.addEventListener('click', () => { last = b; show(n); viewer.showModal(); }));
+  viewer.querySelector('[data-close]').addEventListener('click', () => viewer.close());
+  viewer.querySelector('[data-prev]').addEventListener('click', () => show(i - 1));
+  viewer.querySelector('[data-next]').addEventListener('click', () => show(i + 1));
+  viewer.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') show(i - 1);
+    if (e.key === 'ArrowRight') show(i + 1);
+  });
+  viewer.addEventListener('click', (e) => { if (e.target === viewer || e.target.classList.contains('lightbox-stage')) viewer.close(); });
+  let x0 = null;
+  viewer.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  viewer.addEventListener('touchend', (e) => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    if (Math.abs(dx) > 50) show(i + (dx < 0 ? 1 : -1));
+    x0 = null;
+  });
+  viewer.addEventListener('close', () => last?.focus());
+}
+
+/* ---------- copy email ---------- */
+document.querySelectorAll('[data-copy-email]').forEach((btn) => btn.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(btn.dataset.copyEmail); btn.textContent = 'Copied ✓'; }
+  catch { btn.textContent = btn.dataset.copyEmail; }
+  setTimeout(() => { btn.textContent = 'Copy address'; }, 2200);
+}));

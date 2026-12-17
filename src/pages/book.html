@@ -1,0 +1,167 @@
+<!--{
+  "title": "Book a session",
+  "description": "Sign up for free Saturday STEM tutoring at Central Branch Library. Pick 30-minute blocks between 1 and 5 PM.",
+  "nav": "book",
+  "scripts": ["book"],
+  "sky": "book"
+}-->
+<section class="page-hero book-head">
+  <div class="container narrow">
+    <h1>Book a session</h1>
+    <p class="lead" data-session-card hidden><span data-when></span> · 1–5&nbsp;PM · Central Branch Library</p>
+    <p class="book-deadline" data-countdown-label></p>
+  </div>
+</section>
+
+<section class="section-tight book-wrap">
+  <div class="container narrow">
+    <div data-my-bookings hidden></div>
+
+    <noscript><p class="state-card">Booking needs JavaScript. Please turn it on, or email <a href="mailto:Fctofigh@gmail.com">Fctofigh@gmail.com</a> to sign up.</p></noscript>
+    <div data-state="loading">
+      <div class="slot-grid"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+    </div>
+
+    <div class="state-card" data-state="message" hidden>
+      <h2 data-msg-title></h2>
+      <p data-msg-body></p>
+      <div class="actions" data-msg-actions></div>
+    </div>
+
+    <div class="state-card confirmation" data-state="success" hidden tabindex="-1">
+      <img class="big-star" src="/assets/spark-star.png" alt="" width="259" height="276">
+      <h2 data-success-title>You’re booked</h2>
+      <p data-success-body></p>
+      <dl class="ticket" data-ticket></dl>
+      <div class="manage-link">
+        <p>Save this link to view or cancel your booking. We don’t send confirmation emails yet.</p>
+        <button class="button button-sm" type="button" data-copy-link>Copy link</button>
+      </div>
+      <div data-cal></div>
+      <div class="actions">
+        <button class="button button-gold" type="button" data-book-another>Book another child</button>
+        <a class="button" data-manage href="#">View booking</a>
+      </div>
+    </div>
+
+    <form class="book-form" data-state="form" hidden novalidate>
+      <ol class="steps" data-steps>
+        <li data-step-tab="1"><button type="button" disabled><span class="n">1</span>Times</button></li>
+        <li data-step-tab="2"><button type="button" disabled><span class="n">2</span>Student</button></li>
+        <li data-step-tab="3"><button type="button" disabled><span class="n">3</span>Parent</button></li>
+      </ol>
+      <fieldset class="book-section" data-step="1">
+        <legend>Choose times</legend>
+        <p class="hint" data-slot-hint>Choose one or more 30-minute blocks.</p>
+        <div class="field" data-field="slots">
+          <div class="slot-grid" data-slots role="group" aria-label="Available times"></div>
+          <p class="field-error" data-error="slots"></p>
+        </div>
+      </fieldset>
+
+      <fieldset class="book-section" data-step="2" hidden>
+        <legend>About the student</legend>
+        <div class="field-row">
+          <div class="field" data-field="childName">
+            <label class="label" for="childName">Full name</label>
+            <input class="input" id="childName" name="childName" autocomplete="off" maxlength="100" required>
+            <p class="field-error" data-error="childName"></p>
+          </div>
+          <div class="field" data-field="school">
+            <label class="label" for="school">School <span class="opt">optional</span></label>
+            <input class="input" id="school" name="school" maxlength="120">
+          </div>
+        </div>
+        <fieldset class="field" data-field="grade">
+          <legend class="label">Grade</legend>
+          <div class="chip-group">
+            <input type="radio" name="grade" id="g-K" value="K"><label for="g-K">K</label>
+            <input type="radio" name="grade" id="g-1" value="1"><label for="g-1">1</label>
+            <input type="radio" name="grade" id="g-2" value="2"><label for="g-2">2</label>
+            <input type="radio" name="grade" id="g-3" value="3"><label for="g-3">3</label>
+            <input type="radio" name="grade" id="g-4" value="4"><label for="g-4">4</label>
+            <input type="radio" name="grade" id="g-5" value="5"><label for="g-5">5</label>
+            <input type="radio" name="grade" id="g-6" value="6"><label for="g-6">6</label>
+            <input type="radio" name="grade" id="g-7" value="7"><label for="g-7">7</label>
+            <input type="radio" name="grade" id="g-8" value="8"><label for="g-8">8</label>
+          </div>
+          <p class="field-error" data-error="grade"></p>
+        </fieldset>
+        <fieldset class="field" data-field="subject">
+          <legend class="label">Subject</legend>
+          <div class="chip-group">
+            <input type="radio" name="subject" id="sub-math" value="Math"><label for="sub-math">Math</label>
+            <input type="radio" name="subject" id="sub-sci" value="Science"><label for="sub-sci">Science</label>
+            <input type="radio" name="subject" id="sub-tech" value="Technology"><label for="sub-tech">Technology</label>
+            <input type="radio" name="subject" id="sub-eng" value="Engineering"><label for="sub-eng">Engineering</label>
+            <input type="radio" name="subject" id="sub-hw" value="Homework help"><label for="sub-hw">Not sure</label>
+          </div>
+          <p class="field-error" data-error="subject"></p>
+        </fieldset>
+        <div class="field">
+          <label class="label" for="topic">What are they working on? <span class="opt">optional</span></label>
+          <input class="input" id="topic" name="topic" maxlength="200" placeholder="e.g. dividing fractions">
+        </div>
+        <label class="check"><input type="checkbox" name="firstTime"><span>This is their first time at Spark</span></label>
+      </fieldset>
+
+      <fieldset class="book-section" data-step="3" hidden>
+        <legend>Parent or guardian</legend>
+        <div class="field" data-field="parentName">
+          <label class="label" for="parentName">Full name</label>
+          <input class="input" id="parentName" name="parentName" autocomplete="name" maxlength="100" required>
+          <p class="field-error" data-error="parentName"></p>
+        </div>
+        <div class="field-row">
+          <div class="field" data-field="parentEmail">
+            <label class="label" for="parentEmail">Email</label>
+            <input class="input" id="parentEmail" name="parentEmail" type="email" autocomplete="email" inputmode="email" maxlength="254" required>
+            <p class="field-error" data-error="parentEmail"></p>
+          </div>
+          <div class="field" data-field="parentPhone">
+            <label class="label" for="parentPhone">Phone <span class="opt">optional</span></label>
+            <input class="input" id="parentPhone" name="parentPhone" type="tel" autocomplete="tel" inputmode="tel" maxlength="30">
+            <p class="field-error" data-error="parentPhone"></p>
+          </div>
+        </div>
+        <div class="field">
+          <label class="label" for="notes">Notes <span class="opt">optional</span></label>
+          <textarea class="textarea" id="notes" name="notes" rows="3" maxlength="1000" placeholder="Anything our tutors should know"></textarea>
+        </div>
+        <label class="check"><input type="checkbox" name="photoOk"><span>Photos from the session may be shared on our website and social media</span></label>
+        <div class="field" data-field="confirm">
+          <label class="check"><input type="checkbox" name="confirm" required><span>I’m this student’s parent or guardian</span></label>
+          <p class="field-error" data-error="confirm"></p>
+        </div>
+        <div class="honeypot" aria-hidden="true"><label for="website">Website</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
+      </fieldset>
+
+      <p class="status-msg" data-form-status role="alert"></p>
+      <div class="submit-bar" aria-label="Booking summary">
+        <p class="submit-summary" data-sum-text aria-live="polite">No times selected</p>
+        <div class="bar-actions">
+          <button class="button" type="button" data-back hidden>Back</button>
+          <button class="button button-gold" type="submit" data-submit>Continue</button>
+        </div>
+      </div>
+    </form>
+
+  </div>
+</section>
+
+<section class="cancel-wrap">
+  <div class="container narrow">
+    <details class="cancel-box" id="cancel">
+      <summary>Need to cancel a booking?</summary>
+      <div class="cancel-body">
+        <p>Enter the parent or guardian name you booked with. This cancels this Saturday’s booking under that name.</p>
+        <form class="cancel-form" data-cancel-form novalidate>
+          <label class="sr-only" for="cancelName">Parent or guardian full name</label>
+          <input class="input" id="cancelName" name="parentName" autocomplete="name" maxlength="120" placeholder="Parent or guardian full name" required>
+          <button class="button" type="submit">Cancel booking</button>
+        </form>
+        <p class="status-msg" data-cancel-status role="status" aria-live="polite"></p>
+      </div>
+    </details>
+  </div>
+</section>
