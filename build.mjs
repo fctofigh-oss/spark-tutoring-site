@@ -98,7 +98,7 @@ ${scripts}
 </head>
 <body class="page-${name}"${meta.sky ? ` data-sky-mode="${meta.sky}"` : ''}>
 <a class="skip-link" href="#main">Skip to content</a>
-${header.replace('{{nav}}', nav)}
+${header.replace('{{nav}}', nav).replace('class="header-signin"', file === 'admin.html' ? 'class="header-signin" aria-current="page"' : 'class="header-signin"')}
 <main id="main">
 ${body}
 </main>
