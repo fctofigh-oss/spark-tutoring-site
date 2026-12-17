@@ -1,272 +1,219 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Account & Booking — Spark Tutoring</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      font-family: system-ui, -apple-system, sans-serif;
-      max-width: 820px;
-      margin: 36px auto;
-      padding: 0 16px 64px;
-      color: #111;
-      line-height: 1.5;
-    }
-    a { color: #111; }
-    .card {
-      border: 1px solid #d4d4d8;
-      border-radius: 8px;
-      padding: 20px;
-      margin-bottom: 20px;
-      background: #fff;
-    }
-    .auth-wrap { max-width: 440px; margin: 0 auto; }
-    .header-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin-bottom: 20px;
-      padding-bottom: 14px;
-      border-bottom: 1px solid #e4e4e7;
-    }
-    .tabs { display: flex; gap: 8px; margin-bottom: 18px; }
-    .tabs button {
-      flex: 1;
-      padding: 8px 12px;
-      border: 1px solid #d4d4d8;
-      background: #f4f4f5;
-      border-radius: 6px;
-      cursor: pointer;
-      font-weight: 600;
-      font-size: 14px;
-    }
-    .tabs button.active {
-      background: #111;
-      color: #fff;
-      border-color: #111;
-    }
-    label {
-      display: block;
-      font-size: 13px;
-      font-weight: 600;
-      margin-top: 10px;
-    }
-    input[type="text"],
-    input[type="email"],
-    input[type="password"],
-    input[type="date"],
-    input[type="number"],
-    select {
-      width: 100%;
-      padding: 8px 10px;
-      margin-top: 4px;
-      border: 1px solid #d4d4d8;
-      border-radius: 6px;
-      font-size: 14px;
-      background: #fff;
-    }
-    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
-    .checkbox-row {
-      display: flex;
-      align-items: flex-start;
-      gap: 8px;
-      margin-top: 14px;
-      font-size: 13px;
-    }
-    .btn {
-      padding: 8px 14px;
-      background: #111;
-      color: #fff;
-      border: 1px solid #111;
-      border-radius: 6px;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
-    .btn-full { width: 100%; margin-top: 14px; padding: 10px; }
-    .btn-outline { background: #fff; color: #111; border: 1px solid #d4d4d8; }
-    .btn-danger { background: #fff; color: #dc2626; border: 1px solid #fca5a5; }
-    .btn-sm { padding: 5px 10px; font-size: 13px; }
-    .link-btn {
-      background: none;
-      border: none;
-      color: #2563eb;
-      cursor: pointer;
-      padding: 0;
-      margin-top: 12px;
-      font-size: 14px;
-      text-decoration: underline;
-    }
-    .slot-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-      gap: 10px;
-      margin-top: 14px;
-    }
-    .slot-card {
-      border: 1px solid #d4d4d8;
-      border-radius: 6px;
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .slot-card.full { background: #f4f4f5; color: #71717a; }
-    .slot-time { font-weight: 700; font-size: 15px; }
-    .slot-spots { font-size: 13px; color: #52525b; }
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
-    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e4e4e7; }
-    th { font-size: 12px; text-transform: uppercase; color: #52525b; }
-    .badge {
-      display: inline-block;
-      padding: 2px 8px;
-      font-size: 12px;
-      font-weight: 600;
-      border-radius: 999px;
-      background: #f4f4f5;
-      border: 1px solid #d4d4d8;
-    }
-    .msg { margin-top: 12px; font-size: 14px; min-height: 20px; }
-    .error { color: #dc2626; }
-    .success { color: #16a34a; }
-    .hidden { display: none !important; }
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.45);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      z-index: 50;
-    }
-    .modal { background: #fff; border-radius: 8px; padding: 22px; width: 100%; max-width: 420px; }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Sign up or log in to book free Saturday K–8 STEM tutoring sessions with HOCO STEM Tutoring at Central Branch Library.">
+  <meta property="og:title" content="Account &amp; Booking | HOCO STEM Tutoring">
+  <meta property="og:description" content="Sign up or log in to book free Saturday K–8 STEM tutoring sessions with HOCO STEM Tutoring.">
+  <meta property="og:type" content="website">
+  <title>Account &amp; Booking | HOCO STEM Tutoring</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="script.js" defer></script>
 </head>
 <body>
-  <p><a href="/">&larr; Back to Spark Tutoring</a></p>
-
-  <!-- LOGGED OUT VIEW -->
-  <div id="auth-view" class="auth-wrap card">
-    <div class="tabs">
-      <button id="tab-login" class="active" type="button">Log In</button>
-      <button id="tab-signup" type="button">Sign Up</button>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand nav-brand" href="index.html" aria-label="HOCO STEM Tutoring home">
+        <span class="spark-logo-frame"><img src="assets/spark-logo.png" width="1160" height="1095" alt="Spark"></span>
+      </a>
+      <button class="menu-toggle" aria-controls="navigation" aria-expanded="false" aria-label="Open navigation">Menu <span aria-hidden="true">+</span></button>
+      <nav class="navigation" id="navigation" aria-label="Main navigation">
+        <a href="index.html">Home</a>
+        <a href="tutoring.html">Tutoring</a>
+        <a href="team.html">Meet the Team</a>
+        <a href="photos.html">Photos</a>
+        <a href="donate.html">Donate</a>
+        <a href="contact.html">Contact</a>
+      </nav>
+      <a class="header-cta" aria-label="Account and booking" href="account.html" aria-current="page">Sign Up / Login</a>
     </div>
+  </header>
 
-    <form id="login-form">
-      <label for="login-email">Email</label>
-      <input id="login-email" type="email" required />
-      <label for="login-password">Password</label>
-      <input id="login-password" type="password" required />
-      <button class="btn btn-full" type="submit">Log In</button>
-      <button id="reset-btn" class="link-btn" type="button">Forgot password?</button>
-    </form>
-
-    <form id="signup-form" class="hidden">
-      <label for="signup-name">Parent / Guardian Full Name</label>
-      <input id="signup-name" type="text" required />
-      <label for="signup-email">Email</label>
-      <input id="signup-email" type="email" required />
-      <label for="signup-password">Password (6+ characters)</label>
-      <input id="signup-password" type="password" minlength="6" required />
-    <div class="checkbox-row">
-        <input id="age-check" type="checkbox" required />
-        <label for="age-check" style="margin:0; font-weight:400;">
-          I confirm I am a parent/guardian (or 13+ years old) creating this account to manage tutoring sessions, and I agree to the <a href="/privacy.html" target="_blank">Privacy Policy</a>.
-        </label>
+  <main id="main" class="account-main">
+    <!-- LOGGED OUT VIEW -->
+    <section id="auth-view" class="container account-shell" aria-label="Account sign in and sign up">
+      <div class="account-intro">
+        <p class="eyebrow">Parent &amp; Student Portal</p>
+        <h1>Book free Saturday STEM tutoring.</h1>
+        <p class="account-intro-lead">Create a free family account to reserve 30-minute one-on-one tutoring slots, view upcoming sessions, or update bookings anytime.</p>
+        <ul class="account-highlights">
+          <li>
+            <span class="account-highlight-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            </span>
+            <div>
+              <strong>Saturdays, 1:00–5:00 PM</strong>
+              <span>30-minute sessions · reserve up to 3 blocks per Saturday.</span>
+            </div>
+          </li>
+          <li>
+            <span class="account-highlight-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            </span>
+            <div>
+              <strong>Central Branch Library</strong>
+              <span>10375 Little Patuxent Parkway · Columbia, MD</span>
+            </div>
+          </li>
+          <li>
+            <span class="account-highlight-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+            </span>
+            <div>
+              <strong>Grades K–8 · 100% Free</strong>
+              <span>Math, science, technology, engineering, and homework help.</span>
+            </div>
+          </li>
+        </ul>
+        <a class="account-back" href="index.html">&larr; Back to Spark Tutoring</a>
       </div>
-      <button class="btn btn-full" type="submit">Create Account</button>
-    </form>
 
-    <div id="auth-status" class="msg"></div>
-  </div>
-
-  <!-- LOGGED IN VIEW -->
-  <div id="dashboard-view" class="hidden">
-    <div class="header-bar">
-      <div>
-        <h2 style="margin:0;">Welcome, <span id="user-name"></span> <span id="admin-badge" class="badge hidden">Admin</span></h2>
-        <div id="user-email" style="font-size:13px; color:#52525b;"></div>
-      </div>
-      <button id="logout-btn" class="btn btn-outline btn-sm" type="button">Log Out</button>
-    </div>
-
-    <div class="tabs">
-      <button id="nav-book" class="active" type="button">Book a Session</button>
-      <button id="nav-mine" type="button">My Bookings</button>
-      <button id="nav-admin" class="hidden" type="button">Admin Panel</button>
-    </div>
-
-    <!-- BOOKING TAB -->
-    <div id="panel-book" class="card">
-      <div class="row" style="align-items:end;">
-        <div>
-          <label for="date-select">Select a Saturday</label>
-          <select id="date-select"></select>
+      <div class="portal-card auth-card">
+        <div class="portal-tabs" role="tablist" aria-label="Account mode">
+          <button id="tab-login" class="active" type="button" role="tab" aria-selected="true" aria-controls="login-form">Log In</button>
+          <button id="tab-signup" type="button" role="tab" aria-selected="false" aria-controls="signup-form">Sign Up</button>
         </div>
-        <div style="font-size:13px; color:#52525b; padding-bottom:8px;">
-          Saturdays 1:00–5:00 PM &middot; 30-min sessions &middot; Max <strong>3 slots</strong> per Saturday
+
+        <div class="auth-card-head">
+          <h2 id="auth-heading">Welcome back</h2>
+          <p id="auth-sub">Sign in to book Saturday sessions or manage your upcoming spots.</p>
         </div>
-      </div>
-      <div id="book-status" class="msg"></div>
-      <div id="slots-container" class="slot-grid"></div>
-    </div>
 
-    <!-- MY BOOKINGS TAB -->
-    <div id="panel-mine" class="card hidden">
-      <h3 style="margin-top:0;">My Upcoming Bookings</h3>
-      <div id="mine-container"></div>
-    </div>
-
-    <!-- ADMIN TAB -->
-    <div id="panel-admin" class="hidden">
-      <div class="card">
-        <h3 style="margin-top:0;">Add a Saturday</h3>
-        <form id="add-day-form" class="row" style="align-items:end;">
-          <div>
-            <label for="admin-date">Saturday Date</label>
-            <input id="admin-date" type="date" required />
+        <form id="login-form" class="portal-form">
+          <div class="field-group">
+            <label for="login-email">Email address</label>
+            <input id="login-email" type="email" autocomplete="email" placeholder="you@example.com" required>
           </div>
-          <div>
-            <label for="admin-cap">Spots per 30-min Block</label>
-            <input id="admin-cap" type="number" min="1" max="20" value="4" required />
+          <div class="field-group">
+            <div class="field-label-row">
+              <label for="login-password">Password</label>
+              <button id="reset-btn" class="link-btn" type="button">Forgot password?</button>
+            </div>
+            <div class="password-wrap">
+              <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+              <button class="password-toggle" type="button" data-toggle-password="login-password" aria-label="Show password">Show</button>
+            </div>
           </div>
-          <div>
-            <button class="btn" type="submit" style="width:100%;">Create 1:00–5:00 PM Slots</button>
-          </div>
+          <button class="btn btn-full" type="submit">Log In</button>
+          <p class="auth-switch-note">New to Spark Tutoring? <button class="link-btn" type="button" data-switch-tab="signup">Create an account</button></p>
         </form>
-        <div id="admin-status" class="msg"></div>
+
+        <form id="signup-form" class="portal-form hidden">
+          <div class="field-group">
+            <label for="signup-name">Parent / Guardian Full Name</label>
+            <input id="signup-name" type="text" autocomplete="name" placeholder="e.g., Jordan Rivera" required>
+          </div>
+          <div class="field-group">
+            <label for="signup-email">Email address</label>
+            <input id="signup-email" type="email" autocomplete="email" placeholder="you@example.com" required>
+          </div>
+          <div class="field-group">
+            <label for="signup-password">Password</label>
+            <div class="password-wrap">
+              <input id="signup-password" type="password" autocomplete="new-password" minlength="6" placeholder="At least 6 characters" required>
+              <button class="password-toggle" type="button" data-toggle-password="signup-password" aria-label="Show password">Show</button>
+            </div>
+          </div>
+          <div class="portal-checkbox">
+            <input id="age-check" type="checkbox" required>
+            <label for="age-check">
+              I confirm I am a parent/guardian (or 13+ years old) creating this account to manage tutoring sessions, and I agree to the <a href="/privacy.html">Privacy Policy</a>.
+            </label>
+          </div>
+          <button class="btn btn-full" type="submit">Create Account</button>
+          <p class="auth-switch-note">Already have an account? <button class="link-btn" type="button" data-switch-tab="login">Log in</button></p>
+        </form>
+
+        <div id="auth-status" class="msg" role="status" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- LOGGED IN VIEW -->
+    <section id="dashboard-view" class="container dashboard-shell hidden" aria-label="Tutoring booking dashboard">
+      <div class="dashboard-banner">
+        <div>
+          <h2>Welcome, <span id="user-name"></span> <span id="admin-badge" class="badge hidden">Admin</span></h2>
+          <div id="user-email" class="dashboard-email"></div>
+        </div>
+        <button id="logout-btn" class="btn btn-outline btn-sm" type="button">Log Out</button>
       </div>
 
-      <div class="card">
-        <div class="row" style="align-items:end;">
+      <div class="portal-tabs dashboard-tabs" role="tablist" aria-label="Dashboard sections">
+        <button id="nav-book" class="active" type="button" role="tab" aria-selected="true">Book a Session</button>
+        <button id="nav-mine" type="button" role="tab" aria-selected="false">My Bookings</button>
+        <button id="nav-admin" class="hidden" type="button" role="tab" aria-selected="false">Admin Panel</button>
+      </div>
+
+      <!-- BOOKING TAB -->
+      <div id="panel-book" class="portal-card">
+        <div class="portal-row" style="align-items:end;">
           <div>
-            <label for="admin-date-select">View Roster / Edit Capacity</label>
-            <select id="admin-date-select"></select>
+            <label for="date-select">Select a Saturday</label>
+            <select id="date-select"></select>
           </div>
-          <div>
-            <button id="delete-day-btn" class="btn btn-danger btn-sm" type="button">Delete Selected Saturday</button>
+          <div class="schedule-meta">
+            Saturdays 1:00–5:00 PM &middot; 30-min sessions &middot; Max <strong>3 slots</strong> per Saturday
           </div>
         </div>
-        <div id="admin-roster" style="overflow-x:auto; margin-top:12px;"></div>
+        <div id="book-status" class="msg" role="status" aria-live="polite"></div>
+        <div id="slots-container" class="slot-grid"></div>
       </div>
-    </div>
-  </div>
+
+      <!-- MY BOOKINGS TAB -->
+      <div id="panel-mine" class="portal-card hidden">
+        <h3>My Upcoming Bookings</h3>
+        <div id="mine-container" class="portal-table-wrap"></div>
+      </div>
+
+      <!-- ADMIN TAB -->
+      <div id="panel-admin" class="hidden">
+        <div class="portal-card">
+          <h3>Add a Saturday</h3>
+          <form id="add-day-form" class="portal-row" style="align-items:end;">
+            <div>
+              <label for="admin-date">Saturday Date</label>
+              <input id="admin-date" type="date" required>
+            </div>
+            <div>
+              <label for="admin-cap">Spots per 30-min Block</label>
+              <input id="admin-cap" type="number" min="1" max="20" value="4" required>
+            </div>
+            <div>
+              <button class="btn" type="submit" style="width:100%;">Create 1:00–5:00 PM Slots</button>
+            </div>
+          </form>
+          <div id="admin-status" class="msg" role="status" aria-live="polite"></div>
+        </div>
+
+        <div class="portal-card">
+          <div class="portal-row" style="align-items:end;">
+            <div>
+              <label for="admin-date-select">View Roster / Edit Capacity</label>
+              <select id="admin-date-select"></select>
+            </div>
+            <div>
+              <button id="delete-day-btn" class="btn btn-danger btn-sm" type="button">Delete Selected Saturday</button>
+            </div>
+          </div>
+          <div id="admin-roster" class="portal-table-wrap"></div>
+        </div>
+      </div>
+    </section>
+  </main>
 
   <!-- BOOKING MODAL -->
-  <div id="book-modal" class="modal-backdrop hidden">
+  <div id="book-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal">
-      <h3 style="margin-top:0;">Book <span id="modal-slot-label"></span></h3>
+      <h3 id="modal-title">Book <span id="modal-slot-label"></span></h3>
+      <p class="modal-sub">Enter your student's details to reserve this 30-minute tutoring spot.</p>
       <form id="book-form">
         <label for="b-student">Student First Name</label>
-        <input id="b-student" type="text" required />
-        <div class="row">
+        <input id="b-student" type="text" placeholder="e.g., Maya" required>
+        <div class="portal-row">
           <div>
             <label for="b-grade">Grade</label>
             <select id="b-grade" required>
@@ -289,17 +236,41 @@
           </div>
         </div>
         <label for="b-note">What are they working on? (optional)</label>
-        <input id="b-note" type="text" placeholder="e.g., Fractions, algebra homework" />
-        <div style="display:flex; gap:8px; margin-top:16px;">
-          <button class="btn" type="submit" style="flex:1;">Confirm Booking</button>
+        <input id="b-note" type="text" placeholder="e.g., Fractions, algebra homework">
+        <div class="modal-actions">
+          <button class="btn" type="submit">Confirm Booking</button>
           <button id="modal-cancel" class="btn btn-outline" type="button">Cancel</button>
         </div>
       </form>
     </div>
   </div>
-  <footer style="margin-top: 32px; text-align: center; font-size: 13px; color: #52525b;">
-  <a href="/privacy.html">Privacy Policy</a>
-</footer>
+
+  <footer class="site-footer">
+    <div class="container footer-main">
+      <div class="footer-contact">
+        <a class="footer-name" href="index.html">HOCO STEM Tutoring</a>
+        <a class="footer-email" href="mailto:Fctofigh@gmail.com?subject=HOCO%20STEM%20Tutoring%20inquiry">Fctofigh@gmail.com</a>
+        <a href="tel:+14105531107">410-553-1107</a>
+        <div class="footer-social" aria-label="Social media">
+          <a href="https://www.instagram.com/hocostemtutoring/" target="_blank" rel="noopener noreferrer">Instagram ↗</a>
+          <a href="https://www.facebook.com/profile.php?id=61594991024254" target="_blank" rel="noopener noreferrer">Facebook ↗</a>
+        </div>
+      </div>
+      <nav class="footer-links" aria-label="Footer navigation">
+        <a href="index.html">Home</a>
+        <a href="tutoring.html">Tutoring</a>
+        <a href="team.html">Meet the Team</a>
+        <a href="photos.html">Photos</a>
+        <a href="donate.html">Donate</a>
+        <a href="contact.html">Contact</a>
+      </nav>
+    </div>
+    <div class="container footer-bottom">
+      <span>© 2026 HOCO STEM Tutoring</span>
+      <span><a href="/privacy.html">Privacy Policy</a> · Students helping students.</span>
+    </div>
+  </footer>
+
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
     import {
@@ -338,27 +309,53 @@
 
     const $ = (id) => document.getElementById(id);
     const setMsg = (id, text, isErr = false) => {
-      $(id).textContent = text;
-      $(id).className = "msg " + (isErr ? "error" : "success");
+      const el = $(id);
+      el.textContent = text;
+      el.className = text ? "msg " + (isErr ? "error" : "success") : "msg";
     };
 
     // Auth tabs
-    $("tab-login").onclick = () => {
-      $("tab-login").classList.add("active"); $("tab-signup").classList.remove("active");
-      $("login-form").classList.remove("hidden"); $("signup-form").classList.add("hidden");
+    function setAuthMode(mode) {
+      const isSignup = mode === "signup";
+      $("tab-login").classList.toggle("active", !isSignup);
+      $("tab-signup").classList.toggle("active", isSignup);
+      $("tab-login").setAttribute("aria-selected", String(!isSignup));
+      $("tab-signup").setAttribute("aria-selected", String(isSignup));
+      $("login-form").classList.toggle("hidden", isSignup);
+      $("signup-form").classList.toggle("hidden", !isSignup);
+      $("auth-heading").textContent = isSignup ? "Create a family account" : "Welcome back";
+      $("auth-sub").textContent = isSignup
+        ? "Sign up once to reserve Saturday tutoring sessions for your K–8 student."
+        : "Sign in to book Saturday sessions or manage your upcoming spots.";
       setMsg("auth-status", "");
-    };
-    $("tab-signup").onclick = () => {
-      $("tab-signup").classList.add("active"); $("tab-login").classList.remove("active");
-      $("signup-form").classList.remove("hidden"); $("login-form").classList.add("hidden");
-      setMsg("auth-status", "");
-    };
+    }
+    $("tab-login").onclick = () => setAuthMode("login");
+    $("tab-signup").onclick = () => setAuthMode("signup");
+    document.querySelectorAll("[data-switch-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => setAuthMode(btn.dataset.switchTab));
+    });
+    if (window.location.hash === "#signup" || new URLSearchParams(window.location.search).get("tab") === "signup") {
+      setAuthMode("signup");
+    }
+
+    // Show / hide password toggles
+    document.querySelectorAll("[data-toggle-password]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const input = $(btn.dataset.togglePassword);
+        const showing = input.type === "text";
+        input.type = showing ? "password" : "text";
+        btn.textContent = showing ? "Show" : "Hide";
+        btn.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+      });
+    });
 
     // Dashboard tabs
     function showTab(name) {
       ["book", "mine", "admin"].forEach((t) => {
-        $("nav-" + t).classList.toggle("active", t === name);
-        $("panel-" + t).classList.toggle("hidden", t !== name);
+        const isActive = t === name;
+        $("nav-" + t).classList.toggle("active", isActive);
+        $("nav-" + t).setAttribute("aria-selected", String(isActive));
+        $("panel-" + t).classList.toggle("hidden", !isActive);
       });
       if (name === "mine") loadMyBookings();
       if (name === "admin") loadAdminRoster();
@@ -427,7 +424,7 @@
       const container = $("slots-container");
       setMsg("book-status", "");
       if (!date) {
-        container.innerHTML = "<p style='color:#52525b;'>No upcoming Saturdays scheduled yet.</p>";
+        container.innerHTML = "<p style='color:var(--muted);'>No upcoming Saturdays scheduled yet.</p>";
         return;
       }
       const session = allSessions.find((s) => s.date === date);
@@ -470,8 +467,18 @@
       $("modal-slot-label").textContent = `${date} at ${time}`;
       $("book-form").reset();
       $("book-modal").classList.remove("hidden");
+      $("b-student").focus();
     }
-    $("modal-cancel").onclick = () => $("book-modal").classList.add("hidden");
+    function closeModal() {
+      $("book-modal").classList.add("hidden");
+    }
+    $("modal-cancel").onclick = closeModal;
+    $("book-modal").addEventListener("click", (e) => {
+      if (e.target === $("book-modal")) closeModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !$("book-modal").classList.contains("hidden")) closeModal();
+    });
 
     $("book-form").onsubmit = async (e) => {
       e.preventDefault();
@@ -490,7 +497,7 @@
           note: $("b-note").value.trim(),
           createdAt: serverTimestamp()
         });
-        $("book-modal").classList.add("hidden");
+        closeModal();
         setMsg("book-status", `Booked ${date} at ${time}!`);
         renderSlots();
       } catch (err) {
@@ -505,7 +512,7 @@
       list.sort((a, b) => a.date.localeCompare(b.date) || TIME_SLOTS.indexOf(a.time) - TIME_SLOTS.indexOf(b.time));
 
       if (!list.length) {
-        $("mine-container").innerHTML = "<p style='color:#52525b;'>You have no bookings yet.</p>";
+        $("mine-container").innerHTML = "<p style='color:var(--muted);'>You have no bookings yet.</p>";
         return;
       }
       $("mine-container").innerHTML = `
@@ -554,7 +561,7 @@
     async function loadAdminRoster() {
       const date = $("admin-date-select").value;
       if (!date) {
-        $("admin-roster").innerHTML = "<p style='color:#52525b;'>Select or create a Saturday above.</p>";
+        $("admin-roster").innerHTML = "<p style='color:var(--muted);'>Select or create a Saturday above.</p>";
         return;
       }
       const snap = await getDocs(query(collection(db, "bookings"), where("date", "==", date)));
@@ -562,7 +569,7 @@
       list.sort((a, b) => TIME_SLOTS.indexOf(a.time) - TIME_SLOTS.indexOf(b.time));
 
       if (!list.length) {
-        $("admin-roster").innerHTML = `<p style="color:#52525b;">No bookings yet for ${date}.</p>`;
+        $("admin-roster").innerHTML = `<p style="color:var(--muted);">No bookings yet for ${date}.</p>`;
         return;
       }
       $("admin-roster").innerHTML = `
@@ -574,7 +581,7 @@
                 <td><strong>${b.time}</strong></td>
                 <td>${b.studentName} (Gr. ${b.grade})</td>
                 <td>${b.subject}${b.note ? " — " + b.note : ""}</td>
-                <td>${b.parentName}<br><span style="font-size:12px;color:#52525b;">${b.parentEmail}</span></td>
+                <td>${b.parentName}<br><span style="font-size:12px;color:var(--muted);">${b.parentEmail}</span></td>
                 <td><button class="btn btn-danger btn-sm" data-del="${b.id}">Remove</button></td>
               </tr>
             `).join("")}
@@ -621,5 +628,4 @@
     });
   </script>
 </body>
-</html>
 </html>
