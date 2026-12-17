@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Account — Spark Tutoring</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 440px;
+      margin: 48px auto;
+      padding: 0 16px;
+      color: #111;
+      line-height: 1.5;
+    }
+    .card {
+      border: 1px solid #d4d4d8;
+      border-radius: 8px;
+      padding: 24px;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+    .tabs button {
+      flex: 1;
+      padding: 8px;
+      border: 1px solid #d4d4d8;
+      background: #f4f4f5;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .tabs button.active {
+      background: #111;
+      color: #fff;
+      border-color: #111;
+    }
+    label {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+      margin-top: 12px;
+    }
+    input[type="text"],
+    input[type="email"],
+    input[type="password"] {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 9px 10px;
+      margin-top: 4px;
+      border: 1px solid #d4d4d8;
+      border-radius: 6px;
+      font-size: 15px;
+    }
+    .checkbox-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin-top: 14px;
+      font-size: 13px;
+    }
+    .primary-btn {
+      width: 100%;
+      margin-top: 16px;
+      padding: 10px;
+      background: #111;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .link-btn {
+      background: none;
+      border: none;
+      color: #2563eb;
+      cursor: pointer;
+      padding: 0;
+      margin-top: 12px;
+      font-size: 14px;
+      text-decoration: underline;
+    }
+    #status {
+      margin-top: 14px;
+      font-size: 14px;
+      min-height: 20px;
+    }
+    .error { color: #dc2626; }
+    .success { color: #16a34a; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <p><a href="/">&larr; Back to Spark Tutoring</a></p>
+
+  <!-- Logged Out View -->
+  <div id="auth-view" class="card">
+    <div class="tabs">
+      <button id="tab-login" class="active" type="button">Log In</button>
+      <button id="tab-signup" type="button">Sign Up</button>
+    </div>
+
+    <!-- Login Form -->
+    <form id="login-form">
+      <label for="login-email">Email</label>
+      <input id="login-email" type="email" required />
+
+      <label for="login-password">Password</label>
+      <input id="login-password" type="password" required />
+
+      <button class="primary-btn" type="submit">Log In</button>
+      <button id="reset-btn" class="link-btn" type="button">Forgot password?</button>
+    </form>
+
+    <!-- Signup Form -->
+    <form id="signup-form" class="hidden">
+      <label for="signup-name">Parent / Guardian Full Name</label>
+      <input id="signup-name" type="text" required />
+
+      <label for="signup-email">Email</label>
+      <input id="signup-email" type="email" required />
+
+      <label for="signup-password">Password (6+ characters)</label>
+      <input id="signup-password" type="password" minlength="6" required />
+
+      <div class="checkbox-row">
+        <input id="age-check" type="checkbox" required />
+        <label for="age-check" style="margin:0; font-weight:400;">
+          I confirm I am a parent/guardian (or 13+ years old) creating this account to manage tutoring sessions.
+        </label>
+      </div>
+
+      <button class="primary-btn" type="submit">Create Account</button>
+    </form>
+
+    <div id="status"></div>
+  </div>
+
+  <!-- Logged In View -->
+  <div id="dashboard-view" class="card hidden">
+    <h2 style="margin-top:0;">Welcome, <span id="user-name"></span></h2>
+    <p id="user-email" style="color:#52525b; font-size:14px;"></p>
+    <hr style="border:none; border-top:1px solid #e4e4e7; margin:16px 0;" />
+    <p>Your account is active. Saturday session booking will go right here next.</p>
+    <button id="logout-btn" class="primary-btn" type="button">Log Out</button>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+    import {
+      getAuth,
+      createUserWithEmailAndPassword,
+      signInWithEmailAndPassword,
+      sendPasswordResetEmail,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      getDoc,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBke7emEN0kjDmwVKtYSAwjVatEavQwFXg",
+      authDomain: "spark-tutoring-2826d.firebaseapp.com",
+      projectId: "spark-tutoring-2826d",
+      storageBucket: "spark-tutoring-2826d.firebasestorage.app",
+      messagingSenderId: "225950279829",
+      appId: "1:225950279829:web:fd32d62595b0e6812f539c",
+      measurementId: "G-0NMQTTXWWG"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const authView = document.getElementById("auth-view");
+    const dashboardView = document.getElementById("dashboard-view");
+    const loginForm = document.getElementById("login-form");
+    const signupForm = document.getElementById("signup-form");
+    const tabLogin = document.getElementById("tab-login");
+    const tabSignup = document.getElementById("tab-signup");
+    const statusEl = document.getElementById("status");
+
+    function setStatus(msg, isError = false) {
+      statusEl.textContent = msg;
+      statusEl.className = isError ? "error" : "success";
+    }
+
+    // Switch tabs
+    tabLogin.addEventListener("click", () => {
+      tabLogin.classList.add("active");
+      tabSignup.classList.remove("active");
+      loginForm.classList.remove("hidden");
+      signupForm.classList.add("hidden");
+      setStatus("");
+    });
+
+    tabSignup.addEventListener("click", () => {
+      tabSignup.classList.add("active");
+      tabLogin.classList.remove("active");
+      signupForm.classList.remove("hidden");
+      loginForm.classList.add("hidden");
+      setStatus("");
+    });
+
+    // Sign Up
+    signupForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      setStatus("Creating account...");
+      const name = document.getElementById("signup-name").value.trim();
+      const email = document.getElementById("signup-email").value.trim();
+      const password = document.getElementById("signup-password").value;
+
+      try {
+        const cred = await createUserWithEmailAndPassword(auth, email, password);
+        await setDoc(doc(db, "users", cred.user.uid), {
+          name,
+          email,
+          role: "parent",
+          createdAt: serverTimestamp()
+        });
+        setStatus("");
+      } catch (err) {
+        setStatus(err.message.replace("Firebase: ", ""), true);
+      }
+    });
+
+    // Log In
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      setStatus("Logging in...");
+      const email = document.getElementById("login-email").value.trim();
+      const password = document.getElementById("login-password").value;
+
+      try {
+        await signInWithEmailAndPassword(auth, email, password);
+        setStatus("");
+      } catch (err) {
+        setStatus(err.message.replace("Firebase: ", ""), true);
+      }
+    });
+
+    // Password Reset
+    document.getElementById("reset-btn").addEventListener("click", async () => {
+      const email = document.getElementById("login-email").value.trim();
+      if (!email) {
+        setStatus("Enter your email above first, then click Forgot password.", true);
+        return;
+      }
+      try {
+        await sendPasswordResetEmail(auth, email);
+        setStatus("Password reset email sent! Check your inbox (and spam folder).");
+      } catch (err) {
+        setStatus(err.message.replace("Firebase: ", ""), true);
+      }
+    });
+
+    // Log Out
+    document.getElementById("logout-btn").addEventListener("click", () => signOut(auth));
+
+    // Watch login state
+    onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        authView.classList.add("hidden");
+        dashboardView.classList.remove("hidden");
+        document.getElementById("user-email").textContent = user.email;
+        const snap = await getDoc(doc(db, "users", user.uid));
+        document.getElementById("user-name").textContent = snap.exists() ? snap.data().name : "there";
+      } else {
+        dashboardView.classList.add("hidden");
+        authView.classList.remove("hidden");
+      }
+    });
+  </script>
+</body>
+</html>
