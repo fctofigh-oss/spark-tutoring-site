@@ -1,5 +1,6 @@
 import { fmtDay, fmtTime, testNowParam } from './_session.js';
 import { escapeHtml } from './_extras.js';
+import { setTeamHeader } from './_team-header.js';
 
 const $ = (s) => document.querySelector(s);
 let current = null;
@@ -22,6 +23,7 @@ const ago = (iso) => {
 };
 
 function showLogin(msg, state = 'error') {
+  setTeamHeader(null);
   dash.hidden = true; login.hidden = false;
   if (msg) { loginStatus.dataset.state = state; loginStatus.textContent = msg; } else loginStatus.removeAttribute('data-state');
   setupSignIn();
@@ -330,6 +332,7 @@ $('[data-team-form]').addEventListener('submit', async (e) => {
 async function start() {
   try {
     me = await (await api('/me')).json();
+    setTeamHeader(me);
     renderMe();
     await load();
   } catch { /* api() shows the sign-in panel */ }

@@ -322,6 +322,13 @@ async function handleAuth(request, env, url) {
     return json({ clientId: env.GOOGLE_CLIENT_ID || null, devLogin: env.DEV_LOGIN === 'true', ready: Boolean(env.SESSION_SECRET && owners(env).length) });
   }
   if (path === '/logout' && request.method === 'POST') return json({ ok: true }, 200, { 'set-cookie': clearCookie() });
+  // Lets every page's header show the dashboard tab and profile icon for signed-in team members.
+  if (path === '/status' && request.method === 'GET') {
+    const who = await readSession(request, env);
+    const ok = who && await isApproved(env, who.email);
+    return json(ok ? { signedIn: true, email: who.email, name: who.name || null, picture: who.picture || null } : { signedIn: false },
+      200, { 'cache-control': 'no-store', ...(who && !ok ? { 'set-cookie': clearCookie() } : {}) });
+  }
   if (request.method !== 'POST') return fail(404, 'Not found');
   if (!env.SESSION_SECRET || !owners(env).length) return fail(503, 'Team sign-in isn’t set up yet (SESSION_SECRET and ADMIN_EMAILS).');
   if (env.ADMIN_LIMITER) {
