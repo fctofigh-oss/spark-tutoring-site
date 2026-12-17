@@ -7,14 +7,17 @@
 }-->
 <div class="admin-shell">
   <div class="container">
-    <form class="panel admin-login" data-login hidden>
+    <div class="panel admin-login" data-login hidden>
       <img src="/assets/spark-star.png" alt="" width="259" height="276" style="width:64px;margin-bottom:18px">
       <h1 style="font-size:34px">Team dashboard</h1>
-      <p class="hint" style="margin-bottom:22px">See who’s signed up each Saturday, export rosters and manage sessions.</p>
-      <div class="field"><label class="label" for="pw">Team password</label><input class="input" id="pw" type="password" autocomplete="current-password" required></div>
-      <button class="button button-gold" type="submit" style="width:100%">Sign in</button>
+      <p class="hint" style="margin-bottom:22px">For the Spark team. Sign in with the Google account you were added with.</p>
+      <div class="google-btn" data-google-btn></div>
+      <form class="dev-login" data-dev-login hidden>
+        <p class="hint">Local testing only: sign in as</p>
+        <div class="inline-form"><input class="input" id="dev-email" type="email" placeholder="name@gmail.com" required><button class="button button-sm" type="submit">Sign in</button></div>
+      </form>
       <p class="status-msg" data-login-status role="alert"></p>
-    </form>
+    </div>
 
     <div data-dash hidden>
       <div class="admin-top">
@@ -23,8 +26,9 @@
           <select class="select" data-date aria-label="Choose Saturday"></select>
           <button class="button button-ghost button-sm" type="button" data-refresh>Refresh</button>
           <button class="button button-ghost button-sm" type="button" onclick="print()">Print</button>
+          <button class="button button-ghost button-sm" type="button" data-copy-emails>Copy parent emails</button>
           <button class="button button-sm" type="button" data-export>Export CSV</button>
-          <button class="button button-ghost button-sm" type="button" data-logout>Sign out</button>
+          <div class="me" data-me></div>
         </div>
       </div>
       <p class="status-msg" data-dash-status role="status"></p>
@@ -36,7 +40,19 @@
           <tbody data-roster></tbody>
         </table>
       </div>
+
       <div class="admin-side">
+        <div class="panel">
+          <h2 style="font-size:24px">This Saturday at a glance</h2>
+          <p class="hint" style="margin-bottom:14px">Who’s coming, so you can match tutors to subjects and grades.</p>
+          <div class="breakdown" data-breakdown></div>
+        </div>
+        <div class="panel">
+          <h2 style="font-size:24px">Recent Saturdays</h2>
+          <p class="hint" style="margin-bottom:14px">Bookings per session.</p>
+          <div class="trend" data-trend></div>
+          <div data-totals style="margin-top:18px" class="hint"></div>
+        </div>
         <div class="panel">
           <h2 style="font-size:24px">No session on a Saturday</h2>
           <p class="hint" style="margin-bottom:16px">Holiday or library closure? Families will see a notice instead of the booking form.</p>
@@ -54,7 +70,20 @@
             <div class="field"><label class="label" for="cap">Students per 30-minute block</label><input class="input" id="cap" type="number" min="1" max="50" required></div>
             <button class="button button-sm" type="submit">Save</button>
           </form>
-          <div data-totals style="margin-top:22px" class="hint"></div>
+        </div>
+        <div class="panel">
+          <h2 style="font-size:24px">Team access</h2>
+          <p class="hint" style="margin-bottom:16px">Google accounts that can open this dashboard. Owners can’t be removed here.</p>
+          <form class="inline-form" data-team-form>
+            <div class="field"><label class="label" for="team-email">Google account email</label><input class="input" id="team-email" type="email" placeholder="tutor@gmail.com" required></div>
+            <button class="button button-sm" type="submit">Add</button>
+          </form>
+          <ul class="team-list" data-team></ul>
+        </div>
+        <div class="panel">
+          <h2 style="font-size:24px">Recent activity</h2>
+          <p class="hint" style="margin-bottom:14px">Sign-ins and changes made in this dashboard.</p>
+          <ul class="activity" data-activity></ul>
         </div>
       </div>
     </div>

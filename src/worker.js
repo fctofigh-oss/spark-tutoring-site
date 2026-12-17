@@ -1,4 +1,5 @@
 import { SLOTS, currentWindow, slotLabel, sessionStartMs, addDays } from './schedule.js';
+import { owners, verifyGoogleCredential, makeSession, sessionCookie, clearCookie, readSession, isApproved } from './auth.js';
 
 const GRADES = ['K', '1', '2', '3', '4', '5', '6', '7', '8'];
 const SUBJECTS = ['Math', 'Science', 'Technology', 'Engineering', 'Homework help'];
@@ -289,21 +290,55 @@ async function cancelByName(request, env) {
   return json({ ok: true, cancelled: ids.length, sessionDate: w.sessionDate });
 }
 
-// ---------- admin ----------
-async function timingSafeEqual(a, b) {
-  const enc = new TextEncoder();
-  const [ha, hb] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(a)), crypto.subtle.digest('SHA-256', enc.encode(b))]);
-  const x = new Uint8Array(ha), y = new Uint8Array(hb);
-  let diff = 0;
-  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
-  return diff === 0;
+// ---------- team sign-in ----------
+const ipKey = (request) => request.headers.get('cf-connecting-ip') || 'local';
+
+async function logActivity(env, actor, action, detail) {
+  try {
+    await env.DB.prepare('INSERT INTO activity (at, actor, action, detail) VALUES (?, ?, ?, ?)')
+      .bind(new Date().toISOString(), actor, action, detail ? String(detail).slice(0, 300) : null).run();
+  } catch (err) { console.error('activity log', err); }
 }
 
-async function isAdmin(request, env) {
-  if (!env.ADMIN_PASSWORD) return false;
-  const h = request.headers.get('authorization') || '';
-  const given = h.startsWith('Bearer ') ? h.slice(7) : '';
-  return given.length > 0 && timingSafeEqual(given, env.ADMIN_PASSWORD);
+async function startSession(env, who, how) {
+  if (!(await isApproved(env, who.email))) {
+    await logActivity(env, who.email, 'refused', `Sign-in refused (${how}): not on the team list`);
+    return fail(403, `${who.email} isn’t on the team list yet. Ask someone on the team to add you in the dashboard.`);
+  }
+  await env.DB.prepare(
+    `INSERT INTO admins (email, name, added_by, added_at, last_sign_in) VALUES (?1, ?2, 'owner list', ?3, ?3)
+     ON CONFLICT(email) DO UPDATE SET last_sign_in = ?3, name = COALESCE(NULLIF(?2, ''), name)`,
+  ).bind(who.email, who.name || null, new Date().toISOString()).run();
+  await logActivity(env, who.email, 'sign-in', `Signed in with ${how}`);
+  return json({ ok: true, email: who.email, name: who.name, picture: who.picture }, 200, { 'set-cookie': sessionCookie(await makeSession(env, who)) });
+}
+
+async function handleAuth(request, env, url) {
+  const path = url.pathname.replace(/^\/api\/auth/, '');
+  if (path === '/config' && request.method === 'GET') {
+    return json({ clientId: env.GOOGLE_CLIENT_ID || null, devLogin: env.DEV_LOGIN === 'true', ready: Boolean(env.SESSION_SECRET && owners(env).length) });
+  }
+  if (path === '/logout' && request.method === 'POST') return json({ ok: true }, 200, { 'set-cookie': clearCookie() });
+  if (request.method !== 'POST') return fail(404, 'Not found');
+  if (!env.SESSION_SECRET || !owners(env).length) return fail(503, 'Team sign-in isn’t set up yet (SESSION_SECRET and ADMIN_EMAILS).');
+  if (env.ADMIN_LIMITER) {
+    const { success } = await env.ADMIN_LIMITER.limit({ key: ipKey(request) });
+    if (!success) return fail(429, 'Too many attempts. Please wait a minute and try again.');
+  }
+  const body = await request.json().catch(() => ({}));
+  if (path === '/google') {
+    if (!env.GOOGLE_CLIENT_ID) return fail(503, 'Google sign-in isn’t set up yet (GOOGLE_CLIENT_ID).');
+    let who;
+    try { who = await verifyGoogleCredential(body.credential, env.GOOGLE_CLIENT_ID); } catch (err) { return fail(401, err.message); }
+    return startSession(env, who, 'Google');
+  }
+  // Local testing only (DEV_LOGIN=true in .dev.vars): sign in as an email without Google.
+  if (path === '/dev' && env.DEV_LOGIN === 'true') {
+    const email = clean(body.email, 254).toLowerCase();
+    if (!EMAIL_RE.test(email)) return fail(422, 'Enter an email.');
+    return startSession(env, { email, name: email.split('@')[0], picture: '' }, 'dev login');
+  }
+  return fail(404, 'Not found');
 }
 
 async function adminRoster(env, date) {
@@ -331,13 +366,51 @@ const csvCell = (v) => {
 };
 
 async function handleAdmin(request, env, url) {
-  if (!env.ADMIN_PASSWORD) return fail(503, 'The admin password has not been set up yet.');
   if (env.ADMIN_LIMITER) {
-    const { success } = await env.ADMIN_LIMITER.limit({ key: request.headers.get('cf-connecting-ip') || 'local' });
-    if (!success) return fail(429, 'Too many attempts. Please wait a minute and try again.');
+    const { success } = await env.ADMIN_LIMITER.limit({ key: ipKey(request) });
+    if (!success) return fail(429, 'Too many requests. Please wait a minute and try again.');
   }
-  if (!(await isAdmin(request, env))) return fail(401, 'Wrong password.');
+  const me = await readSession(request, env);
+  if (!me) return fail(401, 'Please sign in.', null);
+  if (!(await isApproved(env, me.email))) return fail(403, 'Your account no longer has team access.', null);
   const path = url.pathname.replace(/^\/api\/admin/, '');
+
+  if (path === '/me' && request.method === 'GET') return json({ ...me, owner: owners(env).includes(me.email) });
+
+  if (path === '/team' && request.method === 'GET') {
+    const { results } = await env.DB.prepare('SELECT email, name, added_by, added_at, last_sign_in FROM admins ORDER BY added_at').all();
+    const ownerList = owners(env);
+    const rows = new Map(results.map((r) => [r.email, r]));
+    const team = [
+      ...ownerList.map((email) => ({ email, owner: true, name: rows.get(email)?.name || null, lastSignIn: rows.get(email)?.last_sign_in || null })),
+      ...results.filter((r) => !ownerList.includes(r.email)).map((r) => ({ email: r.email, owner: false, name: r.name, addedBy: r.added_by, addedAt: r.added_at, lastSignIn: r.last_sign_in })),
+    ];
+    return json({ team, me: me.email });
+  }
+  if (path === '/team' && request.method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const email = clean(body.email, 254).toLowerCase();
+    if (!EMAIL_RE.test(email)) return fail(422, 'Enter the person’s Google account email.');
+    if (owners(env).includes(email)) return fail(409, `${email} is already an owner.`);
+    const r = await env.DB.prepare('INSERT OR IGNORE INTO admins (email, added_by, added_at) VALUES (?, ?, ?)').bind(email, me.email, new Date().toISOString()).run();
+    if (!r.meta.changes) return fail(409, `${email} already has access.`);
+    await logActivity(env, me.email, 'team', `Gave dashboard access to ${email}`);
+    return json({ ok: true });
+  }
+  const teamMatch = path.match(/^\/team\/(.+)$/);
+  if (teamMatch && request.method === 'DELETE') {
+    const email = decodeURIComponent(teamMatch[1]).toLowerCase();
+    if (owners(env).includes(email)) return fail(409, 'Owners can’t be removed from the dashboard.');
+    if (email === me.email) return fail(409, 'You can’t remove your own access.');
+    const r = await env.DB.prepare('DELETE FROM admins WHERE email = ?').bind(email).run();
+    if (!r.meta.changes) return fail(404, 'That account doesn’t have access.');
+    await logActivity(env, me.email, 'team', `Removed dashboard access for ${email}`);
+    return json({ ok: true });
+  }
+  if (path === '/activity' && request.method === 'GET') {
+    const { results } = await env.DB.prepare('SELECT at, actor, action, detail FROM activity ORDER BY id DESC LIMIT 40').all();
+    return json({ activity: results });
+  }
   const info = await sessionInfo(request, env);
 
   if (path === '/overview' && request.method === 'GET') {
@@ -369,6 +442,7 @@ async function handleAdmin(request, env, url) {
     const head = ['Status', 'Times', 'Child', 'Grade', 'Subject', 'Topic', 'School', 'First time', 'Photo OK', 'Parent', 'Email', 'Phone', 'Notes', 'Booked at'];
     const rows = roster.map((r) => [r.status, r.slots.map((s) => slotLabel(s).start).join(' / '), r.childName, r.grade, r.subject, r.topic, r.school,
       r.firstTime ? 'yes' : '', r.photoOk ? 'yes' : '', r.parentName, r.parentEmail, r.parentPhone, r.notes, r.createdAt]);
+    await logActivity(env, me.email, 'export', `Exported the roster for ${date}`);
     const csv = [head, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
     return new Response(`﻿${csv}`, {
       headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="spark-signups-${date}.csv"`, 'cache-control': 'no-store' },
@@ -378,10 +452,12 @@ async function handleAdmin(request, env, url) {
   const cancelMatch = path.match(/^\/bookings\/([0-9a-f-]{36})$/);
   if (cancelMatch && request.method === 'DELETE') {
     const id = cancelMatch[1];
+    const b = await env.DB.prepare('SELECT child_name, session_date FROM bookings WHERE id = ?').bind(id).first();
     await env.DB.batch([
       env.DB.prepare('DELETE FROM booking_slots WHERE booking_id = ?').bind(id),
-      env.DB.prepare("UPDATE bookings SET status = 'cancelled', cancelled_at = ?, cancelled_by = 'team' WHERE id = ?").bind(new Date().toISOString(), id),
+      env.DB.prepare("UPDATE bookings SET status = 'cancelled', cancelled_at = ?, cancelled_by = ? WHERE id = ?").bind(new Date().toISOString(), `team (${me.email})`, id),
     ]);
+    if (b) await logActivity(env, me.email, 'booking', `Cancelled ${b.child_name}’s booking for ${b.session_date}`);
     return json({ ok: true });
   }
 
@@ -389,11 +465,13 @@ async function handleAdmin(request, env, url) {
     const body = await request.json().catch(() => ({}));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '') || new Date(`${body.date}T12:00:00Z`).getUTCDay() !== 6) return fail(422, 'Pick a Saturday.');
     await env.DB.prepare('INSERT OR REPLACE INTO closures (session_date, reason) VALUES (?, ?)').bind(body.date, clean(body.reason, 140) || null).run();
+    await logActivity(env, me.email, 'closure', `No session on ${body.date}${body.reason ? ` (${clean(body.reason, 140)})` : ''}`);
     return json({ ok: true });
   }
   const closureMatch = path.match(/^\/closures\/(\d{4}-\d{2}-\d{2})$/);
   if (closureMatch && request.method === 'DELETE') {
     await env.DB.prepare('DELETE FROM closures WHERE session_date = ?').bind(closureMatch[1]).run();
+    await logActivity(env, me.email, 'closure', `Removed the closure on ${closureMatch[1]}`);
     return json({ ok: true });
   }
 
@@ -402,6 +480,7 @@ async function handleAdmin(request, env, url) {
     const cap = parseInt(body.capacity, 10);
     if (!Number.isFinite(cap) || cap < 1 || cap > 50) return fail(422, 'Spots per block must be between 1 and 50.');
     await env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('capacity', ?)").bind(String(cap)).run();
+    await logActivity(env, me.email, 'settings', `Set spots per block to ${cap}`);
     return json({ ok: true, capacity: cap });
   }
 
@@ -462,6 +541,7 @@ async function handleApi(request, env, url) {
   }
 
   if (pathname.startsWith('/api/admin/')) return handleAdmin(request, env, url);
+  if (pathname.startsWith('/api/auth/')) return handleAuth(request, env, url);
   return fail(404, 'Not found');
 }
 

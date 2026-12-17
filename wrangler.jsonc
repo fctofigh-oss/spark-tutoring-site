@@ -25,7 +25,13 @@
     { "name": "ADMIN_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } },
     { "name": "CANCEL_LIMITER", "namespace_id": "1003", "simple": { "limit": 6, "period": 60 } }
   ],
+  // Team dashboard sign-in. GOOGLE_CLIENT_ID comes from Google Cloud Console (OAuth client, "Web application",
+  // authorized JavaScript origins https://sparktutoring.org and http://localhost:8787). It isn't secret.
+  // Also set two secrets before deploying:
+  //   wrangler secret put SESSION_SECRET   (any long random string)
+  //   wrangler secret put ADMIN_EMAILS     (owner Google accounts, comma-separated)
   "vars": {
+    "GOOGLE_CLIENT_ID": "",
     "TIMEZONE": "America/New_York",
     "DEFAULT_CAPACITY": "4",
     "MAX_BLOCKS_PER_STUDENT": "4"
