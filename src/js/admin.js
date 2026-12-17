@@ -49,18 +49,28 @@ async function setupSignIn() {
   signInReady = true;
   const cfg = await fetch('/api/auth/config').then((r) => r.json()).catch(() => ({}));
   if (cfg.devLogin) $('[data-dev-login]').hidden = false;
+  const fallback = $('[data-google-fallback]');
   if (!cfg.clientId) {
-    $('[data-google-btn]').innerHTML = `<p class="hint">Google sign-in isn’t switched on yet${cfg.devLogin ? ' (no GOOGLE_CLIENT_ID locally)' : ''}.</p>`;
+    // Keep the button visible; explain what's missing when it's clicked.
+    fallback.onclick = () => {
+      loginStatus.dataset.state = 'error';
+      loginStatus.textContent = cfg.devLogin
+        ? 'Google sign-in needs a Google Client ID (GOOGLE_CLIENT_ID in wrangler.jsonc). Use the local test sign-in below for now.'
+        : 'Google sign-in isn’t set up on this site yet. Ask an owner to add the Google Client ID.';
+    };
     return;
   }
+  fallback.disabled = true;
   const s = document.createElement('script');
   s.src = 'https://accounts.google.com/gsi/client';
   s.async = true;
   s.onload = () => {
     google.accounts.id.initialize({ client_id: cfg.clientId, callback: (res) => signIn('/api/auth/google', { credential: res.credential }), ux_mode: 'popup' });
-    google.accounts.id.renderButton($('[data-google-btn]'), { theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin_with', width: 280 });
+    const box = $('[data-google-btn]');
+    box.innerHTML = '';
+    google.accounts.id.renderButton(box, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin_with', width: 280 });
   };
-  s.onerror = () => { $('[data-google-btn]').innerHTML = '<p class="hint">Couldn’t load Google sign-in. Check your connection or ad blocker.</p>'; };
+  s.onerror = () => { fallback.disabled = false; fallback.onclick = () => { loginStatus.dataset.state = 'error'; loginStatus.textContent = 'Couldn’t load Google sign-in. Check your connection or ad blocker, then reload.'; }; };
   document.head.appendChild(s);
 }
 
@@ -88,6 +98,10 @@ function flash(msg, state = 'success') {
 }
 
 function renderMe() {
+  const hour = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/New_York' }).format(new Date()));
+  const part = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  $('[data-hello]').textContent = `${part}, ${(me.name || me.email).split(/[\s@]/)[0]}`;
+  $('[data-hello-date]').textContent = `Team dashboard · ${new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'America/New_York' }).format(new Date())}`;
   const initial = escapeHtml((me.name || me.email).charAt(0).toUpperCase());
   $('[data-me]').innerHTML = `${me.picture ? `<img src="${escapeHtml(me.picture)}" alt="" referrerpolicy="no-referrer">` : `<span class="avatar">${initial}</span>`}
     <span class="me-name" title="${escapeHtml(me.email)}">${escapeHtml(me.name || me.email)}</span>
@@ -114,13 +128,17 @@ async function load(date) {
     return `<option value="${x}" ${x === d.date ? 'selected' : ''}>${fmtDay(x, true)}${x === s.sessionDate ? ' (upcoming)' : ''} · ${n}</option>`;
   }).join('');
 
+  const until = new Date(s.startsAt).getTime() - Date.now();
+  $('[data-countdown]').innerHTML = !isCurrent ? '' : s.cancelled ? 'No session this Saturday.'
+    : until > 0 ? `Next session in <b>${until > 86400000 ? `${Math.floor(until / 86400000)} day${until >= 172800000 ? 's' : ''}, ` : ''}${Math.floor((until % 86400000) / 3600000)} h</b> · ${active.length} student${active.length === 1 ? '' : 's'} coming`
+      : `Session underway · ${active.length} student${active.length === 1 ? '' : 's'}`;
   const signupState = !isCurrent ? 'Past session' : s.cancelled ? 'No session (closed)' : s.open ? `Open until ${fmtDay(new Date(s.closesAt), true, true)} ${fmtTime(s.closesAt)}` : 'Closed (session soon)';
   $('[data-stats]').innerHTML = [
     [active.length, 'students booked'],
     [`${filled}/${s.capacity * d.slots.length}`, 'spots filled'],
     [active.filter((x) => x.firstTime).length, 'first-timers'],
     [signupState, 'sign-ups'],
-  ].map(([b, l]) => `<div class="stat"><b style="${String(b).length > 8 ? 'font-size:20px;padding:8px 0' : ''}">${escapeHtml(b)}</b><span>${l}</span></div>`).join('');
+  ].map(([b, l], i) => `<div class="stat stat-${i}"><b style="${String(b).length > 8 ? 'font-size:20px;padding:8px 0' : ''}">${escapeHtml(b)}</b><span>${l}</span></div>`).join('');
 
   $('[data-admin-slots]').innerHTML = d.slots.map((x) => `<div class="admin-slot"><b>${x.start}</b><span>${x.booked}/${s.capacity}</span><div class="slot-meter"><i style="width:${Math.min(100, (x.booked / s.capacity) * 100)}%;${x.booked >= s.capacity ? 'background:var(--coral)' : ''}"></i></div></div>`).join('');
 
@@ -155,7 +173,87 @@ async function load(date) {
   $('[data-totals]').innerHTML = `<b>All time:</b> ${d.totals.bookings} bookings · ${d.totals.students} students · ${d.totals.hours} student-hours of tutoring`;
   loadTeam();
   loadActivity();
+  loadTutors();
+  loadEmail();
 }
+
+// ---------- tutor applications ----------
+let tutors = [];
+let tutorFilter = 'open';
+const STATUS_LABEL = { new: 'New', contacted: 'Contacted', accepted: 'Accepted', declined: 'Declined' };
+async function loadTutors() {
+  ({ tutors } = await (await api('/tutors')).json());
+  const fresh = tutors.filter((t) => t.status === 'new').length;
+  const c = $('[data-tutor-count]'); c.hidden = !fresh; c.textContent = fresh;
+  renderTutors();
+}
+function renderTutors() {
+  const list = tutors.filter((t) => tutorFilter === 'all' || (tutorFilter === 'open' ? ['new', 'contacted'].includes(t.status) : t.status === tutorFilter));
+  $('[data-tutors]').innerHTML = list.length ? list.map((t) => `
+    <article class="tutor-card is-${t.status}">
+      <header><div><b>${escapeHtml(t.name)}</b><small>${escapeHtml(t.school)} · ${escapeHtml(t.grade)} · applied ${ago(t.created_at)}</small></div>
+        <select class="select select-sm" data-tutor-status="${t.id}" aria-label="Status for ${escapeHtml(t.name)}">${Object.entries(STATUS_LABEL).map(([v, l]) => `<option value="${v}" ${v === t.status ? 'selected' : ''}>${l}</option>`).join('')}</select></header>
+      <div class="tutor-tags">${t.subjects.split(', ').map((x) => `<span class="pill">${escapeHtml(x)}</span>`).join('')}${t.grade_levels ? `<span class="pill pill-dim">Grades ${escapeHtml(t.grade_levels.replace(/-/g, '–'))}</span>` : ''}${t.ssl_hours ? '<span class="pill pill-gold">SSL hours</span>' : ''}</div>
+      <p class="tutor-meta"><span>${escapeHtml(t.availability)}</span> · <a href="mailto:${escapeHtml(t.email)}">${escapeHtml(t.email)}</a>${t.phone ? ` · <a href="tel:${escapeHtml(t.phone)}">${escapeHtml(t.phone)}</a>` : ''}</p>
+      ${t.experience ? `<p class="tutor-exp">${escapeHtml(t.experience)}</p>` : ''}
+      ${t.heard_from ? `<small>Heard about Spark from: ${escapeHtml(t.heard_from)}</small>` : ''}
+    </article>`).join('')
+    : `<p class="hint empty">${tutors.length ? 'Nothing in this list.' : 'No applications yet. Share <a href="/volunteer" target="_blank" rel="noopener">sparktutoring.org/volunteer</a> with high schoolers who want to help.'}</p>`;
+}
+$('[data-tutor-filter]').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  tutorFilter = b.dataset.f;
+  $('[data-tutor-filter]').querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  renderTutors();
+});
+document.addEventListener('change', async (e) => {
+  const sel = e.target.closest('[data-tutor-status]'); if (!sel) return;
+  try {
+    await api(`/tutors/${sel.dataset.tutorStatus}`, { method: 'POST', body: JSON.stringify({ status: sel.value }) });
+    const t = tutors.find((x) => x.id === sel.dataset.tutorStatus); if (t) t.status = sel.value;
+    flash(`Marked ${t?.name || 'application'} as ${STATUS_LABEL[sel.value].toLowerCase()}.`);
+    loadTutors(); loadActivity();
+  } catch (err) { if (err.message !== 'signed-out') flash(err.message, 'error'); }
+});
+
+// ---------- automatic emails ----------
+const EMAIL_INFO = {
+  confirmation: ['Booking confirmation', 'Right after a family books'],
+  reminder: ['Saturday reminder', 'Friday evening before each session'],
+  cancelled: ['Cancellation notice', 'When a booking is cancelled'],
+  'tutor-thanks': ['Thanks, tutor', 'When someone applies to tutor'],
+  'tutor-alert': ['New tutor alert', 'To the team, for each application'],
+};
+async function loadEmail() {
+  const d = await (await api('/email')).json();
+  $('[data-email-state]').innerHTML = d.on
+    ? '<span class="dot dot-on"></span> On. Families and tutors get these automatically.'
+    : `<span class="dot"></span> Off. Nothing is sent yet${d.configured ? '' : ' (no email service connected)'}. Preview what each email will look like:`;
+  const sent = Object.fromEntries(d.stats.map((x) => [x.kind, x]));
+  $('[data-email-kinds]').innerHTML = d.kinds.map((k) => `
+    <a class="email-kind" href="/api/admin/email/preview?kind=${k}" target="_blank" rel="noopener">
+      <b>${EMAIL_INFO[k][0]}</b><small>${EMAIL_INFO[k][1]}</small>
+      <span class="email-kind-foot">${sent[k] ? `${sent[k].sent} sent${sent[k].failed ? ` · ${sent[k].failed} failed` : ''}` : 'Preview ↗'}</span>
+    </a>`).join('');
+  $('[data-email-log]').innerHTML = d.recent.map((x) => `<li><span>${escapeHtml(EMAIL_INFO[x.kind]?.[0] || x.kind)} → ${escapeHtml(x.recipient)}${x.ok ? '' : ' <b style="color:var(--error)">failed</b>'}</span><small>${ago(x.sent_at)}</small></li>`).join('');
+}
+
+// ---------- sign-in sheet (PDF) ----------
+$('[data-sheet]').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    const { buildSignInSheet } = await import('./_signin-sheet.js');
+    const bytes = await buildSignInSheet({ dateLabel: fmtDay(current.date), roster: current.roster, capacity: current.session.capacity });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    a.download = `spark-sign-in-sheet-${current.date}.pdf`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    flash('Sign-in sheet downloaded. Print it landscape.');
+  } catch (err) { console.error(err); flash('Couldn’t make the sign-in sheet. Try again.', 'error'); }
+  finally { btn.disabled = false; }
+});
 
 async function loadTeam() {
   const { team } = await (await api('/team')).json();
@@ -237,3 +335,10 @@ async function start() {
   } catch { /* api() shows the sign-in panel */ }
 }
 start();
+
+// Highlight the dashboard tab for the section in view.
+const navLinks = [...document.querySelectorAll('.dash-nav a')];
+const spy = new IntersectionObserver((entries) => {
+  for (const en of entries) if (en.isIntersecting) navLinks.forEach((a) => a.classList.toggle('is-on', a.hash === `#${en.target.id}`));
+}, { rootMargin: '-45% 0px -50% 0px' });
+document.querySelectorAll('.dash-section').forEach((s) => spy.observe(s));

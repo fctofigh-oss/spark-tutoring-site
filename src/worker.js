@@ -1,4 +1,5 @@
 import { SLOTS, currentWindow, slotLabel, sessionStartMs, addDays } from './schedule.js';
+import { emailOn, sendOnce, sendBookingEmail, sendReminders, sampleEmail, EMAIL_KINDS } from './email.js';
 import { owners, verifyGoogleCredential, makeSession, sessionCookie, clearCookie, readSession, isApproved } from './auth.js';
 
 const GRADES = ['K', '1', '2', '3', '4', '5', '6', '7', '8'];
@@ -81,7 +82,7 @@ function token(bytes = 24) {
   return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-async function createBooking(request, env) {
+async function createBooking(request, env, ctx) {
   let body;
   try {
     body = await request.json();
@@ -173,6 +174,7 @@ async function createBooking(request, env) {
     return fail(409, `Sorry, ${full.map((s) => slotLabel(s).start).join(', ')} just filled up. Please choose another time.`, { slots: full });
   }
 
+  ctx?.waitUntil(sendBookingEmail(env, id, 'confirmation').catch((e) => console.error(e)));
   return json({
     ok: true,
     id,
@@ -265,7 +267,7 @@ function bookingIcs(b, slots, env, origin) {
 // Case, spacing, curly vs straight apostrophes and accents don't matter when matching names.
 const normName = (v) => clean(v, 120).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[\u2018\u2019\u02bc`]/g, "'").toLowerCase();
 
-async function cancelByName(request, env) {
+async function cancelByName(request, env, ctx) {
   let body;
   try { body = await request.json(); } catch { return fail(400, 'Please enter your full name.'); }
   const name = normName(body?.parentName);
@@ -287,6 +289,7 @@ async function cancelByName(request, env) {
     env.DB.prepare('DELETE FROM booking_slots WHERE booking_id = ?').bind(id),
     env.DB.prepare("UPDATE bookings SET status = 'cancelled', cancelled_at = ?, cancelled_by = 'parent-name' WHERE id = ?").bind(at, id),
   ]));
+  for (const id of ids) ctx?.waitUntil(sendBookingEmail(env, id, 'cancelled').catch((e) => console.error(e)));
   return json({ ok: true, cancelled: ids.length, sessionDate: w.sessionDate });
 }
 
@@ -365,7 +368,7 @@ const csvCell = (v) => {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-async function handleAdmin(request, env, url) {
+async function handleAdmin(request, env, url, ctx) {
   if (env.ADMIN_LIMITER) {
     const { success } = await env.ADMIN_LIMITER.limit({ key: ipKey(request) });
     if (!success) return fail(429, 'Too many requests. Please wait a minute and try again.');
@@ -406,6 +409,36 @@ async function handleAdmin(request, env, url) {
     if (!r.meta.changes) return fail(404, 'That account doesn’t have access.');
     await logActivity(env, me.email, 'team', `Removed dashboard access for ${email}`);
     return json({ ok: true });
+  }
+  if (path === '/tutors' && request.method === 'GET') {
+    const { results } = await env.DB.prepare('SELECT * FROM tutor_applications ORDER BY created_at DESC LIMIT 200').all();
+    return json({ tutors: results });
+  }
+  const tutorMatch = path.match(/^\/tutors\/([0-9a-f-]{36})$/);
+  if (tutorMatch && request.method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    if (!TUTOR_STATUS.includes(body.status)) return fail(422, 'Pick a status.');
+    const t = await env.DB.prepare('SELECT name FROM tutor_applications WHERE id = ?').bind(tutorMatch[1]).first();
+    if (!t) return fail(404, 'Application not found.');
+    await env.DB.prepare('UPDATE tutor_applications SET status = ?, updated_by = ?, updated_at = ? WHERE id = ?')
+      .bind(body.status, me.email, new Date().toISOString(), tutorMatch[1]).run();
+    await logActivity(env, me.email, 'tutor', `Marked ${t.name}’s tutor application as ${body.status}`);
+    return json({ ok: true });
+  }
+  if (path === '/email' && request.method === 'GET') {
+    const [stats, recent] = await Promise.all([
+      env.DB.prepare('SELECT kind, SUM(ok) AS sent, SUM(1 - ok) AS failed FROM email_log GROUP BY kind').all(),
+      env.DB.prepare('SELECT kind, recipient, sent_at, ok, error FROM email_log ORDER BY id DESC LIMIT 10').all(),
+    ]);
+    return json({ on: emailOn(env), configured: Boolean(env.RESEND_API_KEY), from: env.EMAIL_FROM || null, kinds: EMAIL_KINDS, stats: stats.results, recent: recent.results });
+  }
+  if (path === '/email/preview' && request.method === 'GET') {
+    const kind = url.searchParams.get('kind');
+    if (!EMAIL_KINDS.includes(kind)) return fail(404, 'Unknown email');
+    const m = sampleEmail(kind);
+    return new Response(m.html.replaceAll('https://sparktutoring.org/assets/', `${url.origin}/assets/`).replace('<title>', `<title>Preview: ${m.subject.replace(/</g, '')} · `), {
+      headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-email-subject': encodeURIComponent(m.subject) },
+    });
   }
   if (path === '/activity' && request.method === 'GET') {
     const { results } = await env.DB.prepare('SELECT at, actor, action, detail FROM activity ORDER BY id DESC LIMIT 40').all();
@@ -458,6 +491,7 @@ async function handleAdmin(request, env, url) {
       env.DB.prepare("UPDATE bookings SET status = 'cancelled', cancelled_at = ?, cancelled_by = ? WHERE id = ?").bind(new Date().toISOString(), `team (${me.email})`, id),
     ]);
     if (b) await logActivity(env, me.email, 'booking', `Cancelled ${b.child_name}’s booking for ${b.session_date}`);
+    ctx?.waitUntil(sendBookingEmail(env, id, 'cancelled').catch((e) => console.error(e)));
     return json({ ok: true });
   }
 
@@ -487,7 +521,52 @@ async function handleAdmin(request, env, url) {
   return fail(404, 'Not found');
 }
 
-async function handleApi(request, env, url) {
+// ---------- tutor volunteers ----------
+const TUTOR_SUBJECTS = ['Math', 'Science', 'Technology', 'Engineering', 'Homework help'];
+const TUTOR_GRADES = ['9th grade', '10th grade', '11th grade', '12th grade', 'College', 'Adult'];
+const TUTOR_LEVELS = ['K-2', '3-5', '6-8'];
+const TUTOR_AVAIL = ['Every Saturday', 'Most Saturdays', 'A couple of Saturdays a month', 'Now and then'];
+const TUTOR_STATUS = ['new', 'contacted', 'accepted', 'declined'];
+
+async function createTutorApplication(request, env, ctx) {
+  let body;
+  try { body = await request.json(); } catch { return fail(400, 'Please send the form again.'); }
+  if (body.website) return json({ ok: true }, 201); // honeypot
+  const pick = (list, v) => (Array.isArray(v) ? [...new Set(v)].filter((x) => list.includes(x)) : []);
+  const d = {
+    name: clean(body.name, 100), email: clean(body.email, 254).toLowerCase(), phone: clean(body.phone, 30),
+    school: clean(body.school, 120), grade: clean(body.grade, 20), subjects: pick(TUTOR_SUBJECTS, body.subjects),
+    gradeLevels: pick(TUTOR_LEVELS, body.gradeLevels), availability: clean(body.availability, 60),
+    sslHours: body.sslHours === true, experience: cleanMultiline(body.experience, 1500), heardFrom: clean(body.heardFrom, 120),
+  };
+  const errors = {};
+  if (d.name.length < 2) errors.name = 'Please enter your full name.';
+  if (!EMAIL_RE.test(d.email)) errors.email = 'Please enter a valid email address.';
+  if (d.phone && !/^[+()\d\s.-]{7,30}$/.test(d.phone)) errors.phone = 'Please enter a valid phone number, or leave it blank.';
+  if (d.school.length < 2) errors.school = 'Please enter your school.';
+  if (!TUTOR_GRADES.includes(d.grade)) errors.grade = 'Please choose your grade.';
+  if (!d.subjects.length) errors.subjects = 'Pick at least one subject you can help with.';
+  if (!TUTOR_AVAIL.includes(d.availability)) errors.availability = 'Please tell us how often you can come.';
+  if (body.commit !== true) errors.commit = 'Please confirm you can arrive on time and stay for your shift.';
+  if (Object.keys(errors).length) return fail(422, 'Please check the highlighted fields.', errors);
+  const dupe = await env.DB.prepare("SELECT 1 FROM tutor_applications WHERE email = ? AND created_at > ?")
+    .bind(d.email, new Date(Date.now() - 86400_000).toISOString()).first();
+  if (dupe) return fail(409, 'We already got an application from that email today. We’ll be in touch soon.');
+  const id = crypto.randomUUID();
+  const row = { id, created_at: new Date().toISOString(), name: d.name, email: d.email, phone: d.phone || null, school: d.school, grade: d.grade,
+    subjects: d.subjects.join(', '), grade_levels: d.gradeLevels.join(', ') || null, availability: d.availability, ssl_hours: d.sslHours ? 1 : 0,
+    experience: d.experience || null, heard_from: d.heardFrom || null };
+  await env.DB.prepare(`INSERT INTO tutor_applications (id, created_at, name, email, phone, school, grade, subjects, grade_levels, availability, ssl_hours, experience, heard_from)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(...Object.values(row)).run();
+  ctx?.waitUntil((async () => {
+    await sendOnce(env, { ref: id, kind: 'tutor-thanks', to: d.email, data: row });
+    const team = env.TEAM_EMAIL || owners(env)[0];
+    if (team) await sendOnce(env, { ref: id, kind: 'tutor-alert', to: team, data: row });
+  })().catch((e) => console.error(e)));
+  return json({ ok: true, firstName: firstName(d.name) }, 201);
+}
+
+async function handleApi(request, env, url, ctx) {
   const { pathname } = url;
   const method = request.method;
 
@@ -497,7 +576,7 @@ async function handleApi(request, env, url) {
       const { success } = await env.BOOKING_LIMITER.limit({ key: request.headers.get('cf-connecting-ip') || 'local' });
       if (!success) return fail(429, 'Too many tries in a row. Please wait a minute and try again.');
     }
-    return createBooking(request, env);
+    return createBooking(request, env, ctx);
   }
 
   if (pathname === '/api/bookings/cancel' && method === 'POST') {
@@ -506,7 +585,7 @@ async function handleApi(request, env, url) {
       const { success } = await limiter.limit({ key: request.headers.get('cf-connecting-ip') || 'local' });
       if (!success) return fail(429, 'Too many tries in a row. Please wait a minute, or email Fctofigh@gmail.com and we’ll cancel it for you.');
     }
-    return cancelByName(request, env);
+    return cancelByName(request, env, ctx);
   }
 
   const ics = pathname.match(/^\/api\/bookings\/([A-Za-z0-9_-]{20,64})\/calendar\.ics$/);
@@ -536,17 +615,25 @@ async function handleApi(request, env, url) {
         env.DB.prepare('DELETE FROM booking_slots WHERE booking_id = ?').bind(found.b.id),
         env.DB.prepare("UPDATE bookings SET status = 'cancelled', cancelled_at = ?, cancelled_by = 'parent' WHERE id = ?").bind(new Date().toISOString(), found.b.id),
       ]);
+      ctx?.waitUntil(sendBookingEmail(env, found.b.id, 'cancelled').catch((e) => console.error(e)));
       return json({ ok: true });
     }
   }
 
-  if (pathname.startsWith('/api/admin/')) return handleAdmin(request, env, url);
+  if (pathname === '/api/tutors' && method === 'POST') {
+    if (env.BOOKING_LIMITER) {
+      const { success } = await env.BOOKING_LIMITER.limit({ key: request.headers.get('cf-connecting-ip') || 'local' });
+      if (!success) return fail(429, 'Too many tries in a row. Please wait a minute and try again.');
+    }
+    return createTutorApplication(request, env, ctx);
+  }
+  if (pathname.startsWith('/api/admin/')) return handleAdmin(request, env, url, ctx);
   if (pathname.startsWith('/api/auth/')) return handleAuth(request, env, url);
   return fail(404, 'Not found');
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {
       if (['POST', 'DELETE'].includes(request.method)) {
@@ -555,12 +642,19 @@ export default {
         if (origin && origin !== url.origin) return fail(403, 'Forbidden');
       }
       try {
-        return await handleApi(request, env, url);
+        return await handleApi(request, env, url, ctx);
       } catch (err) {
         console.error(err);
         return fail(500, 'Something went wrong on our end. Please try again, or email us.');
       }
     }
     return env.ASSETS.fetch(request);
+  },
+
+  // Friday-evening reminder emails (see triggers in wrangler.jsonc). Does nothing while email is off.
+  async scheduled(event, env, ctx) {
+    if (!emailOn(env)) return;
+    const w = currentWindow(event.scheduledTime, tz(env));
+    ctx.waitUntil(sendReminders(env, w.sessionDate));
   },
 };

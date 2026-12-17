@@ -32,9 +32,16 @@
   //   wrangler secret put ADMIN_EMAILS     (owner Google accounts, comma-separated)
   "vars": {
     "GOOGLE_CLIENT_ID": "",
+    // Email bot (src/email.js). Stays off until EMAIL_ENABLED is "true" and the RESEND_API_KEY secret is set.
+    "EMAIL_ENABLED": "false",
+    "EMAIL_FROM": "Spark Tutoring <hello@sparktutoring.org>",
+    "EMAIL_REPLY_TO": "Fctofigh@gmail.com",
+    "TEAM_EMAIL": "Fctofigh@gmail.com",
     "TIMEZONE": "America/New_York",
     "DEFAULT_CAPACITY": "4",
     "MAX_BLOCKS_PER_STUDENT": "4"
   },
+  // Reminder emails for Saturday: Fridays 23:00 UTC (6 PM EST in winter, 7 PM EDT in summer).
+  "triggers": { "crons": ["0 23 * * 5"] },
   "observability": { "enabled": true }
 }
