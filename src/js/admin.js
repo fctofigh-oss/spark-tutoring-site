@@ -1,6 +1,7 @@
 import { fmtDay, fmtTime, testNowParam } from './_session.js';
 import { escapeHtml } from './_extras.js';
 import { setTeamHeader } from './_team-header.js';
+import { mountSignIn, signOut as signOutShared, GOOGLE_BUTTON } from './_signin.js';
 
 const $ = (s) => document.querySelector(s);
 let current = null;
@@ -11,6 +12,7 @@ const login = $('[data-login]');
 const dash = $('[data-dash]');
 const status = $('[data-dash-status]');
 const loginStatus = $('[data-login-status]');
+const notTeam = $('[data-not-team]');
 
 const label = (t) => { const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')}`; };
 const ago = (iso) => {
@@ -24,9 +26,15 @@ const ago = (iso) => {
 
 function showLogin(msg, state = 'error') {
   setTeamHeader(null);
-  dash.hidden = true; login.hidden = false;
+  dash.hidden = true; notTeam.hidden = true; login.hidden = false;
   if (msg) { loginStatus.dataset.state = state; loginStatus.textContent = msg; } else loginStatus.removeAttribute('data-state');
-  setupSignIn();
+}
+
+// Signed in, but not on the team: point them to their bookings instead.
+async function showNotTeam() {
+  dash.hidden = true; login.hidden = true; notTeam.hidden = false;
+  const s = await fetch('/api/auth/status', { credentials: 'same-origin' }).then((r) => r.json()).catch(() => ({}));
+  if (s.signedIn) { setTeamHeader(s); $('[data-not-team-who]').textContent = `You’re signed in as ${s.email}. The dashboard is only for team members; ask a team owner if you need access.`; }
 }
 
 async function api(path, opts = {}) {
@@ -35,60 +43,18 @@ async function api(path, opts = {}) {
   const r = await fetch(`/api/admin${path}${q ? sep + q : ''}`, {
     ...opts, credentials: 'same-origin', headers: { 'content-type': 'application/json', ...(opts.headers || {}) },
   });
-  if (r.status === 401 || r.status === 403) {
-    const d = await r.json().catch(() => ({}));
-    showLogin(r.status === 403 ? d.error : '');
-    throw new Error('signed-out');
-  }
+  if (r.status === 401) { showLogin(''); throw new Error('signed-out'); }
+  if (r.status === 403) { showNotTeam(); throw new Error('signed-out'); }
   if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || 'Request failed'); }
   return r;
 }
 
 // ---------- sign-in ----------
-let signInReady = false;
-async function setupSignIn() {
-  if (signInReady) return;
-  signInReady = true;
-  const cfg = await fetch('/api/auth/config').then((r) => r.json()).catch(() => ({}));
-  if (cfg.devLogin) $('[data-dev-login]').hidden = false;
-  const fallback = $('[data-google-fallback]');
-  if (!cfg.clientId) {
-    // Keep the button visible; explain what's missing when it's clicked.
-    fallback.onclick = () => {
-      loginStatus.dataset.state = 'error';
-      loginStatus.textContent = cfg.devLogin
-        ? 'Google sign-in needs a Google Client ID (GOOGLE_CLIENT_ID in wrangler.jsonc). Use the local test sign-in below for now.'
-        : 'Google sign-in isn’t set up on this site yet. Ask an owner to add the Google Client ID.';
-    };
-    return;
-  }
-  fallback.disabled = true;
-  const s = document.createElement('script');
-  s.src = 'https://accounts.google.com/gsi/client';
-  s.async = true;
-  s.onload = () => {
-    google.accounts.id.initialize({ client_id: cfg.clientId, callback: (res) => signIn('/api/auth/google', { credential: res.credential }), ux_mode: 'popup' });
-    const box = $('[data-google-btn]');
-    box.innerHTML = '';
-    google.accounts.id.renderButton(box, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin_with', width: 280 });
-  };
-  s.onerror = () => { fallback.disabled = false; fallback.onclick = () => { loginStatus.dataset.state = 'error'; loginStatus.textContent = 'Couldn’t load Google sign-in. Check your connection or ad blocker, then reload.'; }; };
-  document.head.appendChild(s);
-}
-
-async function signIn(url, body) {
-  loginStatus.removeAttribute('data-state');
-  const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) { showLogin(d.error || 'Sign-in failed.'); return; }
-  start();
-}
-
-$('[data-dev-login]').addEventListener('submit', (e) => { e.preventDefault(); signIn('/api/auth/dev', { email: $('#dev-email').value }); });
+$('[data-signin-slot]').innerHTML = GOOGLE_BUTTON;
+mountSignIn(login, { status: loginStatus, onSignedIn: () => start() });
 
 async function signOut() {
-  await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
-  if (window.google?.accounts?.id) google.accounts.id.disableAutoSelect();
+  await signOutShared();
   me = null;
   showLogin('You’re signed out.', 'success');
 }
@@ -332,7 +298,7 @@ $('[data-team-form]').addEventListener('submit', async (e) => {
 async function start() {
   try {
     me = await (await api('/me')).json();
-    setTeamHeader(me);
+    setTeamHeader({ ...me, team: true });
     renderMe();
     await load();
   } catch { /* api() shows the sign-in panel */ }

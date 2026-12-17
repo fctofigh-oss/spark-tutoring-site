@@ -1,0 +1,52 @@
+<!--{
+  "title": "Your account",
+  "description": "Sign in to keep track of your Spark Tutoring bookings.",
+  "noindex": true,
+  "scripts": ["account"]
+}-->
+<section class="page-hero">
+  <div class="container narrow">
+    <h1 data-account-title>Your bookings</h1>
+    <p class="lead" data-account-lead>Sign in to keep all of your family’s Spark bookings in one place.</p>
+  </div>
+</section>
+
+<section class="section-tight">
+  <div class="container narrow">
+    <div class="panel account-signin" data-account-signin hidden>
+      <img src="/assets/spark-star.png" alt="" width="259" height="276" style="width:52px;margin-bottom:16px">
+      <h2>Sign in</h2>
+      <p class="hint" style="margin:0 0 22px">Signing in is optional. You can always <a href="/book">book without an account</a>.</p>
+      <div data-signin-slot></div>
+      <p class="status-msg" data-account-status role="alert"></p>
+      <ul class="account-perks">
+        <li>See every booking, upcoming and past</li>
+        <li>View or cancel a booking in one tap</li>
+        <li>Your name and email are filled in when you book</li>
+      </ul>
+    </div>
+
+    <div data-account hidden>
+      <div class="account-card">
+        <div class="account-who" data-account-who></div>
+        <button class="button button-ghost button-sm" type="button" data-account-signout>Sign out</button>
+      </div>
+
+      <a class="team-banner" href="/admin" data-team-banner hidden>
+        <span class="ico">◆</span>
+        <span><b>Team dashboard</b><small>Roster, sign-in sheet, tutor applications and more</small></span>
+        <span aria-hidden="true">→</span>
+      </a>
+
+      <div class="account-head">
+        <h2>Upcoming</h2>
+        <a class="button button-gold button-sm" href="/book">Book a session</a>
+      </div>
+      <div class="booking-list" data-upcoming></div>
+
+      <h2 class="account-past-h" data-past-head hidden>Past</h2>
+      <div class="booking-list" data-past></div>
+      <p class="hint account-note" data-account-note></p>
+    </div>
+  </div>
+</section>

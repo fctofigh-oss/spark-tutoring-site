@@ -1,6 +1,6 @@
 import { SLOTS, currentWindow, slotLabel, sessionStartMs, addDays } from './schedule.js';
 import { emailOn, sendOnce, sendBookingEmail, sendReminders, sampleEmail, EMAIL_KINDS } from './email.js';
-import { owners, verifyGoogleCredential, makeSession, sessionCookie, clearCookie, readSession, isApproved } from './auth.js';
+import { owners, verifyGoogleCredential, makeSession, sessionCookie, clearCookie, readSession, isApproved, TEAM_SESSION_MS, FAMILY_SESSION_MS } from './auth.js';
 
 const GRADES = ['K', '1', '2', '3', '4', '5', '6', '7', '8'];
 const SUBJECTS = ['Math', 'Science', 'Technology', 'Engineering', 'Homework help'];
@@ -83,6 +83,7 @@ function token(bytes = 24) {
 }
 
 async function createBooking(request, env, ctx) {
+  const account = await readSession(request, env); // signed in: save the booking to their account
   let body;
   try {
     body = await request.json();
@@ -147,10 +148,10 @@ async function createBooking(request, env, ctx) {
   const capacity = info.capacity;
   const stmts = [
     env.DB.prepare(
-      `INSERT INTO bookings (id, session_date, parent_name, parent_email, parent_phone, child_name, grade, subject, topic, school, first_time, photo_ok, notes, cancel_token, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO bookings (id, session_date, parent_name, parent_email, parent_phone, child_name, grade, subject, topic, school, first_time, photo_ok, notes, cancel_token, created_at, account_email)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(id, info.sessionDate, data.parentName, data.parentEmail, data.parentPhone || null, data.childName, data.grade, data.subject,
-      data.topic || null, data.school || null, data.firstTime ? 1 : 0, data.photoOk ? 1 : 0, data.notes || null, cancelToken, createdAt),
+      data.topic || null, data.school || null, data.firstTime ? 1 : 0, data.photoOk ? 1 : 0, data.notes || null, cancelToken, createdAt, account?.email || null),
     // Each block is claimed only if it still has room, this child isn't already in it, and the child
     // stays within the per-Saturday limit. D1 runs a batch as one transaction, so these checks are atomic.
     ...slots.map((slot) => env.DB.prepare(
@@ -304,16 +305,30 @@ async function logActivity(env, actor, action, detail) {
 }
 
 async function startSession(env, who, how) {
-  if (!(await isApproved(env, who.email))) {
-    await logActivity(env, who.email, 'refused', `Sign-in refused (${how}): not on the team list`);
-    return fail(403, `${who.email} isn’t on the team list yet. Ask someone on the team to add you in the dashboard.`);
+  // Anyone can sign in (families use it to keep their bookings). Only the team gets the dashboard.
+  const team = await isApproved(env, who.email);
+  const ttl = team ? TEAM_SESSION_MS : FAMILY_SESSION_MS;
+  if (team) {
+    await env.DB.prepare(
+      `INSERT INTO admins (email, name, added_by, added_at, last_sign_in) VALUES (?1, ?2, 'owner list', ?3, ?3)
+       ON CONFLICT(email) DO UPDATE SET last_sign_in = ?3, name = COALESCE(NULLIF(?2, ''), name)`,
+    ).bind(who.email, who.name || null, new Date().toISOString()).run();
+    await logActivity(env, who.email, 'sign-in', `Signed in with ${how}`);
   }
-  await env.DB.prepare(
-    `INSERT INTO admins (email, name, added_by, added_at, last_sign_in) VALUES (?1, ?2, 'owner list', ?3, ?3)
-     ON CONFLICT(email) DO UPDATE SET last_sign_in = ?3, name = COALESCE(NULLIF(?2, ''), name)`,
-  ).bind(who.email, who.name || null, new Date().toISOString()).run();
-  await logActivity(env, who.email, 'sign-in', `Signed in with ${how}`);
-  return json({ ok: true, email: who.email, name: who.name, picture: who.picture }, 200, { 'set-cookie': sessionCookie(await makeSession(env, who)) });
+  return json({ ok: true, team, email: who.email, name: who.name, picture: who.picture }, 200, { 'set-cookie': sessionCookie(await makeSession(env, who, ttl), ttl) });
+}
+
+async function accountBookings(env, email) {
+  const { results } = await env.DB.prepare(
+    `SELECT b.id, b.session_date, b.child_name, b.grade, b.subject, b.topic, b.status, b.cancel_token,
+            (SELECT group_concat(slot) FROM (SELECT slot FROM booking_slots s WHERE s.booking_id = b.id ORDER BY slot)) AS slots
+       FROM bookings b WHERE b.account_email = ?1 OR lower(b.parent_email) = ?1
+      ORDER BY b.session_date DESC, b.created_at DESC LIMIT 60`,
+  ).bind(email).all();
+  return results.map((r) => ({
+    childName: r.child_name, grade: r.grade, subject: r.subject, topic: r.topic, sessionDate: r.session_date,
+    status: r.status, token: r.cancel_token, slots: r.slots ? r.slots.split(',') : [],
+  }));
 }
 
 async function handleAuth(request, env, url) {
@@ -325,9 +340,18 @@ async function handleAuth(request, env, url) {
   // Lets every page's header show the dashboard tab and profile icon for signed-in team members.
   if (path === '/status' && request.method === 'GET') {
     const who = await readSession(request, env);
-    const ok = who && await isApproved(env, who.email);
-    return json(ok ? { signedIn: true, email: who.email, name: who.name || null, picture: who.picture || null } : { signedIn: false },
-      200, { 'cache-control': 'no-store', ...(who && !ok ? { 'set-cookie': clearCookie() } : {}) });
+    if (!who) return json({ signedIn: false });
+    return json({ signedIn: true, team: await isApproved(env, who.email), email: who.email, name: who.name || null, picture: who.picture || null });
+  }
+  if (path === '/bookings' && request.method === 'GET') {
+    const who = await readSession(request, env);
+    if (!who) return fail(401, 'Please sign in.');
+    if (env.ADMIN_LIMITER) {
+      const { success } = await env.ADMIN_LIMITER.limit({ key: ipKey(request) });
+      if (!success) return fail(429, 'Too many requests. Please wait a minute and try again.');
+    }
+    const w = currentWindow(Date.now(), tz(env));
+    return json({ currentSession: w.sessionDate, bookings: await accountBookings(env, who.email) });
   }
   if (request.method !== 'POST') return fail(404, 'Not found');
   if (!env.SESSION_SECRET || !owners(env).length) return fail(503, 'Team sign-in isn’t set up yet (SESSION_SECRET and ADMIN_EMAILS).');
@@ -382,7 +406,7 @@ async function handleAdmin(request, env, url, ctx) {
   }
   const me = await readSession(request, env);
   if (!me) return fail(401, 'Please sign in.', null);
-  if (!(await isApproved(env, me.email))) return fail(403, 'Your account no longer has team access.', null);
+  if (!(await isApproved(env, me.email))) return fail(403, 'The dashboard is only for the Spark team.', null);
   const path = url.pathname.replace(/^\/api\/admin/, '');
 
   if (path === '/me' && request.method === 'GET') return json({ ...me, owner: owners(env).includes(me.email) });

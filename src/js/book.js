@@ -465,3 +465,14 @@ cancelForm?.addEventListener('submit', async (e) => {
     btn.disabled = false; btn.textContent = 'Cancel booking';
   }
 });
+
+// Signed in: fill in the parent's name and email, and say the booking will be saved to their account.
+fetch('/api/auth/status', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json()).then((s) => {
+  if (!s.signedIn) return;
+  const name = document.querySelector('#parentName');
+  const email = document.querySelector('#parentEmail');
+  if (name && !name.value && s.name && /\s/.test(s.name)) name.value = s.name;
+  if (email && !email.value) email.value = s.email;
+  const hint = document.querySelector('[data-account-hint]');
+  if (hint) hint.innerHTML = `Signed in as <b>${s.email.replace(/[&<>"']/g, '')}</b>. This booking will be saved to <a href="/account">your account</a>.`;
+}).catch(() => {});
