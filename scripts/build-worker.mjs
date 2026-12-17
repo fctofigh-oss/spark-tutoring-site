@@ -34,7 +34,5 @@ const output = template
   .replace('/*__ASSETS__*/', `const STATIC_ASSETS = ${JSON.stringify(assets)};`)
   .replace('/*__IMPACT_API__*/', api);
 await mkdir(resolve(root, 'dist/server'), { recursive: true });
-await mkdir(resolve(root, 'dist/.openai'), { recursive: true });
 await writeFile(resolve(root, 'dist/server/index.js'), output);
-await writeFile(resolve(root, 'dist/.openai/hosting.json'), await readFile(resolve(root, '.openai/hosting.json')));
 console.log(`Built Worker with ${Object.keys(assets).length} assets; ${(Buffer.byteLength(output) / 1048576).toFixed(2)} MiB, ${(gzipSync(output).length / 1048576).toFixed(2)} MiB gzipped.`);
