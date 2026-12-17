@@ -1,13 +1,4 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import {
-  getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-  sendPasswordResetEmail, signOut, onAuthStateChanged
-} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import {
-  getFirestore, doc, setDoc, getDoc, getDocs, addDoc, deleteDoc,
-  collection, query, where, serverTimestamp
-} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-
+const FIREBASE_VER = "13.5.1";
 const firebaseConfig = {
   apiKey: "AIzaSyBke7emEN0kjDmwVKtYSAwjVatEavQwFXg",
   authDomain: "spark-tutoring-2826d.firebaseapp.com",
@@ -17,6 +8,49 @@ const firebaseConfig = {
   appId: "1:225950279829:web:fd32d62595b0e6812f539c",
   measurementId: "G-0NMQTTXWWG"
 };
+
+let app = null;
+let auth = null;
+let db = null;
+let createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged;
+let doc, setDoc, getDoc, getDocs, addDoc, deleteDoc, collection, query, where, serverTimestamp;
+let firebaseLoadError = null;
+let firebaseReadyPromise = null;
+
+function initFirebase() {
+  if (firebaseReadyPromise) return firebaseReadyPromise;
+  firebaseReadyPromise = (async () => {
+    try {
+      const [appMod, authMod, fsMod] = await Promise.all([
+        import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-app.js`),
+        import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-auth.js`),
+        import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-firestore.js`)
+      ]);
+      ({ createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged } = authMod);
+      ({ doc, setDoc, getDoc, getDocs, addDoc, deleteDoc, collection, query, where, serverTimestamp } = fsMod);
+      app = appMod.initializeApp(firebaseConfig);
+      auth = authMod.getAuth(app);
+      db = fsMod.getFirestore(app);
+      firebaseLoadError = null;
+      return true;
+    } catch (err) {
+      firebaseLoadError = err;
+      return false;
+    }
+  })();
+  return firebaseReadyPromise;
+}
+
+async function ensureFirebase() {
+  const ok = await initFirebase();
+  if (!ok || !auth || !db) {
+    throw new Error(
+      "Could not connect to Firebase authentication" +
+      (firebaseLoadError?.message ? ` (${firebaseLoadError.message})` : "") +
+      ". Please check your internet connection or disable content blockers and try again."
+    );
+  }
+}
 
 const TIME_SLOTS = [
   "1:00 PM", "1:30 PM", "2:00 PM", "2:30 PM",
@@ -40,10 +74,6 @@ const DEFAULT_CONFIG = {
   locationNotes: "",
   defaultCapacity: 4
 };
-
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
 
 let currentUser = null;
 let userProfile = null;
@@ -346,6 +376,18 @@ $("tab-signup").onclick = () => setAuthMode("signup");
 document.querySelectorAll("[data-switch-tab]").forEach((btn) => {
   btn.addEventListener("click", () => setAuthMode(btn.dataset.switchTab));
 });
+// If already on /account, clicking the header "Sign Up / Login" button switches to Sign Up and focuses the form
+document.querySelectorAll(".header-cta, .nav-cta-mobile").forEach((link) => {
+  link.addEventListener("click", (e) => {
+    if (window.location.pathname.replace(/\/+$/, "") === "/account" || window.location.pathname.endsWith("/account.html")) {
+      e.preventDefault();
+      if (!$("auth-view").classList.contains("hidden")) {
+        setAuthMode("signup");
+        $("signup-name")?.focus();
+      }
+    }
+  });
+});
 if (window.location.hash === "#signup" || new URLSearchParams(window.location.search).get("tab") === "signup") {
   setAuthMode("signup");
 }
@@ -404,6 +446,7 @@ $("signup-form").onsubmit = async (e) => {
   e.preventDefault();
   setMsg("auth-status", "Creating account...");
   try {
+    await ensureFirebase();
     const name = $("signup-name").value.trim();
     const email = $("signup-email").value.trim();
     const initialStudent = $("signup-student").value.trim();
@@ -417,6 +460,9 @@ $("signup-form").onsubmit = async (e) => {
       persistLocalStudents(cred.user.uid, profileData.savedStudents);
     }
     await setDoc(doc(db, "users", cred.user.uid), profileData);
+    userProfile = { ...profileData };
+    $("user-name").textContent = name;
+    hydrateSavedStudentsFromProfile();
   } catch (err) { setMsg("auth-status", err.message.replace("Firebase: ", ""), true); }
 };
 
@@ -424,6 +470,7 @@ $("login-form").onsubmit = async (e) => {
   e.preventDefault();
   setMsg("auth-status", "Logging in...");
   try {
+    await ensureFirebase();
     await signInWithEmailAndPassword(auth, $("login-email").value.trim(), $("login-password").value);
   } catch (err) { setMsg("auth-status", err.message.replace("Firebase: ", ""), true); }
 };
@@ -432,12 +479,15 @@ $("reset-btn").onclick = async () => {
   const email = $("login-email").value.trim();
   if (!email) return setMsg("auth-status", "Enter your email above first.", true);
   try {
+    await ensureFirebase();
     await sendPasswordResetEmail(auth, email);
     setMsg("auth-status", "Password reset email sent! Check your inbox.");
   } catch (err) { setMsg("auth-status", err.message.replace("Firebase: ", ""), true); }
 };
 
-$("logout-btn").onclick = () => signOut(auth);
+$("logout-btn").onclick = async () => {
+  if (auth && signOut) await signOut(auth);
+};
 
 // Load site config, weekly Saturdays, and workshops from `sessions` collection
 async function loadPublicConfig() {
@@ -1457,30 +1507,33 @@ $("admin-add-email-form").onsubmit = async (e) => {
   }
 };
 
-// Load public location config (if readable before sign-in)
-loadPublicConfig();
+// Initialize Firebase in the background (UI controls are already active immediately)
+initFirebase().then((ok) => {
+  if (!ok || !auth) return;
+  loadPublicConfig();
 
-// Watch Auth State
-onAuthStateChanged(auth, async (user) => {
-  currentUser = user;
-  if (user) {
-    $("auth-view").classList.add("hidden");
-    $("dashboard-view").classList.remove("hidden");
-    $("user-email").textContent = user.email;
-    const snap = await getDoc(doc(db, "users", user.uid));
-    userProfile = snap.exists() ? snap.data() : { name: "Parent", role: "parent" };
-    $("user-name").textContent = userProfile.name;
+  // Watch Auth State
+  onAuthStateChanged(auth, async (user) => {
+    currentUser = user;
+    if (user) {
+      $("auth-view").classList.add("hidden");
+      $("dashboard-view").classList.remove("hidden");
+      $("user-email").textContent = user.email;
+      const snap = await getDoc(doc(db, "users", user.uid));
+      userProfile = snap.exists() ? snap.data() : (userProfile || { name: "Parent", role: "parent" });
+      $("user-name").textContent = userProfile.name || "Parent";
 
-    hydrateSavedStudentsFromProfile();
-    await seedSavedStudentsFromPastBookings();
+      hydrateSavedStudentsFromProfile();
+      await seedSavedStudentsFromPastBookings();
 
-    const isAdmin = userProfile.role === "admin";
-    $("admin-badge").classList.toggle("hidden", !isAdmin);
-    $("nav-admin").classList.toggle("hidden", !isAdmin);
-    await loadScheduleAndWorkshops();
-  } else {
-    savedStudents = [];
-    $("dashboard-view").classList.add("hidden");
-    $("auth-view").classList.remove("hidden");
-  }
+      const isAdmin = userProfile.role === "admin";
+      $("admin-badge").classList.toggle("hidden", !isAdmin);
+      $("nav-admin").classList.toggle("hidden", !isAdmin);
+      await loadScheduleAndWorkshops();
+    } else {
+      savedStudents = [];
+      $("dashboard-view").classList.add("hidden");
+      $("auth-view").classList.remove("hidden");
+    }
+  });
 });
