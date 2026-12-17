@@ -10,7 +10,6 @@
   "devDependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.2",
     "@fontsource-variable/figtree": "^5.3.1",
-    "pdf-lib": "^1.17.1",
     "three": "*",
     "wrangler": "*"
   }

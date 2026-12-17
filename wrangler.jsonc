@@ -1,9 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // Same Worker that serves sparktutoring.org today.
-  "name": "calm-surf-22e6",
+  "name": "spark-tutoring-site",
   "main": "src/worker.js",
-  "compatibility_date": "2026-12-01",
+  "compatibility_date": "2026-11-09",
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
@@ -11,37 +10,10 @@
     "html_handling": "auto-trailing-slash",
     "run_worker_first": ["/api/*"]
   },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "spark-bookings",
-      // Replace with the real id after `wrangler d1 create spark-bookings` (only needed to deploy).
-      "database_id": "00000000-0000-0000-0000-000000000000",
-      "migrations_dir": "migrations"
-    }
-  ],
-  "ratelimits": [
-    { "name": "BOOKING_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
-    { "name": "ADMIN_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } },
-    { "name": "CANCEL_LIMITER", "namespace_id": "1003", "simple": { "limit": 6, "period": 60 } }
-  ],
-  // Team dashboard sign-in. GOOGLE_CLIENT_ID comes from Google Cloud Console (OAuth client, "Web application",
-  // authorized JavaScript origins https://sparktutoring.org and http://localhost:8787). It isn't secret.
-  // Also set two secrets before deploying:
-  //   wrangler secret put SESSION_SECRET   (any long random string)
-  //   wrangler secret put ADMIN_EMAILS     (owner Google accounts, comma-separated)
+  "previews": {},
   "vars": {
-    "GOOGLE_CLIENT_ID": "",
-    // Email bot (src/email.js). Stays off until EMAIL_ENABLED is "true" and the RESEND_API_KEY secret is set.
-    "EMAIL_ENABLED": "false",
-    "EMAIL_FROM": "Spark Tutoring <hello@sparktutoring.org>",
-    "EMAIL_REPLY_TO": "Fctofigh@gmail.com",
-    "TEAM_EMAIL": "Fctofigh@gmail.com",
     "TIMEZONE": "America/New_York",
-    "DEFAULT_CAPACITY": "4",
-    "MAX_BLOCKS_PER_STUDENT": "4"
+    "DEFAULT_CAPACITY": "4"
   },
-  // Reminder emails for Saturday: Fridays 23:00 UTC (6 PM EST in winter, 7 PM EDT in summer).
-  "triggers": { "crons": ["0 23 * * 5"] },
   "observability": { "enabled": true }
 }

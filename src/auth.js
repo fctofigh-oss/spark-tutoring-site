@@ -8,9 +8,7 @@
 // added by a team member and stored in the `admins` table.
 
 export const COOKIE = '__Host-spark_team';
-// Team sessions are short because the dashboard shows families' details; family sessions just save bookings.
-export const TEAM_SESSION_MS = 12 * 60 * 60 * 1000;
-export const FAMILY_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_MS = 12 * 60 * 60 * 1000;
 const enc = new TextEncoder();
 
 const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -59,13 +57,13 @@ async function hmac(secret) {
   return crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
 
-export async function makeSession(env, who, ttl = TEAM_SESSION_MS) {
-  const body = b64url(enc.encode(JSON.stringify({ e: who.email, n: who.name, p: who.picture, x: Date.now() + ttl })));
+export async function makeSession(env, who) {
+  const body = b64url(enc.encode(JSON.stringify({ e: who.email, n: who.name, p: who.picture, x: Date.now() + SESSION_MS })));
   const sig = await crypto.subtle.sign('HMAC', await hmac(env.SESSION_SECRET), enc.encode(body));
   return `${body}.${b64url(sig)}`;
 }
 
-export const sessionCookie = (value, ttl = TEAM_SESSION_MS) => `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${Math.floor(ttl / 1000)}`;
+export const sessionCookie = (value) => `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_MS / 1000}`;
 export const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
 
 /** Returns { email, name, picture } from a valid session cookie, or null. */

@@ -10,115 +10,51 @@
     <div class="panel admin-login" data-login hidden>
       <img src="/assets/spark-star.png" alt="" width="259" height="276" style="width:64px;margin-bottom:18px">
       <h1 style="font-size:34px">Team dashboard</h1>
-      <p class="hint" style="margin-bottom:24px">For the Spark team. Sign in with the Google account you were added with.</p>
-      <div data-signin-slot></div>
+      <p class="hint" style="margin-bottom:22px">For the Spark team. Sign in with the Google account you were added with.</p>
+      <div class="google-btn" data-google-btn></div>
+      <form class="dev-login" data-dev-login hidden>
+        <p class="hint">Local testing only: sign in as</p>
+        <div class="inline-form"><input class="input" id="dev-email" type="email" placeholder="name@gmail.com" required><button class="button button-sm" type="submit">Sign in</button></div>
+      </form>
       <p class="status-msg" data-login-status role="alert"></p>
     </div>
 
-    <div class="panel admin-login" data-not-team hidden>
-      <img src="/assets/spark-star.png" alt="" width="259" height="276" style="width:64px;margin-bottom:18px">
-      <h1 style="font-size:32px">This page is for the Spark team</h1>
-      <p class="hint" data-not-team-who style="margin-bottom:24px"></p>
-      <div class="hero-actions" style="justify-content:center"><a class="button button-gold" href="/account">My bookings</a><a class="button" href="/">Home</a></div>
-    </div>
-
     <div data-dash hidden>
-      <header class="dash-hero">
-        <div class="dash-hello">
-          <p class="eyebrow" data-hello-date>Team dashboard</p>
-          <h1 data-hello>Welcome back</h1>
-          <p class="dash-countdown" data-countdown></p>
+      <div class="admin-top">
+        <div><p class="eyebrow" style="margin-bottom:8px">Team dashboard</p><h1 data-dash-title>Sign-ups</h1></div>
+        <div class="admin-tools">
+          <select class="select" data-date aria-label="Choose Saturday"></select>
+          <button class="button button-ghost button-sm" type="button" data-refresh>Refresh</button>
+          <button class="button button-ghost button-sm" type="button" onclick="print()">Print</button>
+          <button class="button button-ghost button-sm" type="button" data-copy-emails>Copy parent emails</button>
+          <button class="button button-sm" type="button" data-export>Export CSV</button>
+          <div class="me" data-me></div>
         </div>
-        <div class="me" data-me></div>
-      </header>
+      </div>
+      <p class="status-msg" data-dash-status role="status"></p>
+      <div class="stat-grid" data-stats></div>
+      <div class="admin-slots" data-admin-slots></div>
+      <div class="table-scroll">
+        <table class="roster">
+          <thead><tr><th>Times</th><th>Student</th><th>Subject</th><th>Parent</th><th>Notes</th><th class="no-print"></th></tr></thead>
+          <tbody data-roster></tbody>
+        </table>
+      </div>
 
-      <nav class="dash-nav no-print" aria-label="Dashboard sections">
-        <a href="#roster">Roster</a><a href="#insights">Insights</a><a href="#tutors">Tutors <span class="count" data-tutor-count hidden></span></a><a href="#emails">Emails</a><a href="#team">Team</a><a href="#settings">Settings</a>
-      </nav>
-
-      <section id="roster" class="dash-section">
-        <div class="admin-top">
-          <div><h2 class="dash-h" data-dash-title>Sign-ups</h2></div>
-          <div class="admin-tools">
-            <select class="select" data-date aria-label="Choose Saturday"></select>
-            <button class="button button-ghost button-sm" type="button" data-refresh>Refresh</button>
-            <button class="button button-ghost button-sm" type="button" data-copy-emails>Copy parent emails</button>
-            <button class="button button-ghost button-sm" type="button" data-export>Export CSV</button>
-            <button class="button button-gold button-sm" type="button" data-sheet>
-              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
-              Sign-in sheet (PDF)
-            </button>
-          </div>
-        </div>
-        <p class="status-msg" data-dash-status role="status"></p>
-        <div class="stat-grid" data-stats></div>
-        <div class="admin-slots" data-admin-slots></div>
-        <div class="table-scroll">
-          <table class="roster">
-            <thead><tr><th>Times</th><th>Student</th><th>Subject</th><th>Parent</th><th>Notes</th><th class="no-print"></th></tr></thead>
-            <tbody data-roster></tbody>
-          </table>
-        </div>
-      </section>
-
-      <section id="insights" class="dash-section admin-side">
+      <div class="admin-side">
         <div class="panel">
-          <h2 class="panel-h"><span class="ico">◆</span>This Saturday at a glance</h2>
+          <h2 style="font-size:24px">This Saturday at a glance</h2>
           <p class="hint" style="margin-bottom:14px">Who’s coming, so you can match tutors to subjects and grades.</p>
           <div class="breakdown" data-breakdown></div>
         </div>
         <div class="panel">
-          <h2 class="panel-h"><span class="ico">▲</span>Recent Saturdays</h2>
+          <h2 style="font-size:24px">Recent Saturdays</h2>
           <p class="hint" style="margin-bottom:14px">Bookings per session.</p>
           <div class="trend" data-trend></div>
           <div data-totals style="margin-top:18px" class="hint"></div>
         </div>
-      </section>
-
-      <section id="tutors" class="dash-section">
         <div class="panel">
-          <div class="panel-head">
-            <div><h2 class="panel-h"><span class="ico">✦</span>Tutor applications</h2>
-              <p class="hint">From the <a href="/volunteer" target="_blank" rel="noopener">Become a tutor</a> form.</p></div>
-            <div class="seg" role="tablist" data-tutor-filter>
-              <button type="button" data-f="open" aria-pressed="true">Open</button><button type="button" data-f="accepted" aria-pressed="false">Accepted</button><button type="button" data-f="all" aria-pressed="false">All</button>
-            </div>
-          </div>
-          <div class="tutor-list" data-tutors></div>
-        </div>
-      </section>
-
-      <section id="emails" class="dash-section">
-        <div class="panel">
-          <div class="panel-head">
-            <div><h2 class="panel-h"><span class="ico">✉</span>Automatic emails</h2>
-              <p class="hint" data-email-state></p></div>
-          </div>
-          <div class="email-kinds" data-email-kinds></div>
-          <ul class="activity" data-email-log style="margin-top:14px"></ul>
-        </div>
-      </section>
-
-      <section id="team" class="dash-section admin-side">
-        <div class="panel">
-          <h2 class="panel-h"><span class="ico">●</span>Team access</h2>
-          <p class="hint" style="margin-bottom:16px">Google accounts that can open this dashboard. Owners can’t be removed here.</p>
-          <form class="inline-form" data-team-form>
-            <div class="field"><label class="label" for="team-email">Google account email</label><input class="input" id="team-email" type="email" placeholder="tutor@gmail.com" required></div>
-            <button class="button button-sm" type="submit">Add</button>
-          </form>
-          <ul class="team-list" data-team></ul>
-        </div>
-        <div class="panel">
-          <h2 class="panel-h"><span class="ico">↻</span>Recent activity</h2>
-          <p class="hint" style="margin-bottom:14px">Sign-ins and changes made in this dashboard.</p>
-          <ul class="activity" data-activity></ul>
-        </div>
-      </section>
-
-      <section id="settings" class="dash-section admin-side">
-        <div class="panel">
-          <h2 class="panel-h"><span class="ico">✕</span>No session on a Saturday</h2>
+          <h2 style="font-size:24px">No session on a Saturday</h2>
           <p class="hint" style="margin-bottom:16px">Holiday or library closure? Families will see a notice instead of the booking form.</p>
           <form class="inline-form" data-closure-form>
             <div class="field"><label class="label" for="cl-date">Saturday</label><input class="input" id="cl-date" type="date" required></div>
@@ -128,14 +64,28 @@
           <ul data-closures style="margin:16px 0 0;padding-left:18px"></ul>
         </div>
         <div class="panel">
-          <h2 class="panel-h"><span class="ico">#</span>Spots per block</h2>
+          <h2 style="font-size:24px">Spots per block</h2>
           <p class="hint" style="margin-bottom:16px">How many students can be tutored at once (roughly, the number of tutors coming).</p>
           <form class="inline-form" data-cap-form>
             <div class="field"><label class="label" for="cap">Students per 30-minute block</label><input class="input" id="cap" type="number" min="1" max="50" required></div>
             <button class="button button-sm" type="submit">Save</button>
           </form>
         </div>
-      </section>
+        <div class="panel">
+          <h2 style="font-size:24px">Team access</h2>
+          <p class="hint" style="margin-bottom:16px">Google accounts that can open this dashboard. Owners can’t be removed here.</p>
+          <form class="inline-form" data-team-form>
+            <div class="field"><label class="label" for="team-email">Google account email</label><input class="input" id="team-email" type="email" placeholder="tutor@gmail.com" required></div>
+            <button class="button button-sm" type="submit">Add</button>
+          </form>
+          <ul class="team-list" data-team></ul>
+        </div>
+        <div class="panel">
+          <h2 style="font-size:24px">Recent activity</h2>
+          <p class="hint" style="margin-bottom:14px">Sign-ins and changes made in this dashboard.</p>
+          <ul class="activity" data-activity></ul>
+        </div>
+      </div>
     </div>
   </div>
 </div>

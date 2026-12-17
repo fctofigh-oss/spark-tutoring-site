@@ -18,7 +18,7 @@ const JSONLD = `<script type="application/ld+json">${JSON.stringify({
   name: 'Spark Tutoring',
   url: 'https://sparktutoring.org/',
   logo: 'https://sparktutoring.org/assets/spark-logo-color.png',
-  description: 'Free one-on-one K–8 STEM tutoring from student volunteers, every Saturday 1–5 PM at the Central Branch Library in Columbia, MD.',
+  description: 'Free one-on-one K–8 STEM+ tutoring (math, science, technology, engineering, English & languages) from student volunteers, every Saturday 1–5 PM at the Central Branch Library in Columbia, MD.',
   isAccessibleForFree: true,
   email: 'mailto:Fctofigh@gmail.com',
   address: { '@type': 'PostalAddress', streetAddress: '10375 Little Patuxent Pkwy', addressLocality: 'Columbia', addressRegion: 'MD', postalCode: '21044', addressCountry: 'US' },
@@ -42,6 +42,7 @@ async function bundle() {
     entryPoints: entries.map((f) => path.join(src, 'js', f)),
     outdir: path.join(out, 'js'),
     bundle: true, minify: true, format: 'esm', target: 'es2022', splitting: true,
+    external: ['https://*'],
     chunkNames: 'chunks/[name]-[hash]', metafile: true, logLevel: 'warning', legalComments: 'none',
   });
   await esbuild.build({
@@ -64,7 +65,7 @@ function renderPages(version) {
     const body = raw.slice(m[0].length);
     const name = file.replace(/\.html$/, '');
     const urlPath = name === 'index' ? '/' : name === '404' ? null : `/${name}`;
-    const title = meta.title ? `${meta.title} · Spark Tutoring` : 'Spark Tutoring · Free K–8 STEM tutoring in Columbia, MD';
+    const title = meta.title ? `${meta.title} · Spark Tutoring` : 'Spark Tutoring · Free K–8 STEM+ tutoring in Columbia, MD';
     const nav = NAV.map(([key, href, label]) =>
       `<a href="${href}"${meta.nav === key ? ' aria-current="page"' : ''}>${label}</a>`).join('');
     const scripts = ['main', ...(meta.scripts || [])]
@@ -98,7 +99,7 @@ ${scripts}
 </head>
 <body class="page-${name}"${meta.sky ? ` data-sky-mode="${meta.sky}"` : ''}>
 <a class="skip-link" href="#main">Skip to content</a>
-${header.replace('{{nav}}', nav).replace('class="header-signin"', file === 'account.html' ? 'class="header-signin" aria-current="page"' : 'class="header-signin"')}
+${header.replace('{{nav}}', nav)}
 <main id="main">
 ${body}
 </main>
