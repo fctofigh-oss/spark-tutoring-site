@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+
+cloudflare_project_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+
+if command -v node >/dev/null 2>&1; then
+  cloudflare_node=$(command -v node)
+elif [ -x /Applications/ChatGPT.app/Contents/Resources/cua_node/bin/node ]; then
+  cloudflare_node=/Applications/ChatGPT.app/Contents/Resources/cua_node/bin/node
+else
+  echo "Install Node.js 22.12 or newer, then run this command again." >&2
+  exit 1
+fi
+
+cloudflare_cli="$cloudflare_project_dir/node_modules/wrangler/bin/wrangler.js"
+if [ ! -f "$cloudflare_cli" ]; then
+  echo "Install the project dependencies first with npm ci." >&2
+  exit 1
+fi
+
+cd "$cloudflare_project_dir"
+PATH="$(dirname "$cloudflare_node"):$PATH"
+export PATH
+case "${1:-}" in
+  dev|deploy) "$cloudflare_node" "$cloudflare_project_dir/scripts/build-worker.mjs" ;;
+esac
+exec "$cloudflare_node" "$cloudflare_cli" "$@"
