@@ -42,6 +42,7 @@ async function bundle() {
     entryPoints: entries.map((f) => path.join(src, 'js', f)),
     outdir: path.join(out, 'js'),
     bundle: true, minify: true, format: 'esm', target: 'es2022', splitting: true,
+    external: ['https://*'],
     chunkNames: 'chunks/[name]-[hash]', metafile: true, logLevel: 'warning', legalComments: 'none',
   });
   await esbuild.build({
