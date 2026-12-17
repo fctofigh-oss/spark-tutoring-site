@@ -290,7 +290,7 @@
               <div class="portal-row" style="align-items:end;">
                 <div>
                   <label for="admin-date">Saturday Date</label>
-                  <input id="admin-date" type="date" required>
+                  <select id="admin-date" required></select>
                 </div>
                 <div>
                   <label for="admin-cap">Spots per 30-min Block</label>
@@ -577,18 +577,40 @@
       return `${y}-${m}-${day}`;
     }
 
-    function formatDateLabel(ymd) {
-      if (!ymd) return "";
+    function parseYMD(ymd) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd || "")) return null;
       const [y, m, d] = ymd.split("-").map(Number);
       const dt = new Date(y, m - 1, d);
+      if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+      return dt;
+    }
+
+    function isSaturdayYMD(ymd) {
+      const dt = parseYMD(ymd);
+      return Boolean(dt && dt.getDay() === 6);
+    }
+
+    function formatDateLabel(ymd) {
+      const dt = parseYMD(ymd);
+      if (!dt) return ymd || "";
       return dt.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
     }
 
-    function getUpcomingSaturdays(count = WEEKLY_WEEKS_AHEAD) {
-      const now = new Date();
+    // Detects the current day/time and finds the closest upcoming Saturday.
+    // On Saturday before 5:00 PM (end of tutoring), returns today; at/after 5:00 PM, advances to next Saturday.
+    function getClosestUpcomingSaturday(now = new Date()) {
       const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const daysUntilSat = (6 - start.getDay() + 7) % 7;
+      const day = start.getDay(); // 0 = Sun ... 6 = Sat
+      let daysUntilSat = (6 - day + 7) % 7;
+      if (day === 6 && now.getHours() >= 17) {
+        daysUntilSat = 7;
+      }
       start.setDate(start.getDate() + daysUntilSat);
+      return start;
+    }
+
+    function getUpcomingSaturdays(count = WEEKLY_WEEKS_AHEAD) {
+      const start = getClosestUpcomingSaturday();
       const list = [];
       for (let i = 0; i < count; i++) {
         const sat = new Date(start);
@@ -938,10 +960,14 @@
       siteConfig = loadedConfig;
       applyLocationUI();
 
-      // Auto-generate upcoming weekly Saturdays and merge any Firestore overrides
+      // Auto-generate upcoming weekly Saturdays starting from the closest upcoming Saturday
+      // and strictly filter any Firestore session overrides so ONLY Saturdays ever appear.
       const upcomingWeekly = getUpcomingSaturdays(WEEKLY_WEEKS_AHEAD);
+      const closestSat = upcomingWeekly[0];
       const dateSet = new Set(upcomingWeekly);
-      sessionDocsByDate.forEach((_, dateKey) => dateSet.add(dateKey));
+      sessionDocsByDate.forEach((_, dateKey) => {
+        if (isSaturdayYMD(dateKey)) dateSet.add(dateKey);
+      });
       const sortedDates = Array.from(dateSet).sort((a, b) => a.localeCompare(b));
 
       const today = toYMD(new Date());
@@ -959,25 +985,28 @@
         };
       });
 
-      const upcomingSats = allSaturdays.filter((s) => s.date >= today);
+      const upcomingSats = allSaturdays.filter((s) => s.date >= closestSat);
 
       const prevDate = $("date-select").value;
       const prevAdminDate = $("admin-date-select").value;
+      const prevCustomizeDate = $("admin-date").value;
 
       const fillSelect = (sel, list) => {
         sel.innerHTML = list.map((s) => {
+          const tag = s.date === closestSat ? (s.date === today ? " · Today" : " · Next Saturday") : "";
           const suffix = s.closed ? " (Closed)" : "";
-          return `<option value="${esc(s.date)}">${esc(formatDateLabel(s.date))}${suffix}</option>`;
+          return `<option value="${esc(s.date)}">${esc(formatDateLabel(s.date))}${tag}${suffix}</option>`;
         }).join("");
       };
       fillSelect($("date-select"), upcomingSats);
+      fillSelect($("admin-date"), upcomingSats);
       fillSelect($("admin-date-select"), allSaturdays);
 
-      if (prevDate && upcomingSats.some((s) => s.date === prevDate)) $("date-select").value = prevDate;
-      if (prevAdminDate && allSaturdays.some((s) => s.date === prevAdminDate)) {
-        $("admin-date-select").value = prevAdminDate;
-      } else if (upcomingSats.length) {
-        $("admin-date-select").value = upcomingSats[0].date;
+      $("date-select").value = (prevDate && upcomingSats.some((s) => s.date === prevDate)) ? prevDate : closestSat;
+      $("admin-date").value = (prevCustomizeDate && upcomingSats.some((s) => s.date === prevCustomizeDate)) ? prevCustomizeDate : closestSat;
+      $("admin-date-select").value = (prevAdminDate && allSaturdays.some((s) => s.date === prevAdminDate)) ? prevAdminDate : closestSat;
+      if ($("ws-date") && !$("ws-date").value) {
+        $("ws-date").value = closestSat;
       }
 
       // Sort workshops by date ascending
@@ -1609,6 +1638,10 @@
     $("add-day-form").onsubmit = async (e) => {
       e.preventDefault();
       const date = $("admin-date").value;
+      if (!isSaturdayYMD(date)) {
+        setMsg("admin-status", "Please choose a Saturday.", true);
+        return;
+      }
       const cap = parseInt($("admin-cap").value, 10) || siteConfig.defaultCapacity || 4;
       const presetVal = $("admin-day-loc-preset").value;
       let location = "";
