@@ -3,34 +3,46 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Account — Spark Tutoring</title>
+  <title>Account & Booking — Spark Tutoring</title>
   <style>
+    * { box-sizing: border-box; }
     body {
       font-family: system-ui, -apple-system, sans-serif;
-      max-width: 440px;
-      margin: 48px auto;
-      padding: 0 16px;
+      max-width: 820px;
+      margin: 36px auto;
+      padding: 0 16px 64px;
       color: #111;
       line-height: 1.5;
     }
+    a { color: #111; }
     .card {
       border: 1px solid #d4d4d8;
       border-radius: 8px;
-      padding: 24px;
-    }
-    .tabs {
-      display: flex;
-      gap: 8px;
+      padding: 20px;
       margin-bottom: 20px;
+      background: #fff;
     }
+    .auth-wrap { max-width: 440px; margin: 0 auto; }
+    .header-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #e4e4e7;
+    }
+    .tabs { display: flex; gap: 8px; margin-bottom: 18px; }
     .tabs button {
       flex: 1;
-      padding: 8px;
+      padding: 8px 12px;
       border: 1px solid #d4d4d8;
       background: #f4f4f5;
       border-radius: 6px;
       cursor: pointer;
       font-weight: 600;
+      font-size: 14px;
     }
     .tabs button.active {
       background: #111;
@@ -39,21 +51,25 @@
     }
     label {
       display: block;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 600;
-      margin-top: 12px;
+      margin-top: 10px;
     }
     input[type="text"],
     input[type="email"],
-    input[type="password"] {
+    input[type="password"],
+    input[type="date"],
+    input[type="number"],
+    select {
       width: 100%;
-      box-sizing: border-box;
-      padding: 9px 10px;
+      padding: 8px 10px;
       margin-top: 4px;
       border: 1px solid #d4d4d8;
       border-radius: 6px;
-      font-size: 15px;
+      font-size: 14px;
+      background: #fff;
     }
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
     .checkbox-row {
       display: flex;
       align-items: flex-start;
@@ -61,18 +77,21 @@
       margin-top: 14px;
       font-size: 13px;
     }
-    .primary-btn {
-      width: 100%;
-      margin-top: 16px;
-      padding: 10px;
+    .btn {
+      padding: 8px 14px;
       background: #111;
       color: #fff;
-      border: none;
+      border: 1px solid #111;
       border-radius: 6px;
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 600;
       cursor: pointer;
     }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-full { width: 100%; margin-top: 14px; padding: 10px; }
+    .btn-outline { background: #fff; color: #111; border: 1px solid #d4d4d8; }
+    .btn-danger { background: #fff; color: #dc2626; border: 1px solid #fca5a5; }
+    .btn-sm { padding: 5px 10px; font-size: 13px; }
     .link-btn {
       background: none;
       border: none;
@@ -83,87 +102,211 @@
       font-size: 14px;
       text-decoration: underline;
     }
-    #status {
+    .slot-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 10px;
       margin-top: 14px;
-      font-size: 14px;
-      min-height: 20px;
     }
+    .slot-card {
+      border: 1px solid #d4d4d8;
+      border-radius: 6px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .slot-card.full { background: #f4f4f5; color: #71717a; }
+    .slot-time { font-weight: 700; font-size: 15px; }
+    .slot-spots { font-size: 13px; color: #52525b; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e4e4e7; }
+    th { font-size: 12px; text-transform: uppercase; color: #52525b; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 999px;
+      background: #f4f4f5;
+      border: 1px solid #d4d4d8;
+    }
+    .msg { margin-top: 12px; font-size: 14px; min-height: 20px; }
     .error { color: #dc2626; }
     .success { color: #16a34a; }
-    .hidden { display: none; }
+    .hidden { display: none !important; }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal { background: #fff; border-radius: 8px; padding: 22px; width: 100%; max-width: 420px; }
   </style>
 </head>
 <body>
   <p><a href="/">&larr; Back to Spark Tutoring</a></p>
 
-  <!-- Logged Out View -->
-  <div id="auth-view" class="card">
+  <!-- LOGGED OUT VIEW -->
+  <div id="auth-view" class="auth-wrap card">
     <div class="tabs">
       <button id="tab-login" class="active" type="button">Log In</button>
       <button id="tab-signup" type="button">Sign Up</button>
     </div>
 
-    <!-- Login Form -->
     <form id="login-form">
       <label for="login-email">Email</label>
       <input id="login-email" type="email" required />
-
       <label for="login-password">Password</label>
       <input id="login-password" type="password" required />
-
-      <button class="primary-btn" type="submit">Log In</button>
+      <button class="btn btn-full" type="submit">Log In</button>
       <button id="reset-btn" class="link-btn" type="button">Forgot password?</button>
     </form>
 
-    <!-- Signup Form -->
     <form id="signup-form" class="hidden">
       <label for="signup-name">Parent / Guardian Full Name</label>
       <input id="signup-name" type="text" required />
-
       <label for="signup-email">Email</label>
       <input id="signup-email" type="email" required />
-
       <label for="signup-password">Password (6+ characters)</label>
       <input id="signup-password" type="password" minlength="6" required />
-
       <div class="checkbox-row">
         <input id="age-check" type="checkbox" required />
         <label for="age-check" style="margin:0; font-weight:400;">
           I confirm I am a parent/guardian (or 13+ years old) creating this account to manage tutoring sessions.
         </label>
       </div>
-
-      <button class="primary-btn" type="submit">Create Account</button>
+      <button class="btn btn-full" type="submit">Create Account</button>
     </form>
 
-    <div id="status"></div>
+    <div id="auth-status" class="msg"></div>
   </div>
 
-  <!-- Logged In View -->
-  <div id="dashboard-view" class="card hidden">
-    <h2 style="margin-top:0;">Welcome, <span id="user-name"></span></h2>
-    <p id="user-email" style="color:#52525b; font-size:14px;"></p>
-    <hr style="border:none; border-top:1px solid #e4e4e7; margin:16px 0;" />
-    <p>Your account is active. Saturday session booking will go right here next.</p>
-    <button id="logout-btn" class="primary-btn" type="button">Log Out</button>
+  <!-- LOGGED IN VIEW -->
+  <div id="dashboard-view" class="hidden">
+    <div class="header-bar">
+      <div>
+        <h2 style="margin:0;">Welcome, <span id="user-name"></span> <span id="admin-badge" class="badge hidden">Admin</span></h2>
+        <div id="user-email" style="font-size:13px; color:#52525b;"></div>
+      </div>
+      <button id="logout-btn" class="btn btn-outline btn-sm" type="button">Log Out</button>
+    </div>
+
+    <div class="tabs">
+      <button id="nav-book" class="active" type="button">Book a Session</button>
+      <button id="nav-mine" type="button">My Bookings</button>
+      <button id="nav-admin" class="hidden" type="button">Admin Panel</button>
+    </div>
+
+    <!-- BOOKING TAB -->
+    <div id="panel-book" class="card">
+      <div class="row" style="align-items:end;">
+        <div>
+          <label for="date-select">Select a Saturday</label>
+          <select id="date-select"></select>
+        </div>
+        <div style="font-size:13px; color:#52525b; padding-bottom:8px;">
+          Saturdays 1:00–5:00 PM &middot; 30-min sessions &middot; Max <strong>3 slots</strong> per Saturday
+        </div>
+      </div>
+      <div id="book-status" class="msg"></div>
+      <div id="slots-container" class="slot-grid"></div>
+    </div>
+
+    <!-- MY BOOKINGS TAB -->
+    <div id="panel-mine" class="card hidden">
+      <h3 style="margin-top:0;">My Upcoming Bookings</h3>
+      <div id="mine-container"></div>
+    </div>
+
+    <!-- ADMIN TAB -->
+    <div id="panel-admin" class="hidden">
+      <div class="card">
+        <h3 style="margin-top:0;">Add a Saturday</h3>
+        <form id="add-day-form" class="row" style="align-items:end;">
+          <div>
+            <label for="admin-date">Saturday Date</label>
+            <input id="admin-date" type="date" required />
+          </div>
+          <div>
+            <label for="admin-cap">Spots per 30-min Block</label>
+            <input id="admin-cap" type="number" min="1" max="20" value="4" required />
+          </div>
+          <div>
+            <button class="btn" type="submit" style="width:100%;">Create 1:00–5:00 PM Slots</button>
+          </div>
+        </form>
+        <div id="admin-status" class="msg"></div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="align-items:end;">
+          <div>
+            <label for="admin-date-select">View Roster / Edit Capacity</label>
+            <select id="admin-date-select"></select>
+          </div>
+          <div>
+            <button id="delete-day-btn" class="btn btn-danger btn-sm" type="button">Delete Selected Saturday</button>
+          </div>
+        </div>
+        <div id="admin-roster" style="overflow-x:auto; margin-top:12px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOOKING MODAL -->
+  <div id="book-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3 style="margin-top:0;">Book <span id="modal-slot-label"></span></h3>
+      <form id="book-form">
+        <label for="b-student">Student First Name</label>
+        <input id="b-student" type="text" required />
+        <div class="row">
+          <div>
+            <label for="b-grade">Grade</label>
+            <select id="b-grade" required>
+              <option value="K">Kindergarten</option>
+              <option value="1">1st</option><option value="2">2nd</option>
+              <option value="3">3rd</option><option value="4">4th</option>
+              <option value="5">5th</option><option value="6">6th</option>
+              <option value="7">7th</option><option value="8">8th</option>
+            </select>
+          </div>
+          <div>
+            <label for="b-subject">Subject</label>
+            <select id="b-subject" required>
+              <option value="Math">Math</option>
+              <option value="Science">Science</option>
+              <option value="Technology">Technology</option>
+              <option value="Engineering">Engineering</option>
+              <option value="General STEM">General STEM</option>
+            </select>
+          </div>
+        </div>
+        <label for="b-note">What are they working on? (optional)</label>
+        <input id="b-note" type="text" placeholder="e.g., Fractions, algebra homework" />
+        <div style="display:flex; gap:8px; margin-top:16px;">
+          <button class="btn" type="submit" style="flex:1;">Confirm Booking</button>
+          <button id="modal-cancel" class="btn btn-outline" type="button">Cancel</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
     import {
-      getAuth,
-      createUserWithEmailAndPassword,
-      signInWithEmailAndPassword,
-      sendPasswordResetEmail,
-      signOut,
-      onAuthStateChanged
+      getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+      sendPasswordResetEmail, signOut, onAuthStateChanged
     } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
     import {
-      getFirestore,
-      doc,
-      setDoc,
-      getDoc,
-      serverTimestamp
+      getFirestore, doc, setDoc, getDoc, getDocs, addDoc, deleteDoc,
+      collection, query, where, serverTimestamp
     } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -176,108 +319,305 @@
       measurementId: "G-0NMQTTXWWG"
     };
 
+    const TIME_SLOTS = [
+      "1:00 PM", "1:30 PM", "2:00 PM", "2:30 PM",
+      "3:00 PM", "3:30 PM", "4:00 PM", "4:30 PM"
+    ];
+    const MAX_PER_DAY = 3;
+
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
     const db = getFirestore(app);
 
-    const authView = document.getElementById("auth-view");
-    const dashboardView = document.getElementById("dashboard-view");
-    const loginForm = document.getElementById("login-form");
-    const signupForm = document.getElementById("signup-form");
-    const tabLogin = document.getElementById("tab-login");
-    const tabSignup = document.getElementById("tab-signup");
-    const statusEl = document.getElementById("status");
+    let currentUser = null;
+    let userProfile = null;
+    let allSessions = [];
+    let pendingSlot = null;
 
-    function setStatus(msg, isError = false) {
-      statusEl.textContent = msg;
-      statusEl.className = isError ? "error" : "success";
+    const $ = (id) => document.getElementById(id);
+    const setMsg = (id, text, isErr = false) => {
+      $(id).textContent = text;
+      $(id).className = "msg " + (isErr ? "error" : "success");
+    };
+
+    // Auth tabs
+    $("tab-login").onclick = () => {
+      $("tab-login").classList.add("active"); $("tab-signup").classList.remove("active");
+      $("login-form").classList.remove("hidden"); $("signup-form").classList.add("hidden");
+      setMsg("auth-status", "");
+    };
+    $("tab-signup").onclick = () => {
+      $("tab-signup").classList.add("active"); $("tab-login").classList.remove("active");
+      $("signup-form").classList.remove("hidden"); $("login-form").classList.add("hidden");
+      setMsg("auth-status", "");
+    };
+
+    // Dashboard tabs
+    function showTab(name) {
+      ["book", "mine", "admin"].forEach((t) => {
+        $("nav-" + t).classList.toggle("active", t === name);
+        $("panel-" + t).classList.toggle("hidden", t !== name);
+      });
+      if (name === "mine") loadMyBookings();
+      if (name === "admin") loadAdminRoster();
     }
+    $("nav-book").onclick = () => showTab("book");
+    $("nav-mine").onclick = () => showTab("mine");
+    $("nav-admin").onclick = () => showTab("admin");
 
-    // Switch tabs
-    tabLogin.addEventListener("click", () => {
-      tabLogin.classList.add("active");
-      tabSignup.classList.remove("active");
-      loginForm.classList.remove("hidden");
-      signupForm.classList.add("hidden");
-      setStatus("");
-    });
-
-    tabSignup.addEventListener("click", () => {
-      tabSignup.classList.add("active");
-      tabLogin.classList.remove("active");
-      signupForm.classList.remove("hidden");
-      loginForm.classList.add("hidden");
-      setStatus("");
-    });
-
-    // Sign Up
-    signupForm.addEventListener("submit", async (e) => {
+    // Sign Up / Log In / Reset / Log Out
+    $("signup-form").onsubmit = async (e) => {
       e.preventDefault();
-      setStatus("Creating account...");
-      const name = document.getElementById("signup-name").value.trim();
-      const email = document.getElementById("signup-email").value.trim();
-      const password = document.getElementById("signup-password").value;
-
+      setMsg("auth-status", "Creating account...");
       try {
-        const cred = await createUserWithEmailAndPassword(auth, email, password);
+        const name = $("signup-name").value.trim();
+        const email = $("signup-email").value.trim();
+        const cred = await createUserWithEmailAndPassword(auth, email, $("signup-password").value);
         await setDoc(doc(db, "users", cred.user.uid), {
-          name,
-          email,
-          role: "parent",
-          createdAt: serverTimestamp()
+          name, email, role: "parent", createdAt: serverTimestamp()
         });
-        setStatus("");
-      } catch (err) {
-        setStatus(err.message.replace("Firebase: ", ""), true);
-      }
-    });
+      } catch (err) { setMsg("auth-status", err.message.replace("Firebase: ", ""), true); }
+    };
 
-    // Log In
-    loginForm.addEventListener("submit", async (e) => {
+    $("login-form").onsubmit = async (e) => {
       e.preventDefault();
-      setStatus("Logging in...");
-      const email = document.getElementById("login-email").value.trim();
-      const password = document.getElementById("login-password").value;
-
+      setMsg("auth-status", "Logging in...");
       try {
-        await signInWithEmailAndPassword(auth, email, password);
-        setStatus("");
-      } catch (err) {
-        setStatus(err.message.replace("Firebase: ", ""), true);
-      }
-    });
+        await signInWithEmailAndPassword(auth, $("login-email").value.trim(), $("login-password").value);
+      } catch (err) { setMsg("auth-status", err.message.replace("Firebase: ", ""), true); }
+    };
 
-    // Password Reset
-    document.getElementById("reset-btn").addEventListener("click", async () => {
-      const email = document.getElementById("login-email").value.trim();
-      if (!email) {
-        setStatus("Enter your email above first, then click Forgot password.", true);
-        return;
-      }
+    $("reset-btn").onclick = async () => {
+      const email = $("login-email").value.trim();
+      if (!email) return setMsg("auth-status", "Enter your email above first.", true);
       try {
         await sendPasswordResetEmail(auth, email);
-        setStatus("Password reset email sent! Check your inbox (and spam folder).");
-      } catch (err) {
-        setStatus(err.message.replace("Firebase: ", ""), true);
+        setMsg("auth-status", "Password reset email sent! Check your inbox.");
+      } catch (err) { setMsg("auth-status", err.message.replace("Firebase: ", ""), true); }
+    };
+
+    $("logout-btn").onclick = () => signOut(auth);
+
+    // Load available Saturday dates
+    async function loadDates() {
+      const snap = await getDocs(collection(db, "sessions"));
+      allSessions = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      allSessions.sort((a, b) => a.date.localeCompare(b.date));
+
+      const today = new Date().toISOString().slice(0, 10);
+      const upcoming = allSessions.filter((s) => s.date >= today);
+
+      const fillSelect = (sel, list) => {
+        sel.innerHTML = list.length
+          ? list.map((s) => `<option value="${s.date}">${s.date}</option>`).join("")
+          : `<option value="">No Saturdays posted yet</option>`;
+      };
+      fillSelect($("date-select"), upcoming);
+      fillSelect($("admin-date-select"), allSessions);
+
+      renderSlots();
+      if (userProfile?.role === "admin") loadAdminRoster();
+    }
+
+    // Render 1:00–5:00 PM slots for selected Saturday
+    async function renderSlots() {
+      const date = $("date-select").value;
+      const container = $("slots-container");
+      setMsg("book-status", "");
+      if (!date) {
+        container.innerHTML = "<p style='color:#52525b;'>No upcoming Saturdays scheduled yet.</p>";
+        return;
       }
-    });
+      const session = allSessions.find((s) => s.date === date);
+      const bSnap = await getDocs(query(collection(db, "bookings"), where("date", "==", date)));
+      const bookings = bSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const myCount = bookings.filter((b) => b.userId === currentUser.uid).length;
 
-    // Log Out
-    document.getElementById("logout-btn").addEventListener("click", () => signOut(auth));
+      container.innerHTML = "";
+      TIME_SLOTS.forEach((time) => {
+        const cap = session.slots?.[time] ?? 4;
+        const taken = bookings.filter((b) => b.time === time).length;
+        const left = Math.max(0, cap - taken);
+        const card = document.createElement("div");
+        card.className = "slot-card" + (left === 0 ? " full" : "");
+        card.innerHTML = `
+          <div>
+            <div class="slot-time">${time}</div>
+            <div class="slot-spots">${left} of ${cap} spots left</div>
+          </div>
+        `;
+        const btn = document.createElement("button");
+        btn.className = "btn btn-sm";
+        btn.textContent = left === 0 ? "Full" : "Book";
+        btn.disabled = left === 0 || myCount >= MAX_PER_DAY;
+        if (myCount >= MAX_PER_DAY && left > 0) btn.title = "Max 3 slots per Saturday reached";
+        btn.onclick = () => openModal(date, time);
+        card.appendChild(btn);
+        container.appendChild(card);
+      });
 
-    // Watch login state
+      if (myCount >= MAX_PER_DAY) {
+        setMsg("book-status", `You have booked ${myCount}/${MAX_PER_DAY} slots for ${date} (maximum reached).`, false);
+      }
+    }
+    $("date-select").onchange = renderSlots;
+
+    // Booking modal
+    function openModal(date, time) {
+      pendingSlot = { date, time };
+      $("modal-slot-label").textContent = `${date} at ${time}`;
+      $("book-form").reset();
+      $("book-modal").classList.remove("hidden");
+    }
+    $("modal-cancel").onclick = () => $("book-modal").classList.add("hidden");
+
+    $("book-form").onsubmit = async (e) => {
+      e.preventDefault();
+      if (!pendingSlot) return;
+      const { date, time } = pendingSlot;
+      try {
+        await addDoc(collection(db, "bookings"), {
+          userId: currentUser.uid,
+          parentName: userProfile.name,
+          parentEmail: currentUser.email,
+          date,
+          time,
+          studentName: $("b-student").value.trim(),
+          grade: $("b-grade").value,
+          subject: $("b-subject").value,
+          note: $("b-note").value.trim(),
+          createdAt: serverTimestamp()
+        });
+        $("book-modal").classList.add("hidden");
+        setMsg("book-status", `Booked ${date} at ${time}!`);
+        renderSlots();
+      } catch (err) {
+        alert("Could not book: " + err.message);
+      }
+    };
+
+    // My Bookings
+    async function loadMyBookings() {
+      const snap = await getDocs(query(collection(db, "bookings"), where("userId", "==", currentUser.uid)));
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      list.sort((a, b) => a.date.localeCompare(b.date) || TIME_SLOTS.indexOf(a.time) - TIME_SLOTS.indexOf(b.time));
+
+      if (!list.length) {
+        $("mine-container").innerHTML = "<p style='color:#52525b;'>You have no bookings yet.</p>";
+        return;
+      }
+      $("mine-container").innerHTML = `
+        <table>
+          <thead><tr><th>Date</th><th>Time</th><th>Student</th><th>Subject</th><th></th></tr></thead>
+          <tbody>
+            ${list.map((b) => `
+              <tr>
+                <td>${b.date}</td>
+                <td>${b.time}</td>
+                <td>${b.studentName} (Gr. ${b.grade})</td>
+                <td>${b.subject}</td>
+                <td><button class="btn btn-danger btn-sm" data-cancel="${b.id}">Cancel</button></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+      $("mine-container").querySelectorAll("[data-cancel]").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!confirm("Cancel this tutoring slot?")) return;
+          await deleteDoc(doc(db, "bookings", btn.dataset.cancel));
+          loadMyBookings();
+          renderSlots();
+        };
+      });
+    }
+
+    // Admin: Add Saturday
+    $("add-day-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const date = $("admin-date").value;
+      const cap = parseInt($("admin-cap").value, 10) || 4;
+      const slots = {};
+      TIME_SLOTS.forEach((t) => (slots[t] = cap));
+      try {
+        await setDoc(doc(db, "sessions", date), { date, slots, updatedAt: serverTimestamp() });
+        setMsg("admin-status", `Saved ${date} with ${cap} spots per block.`);
+        await loadDates();
+        $("admin-date-select").value = date;
+        loadAdminRoster();
+      } catch (err) { setMsg("admin-status", err.message, true); }
+    };
+
+    // Admin: Roster
+    async function loadAdminRoster() {
+      const date = $("admin-date-select").value;
+      if (!date) {
+        $("admin-roster").innerHTML = "<p style='color:#52525b;'>Select or create a Saturday above.</p>";
+        return;
+      }
+      const snap = await getDocs(query(collection(db, "bookings"), where("date", "==", date)));
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      list.sort((a, b) => TIME_SLOTS.indexOf(a.time) - TIME_SLOTS.indexOf(b.time));
+
+      if (!list.length) {
+        $("admin-roster").innerHTML = `<p style="color:#52525b;">No bookings yet for ${date}.</p>`;
+        return;
+      }
+      $("admin-roster").innerHTML = `
+        <table>
+          <thead><tr><th>Time</th><th>Student</th><th>Subject / Notes</th><th>Parent</th><th></th></tr></thead>
+          <tbody>
+            ${list.map((b) => `
+              <tr>
+                <td><strong>${b.time}</strong></td>
+                <td>${b.studentName} (Gr. ${b.grade})</td>
+                <td>${b.subject}${b.note ? " — " + b.note : ""}</td>
+                <td>${b.parentName}<br><span style="font-size:12px;color:#52525b;">${b.parentEmail}</span></td>
+                <td><button class="btn btn-danger btn-sm" data-del="${b.id}">Remove</button></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+      $("admin-roster").querySelectorAll("[data-del]").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!confirm("Remove this booking from the roster?")) return;
+          await deleteDoc(doc(db, "bookings", btn.dataset.del));
+          loadAdminRoster();
+          renderSlots();
+        };
+      });
+    }
+    $("admin-date-select").onchange = loadAdminRoster;
+
+    $("delete-day-btn").onclick = async () => {
+      const date = $("admin-date-select").value;
+      if (!date || !confirm(`Delete Saturday ${date} from the schedule?`)) return;
+      await deleteDoc(doc(db, "sessions", date));
+      loadDates();
+    };
+
+    // Watch Auth State
     onAuthStateChanged(auth, async (user) => {
+      currentUser = user;
       if (user) {
-        authView.classList.add("hidden");
-        dashboardView.classList.remove("hidden");
-        document.getElementById("user-email").textContent = user.email;
+        $("auth-view").classList.add("hidden");
+        $("dashboard-view").classList.remove("hidden");
+        $("user-email").textContent = user.email;
         const snap = await getDoc(doc(db, "users", user.uid));
-        document.getElementById("user-name").textContent = snap.exists() ? snap.data().name : "there";
+        userProfile = snap.exists() ? snap.data() : { name: "Parent", role: "parent" };
+        $("user-name").textContent = userProfile.name;
+
+        const isAdmin = userProfile.role === "admin";
+        $("admin-badge").classList.toggle("hidden", !isAdmin);
+        $("nav-admin").classList.toggle("hidden", !isAdmin);
+        await loadDates();
       } else {
-        dashboardView.classList.add("hidden");
-        authView.classList.remove("hidden");
+        $("dashboard-view").classList.add("hidden");
+        $("auth-view").classList.remove("hidden");
       }
     });
   </script>
 </body>
+</html>
 </html>
