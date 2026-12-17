@@ -315,7 +315,38 @@ async function startSession(env, who, how) {
     ).bind(who.email, who.name || null, new Date().toISOString()).run();
     await logActivity(env, who.email, 'sign-in', `Signed in with ${how}`);
   }
-  return json({ ok: true, team, email: who.email, name: who.name, picture: who.picture }, 200, { 'set-cookie': sessionCookie(await makeSession(env, who, ttl), ttl) });
+  const profile = await getProfile(env, who.email);
+  return json({ ok: true, team, email: who.email, name: profile?.fullName || who.name, picture: who.picture, needsName: !profile }, 200, { 'set-cookie': sessionCookie(await makeSession(env, who, ttl), ttl) });
+}
+
+// ---------- saved profile (families) ----------
+async function getProfile(env, email) {
+  const p = await env.DB.prepare('SELECT full_name, phone, children, photo_ok FROM profiles WHERE email = ?').bind(email).first();
+  if (!p) return null;
+  let children = [];
+  try { children = JSON.parse(p.children) || []; } catch { /* ignore */ }
+  return { fullName: p.full_name, phone: p.phone || '', children, photoOk: p.photo_ok === null ? null : Boolean(p.photo_ok) };
+}
+
+function cleanProfile(body) {
+  const errors = {};
+  const fullName = clean(body.fullName, 100);
+  const phone = clean(body.phone, 30);
+  if (fullName.length < 2 || !/\S\s+\S/.test(fullName)) errors.fullName = 'Please enter your first and last name.';
+  if (phone && !/^[+()\d\s.-]{7,30}$/.test(phone)) errors.phone = 'Please enter a valid phone number, or leave it blank.';
+  const kids = Array.isArray(body.children) ? body.children.slice(0, 8) : [];
+  const children = [];
+  kids.forEach((k, i) => {
+    const name = clean(k?.name, 100);
+    const grade = clean(k?.grade, 2);
+    const school = clean(k?.school, 120);
+    if (!name && !school) return; // empty row
+    if (name.length < 2) errors[`child${i}`] = 'Please enter the student’s full name.';
+    else if (grade && !GRADES.includes(grade)) errors[`child${i}`] = 'Please choose a grade.';
+    children.push({ name, grade: GRADES.includes(grade) ? grade : '', school });
+  });
+  const photoOk = body.photoOk === true ? 1 : body.photoOk === false ? 0 : null;
+  return { errors, fullName, phone, children, photoOk };
 }
 
 async function accountBookings(env, email) {
@@ -341,7 +372,34 @@ async function handleAuth(request, env, url) {
   if (path === '/status' && request.method === 'GET') {
     const who = await readSession(request, env);
     if (!who) return json({ signedIn: false });
-    return json({ signedIn: true, team: await isApproved(env, who.email), email: who.email, name: who.name || null, picture: who.picture || null });
+    const profile = await getProfile(env, who.email);
+    return json({ signedIn: true, team: await isApproved(env, who.email), email: who.email, name: profile?.fullName || who.name || null,
+      picture: who.picture || null, needsName: !profile, profile });
+  }
+  if (path === '/profile') {
+    const who = await readSession(request, env);
+    if (!who) return fail(401, 'Please sign in.');
+    if (request.method === 'GET') return json({ profile: await getProfile(env, who.email), googleName: who.name || '' });
+    if (request.method === 'DELETE') {
+      await env.DB.prepare('DELETE FROM profiles WHERE email = ?').bind(who.email).run();
+      return json({ ok: true });
+    }
+    if (request.method === 'POST') {
+      if (env.BOOKING_LIMITER) {
+        const { success } = await env.BOOKING_LIMITER.limit({ key: ipKey(request) });
+        if (!success) return fail(429, 'Too many tries in a row. Please wait a minute and try again.');
+      }
+      const body = await request.json().catch(() => ({}));
+      const p = cleanProfile(body);
+      if (Object.keys(p.errors).length) return fail(422, 'Please check the highlighted fields.', p.errors);
+      const now = new Date().toISOString();
+      await env.DB.prepare(
+        `INSERT INTO profiles (email, full_name, phone, children, photo_ok, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
+         ON CONFLICT(email) DO UPDATE SET full_name = ?2, phone = ?3, children = ?4, photo_ok = ?5, updated_at = ?6`,
+      ).bind(who.email, p.fullName, p.phone || null, JSON.stringify(p.children), p.photoOk, now).run();
+      return json({ ok: true, profile: await getProfile(env, who.email) });
+    }
+    return fail(405, 'Method not allowed');
   }
   if (path === '/bookings' && request.method === 'GET') {
     const who = await readSession(request, env);

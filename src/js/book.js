@@ -466,13 +466,35 @@ cancelForm?.addEventListener('submit', async (e) => {
   }
 });
 
-// Signed in: fill in the parent's name and email, and say the booking will be saved to their account.
+// Signed in: fill in saved details (parent name, email, phone, students, photo choice) and say the booking is saved to their account.
 fetch('/api/auth/status', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json()).then((s) => {
   if (!s.signedIn) return;
-  const name = document.querySelector('#parentName');
-  const email = document.querySelector('#parentEmail');
-  if (name && !name.value && s.name && /\s/.test(s.name)) name.value = s.name;
-  if (email && !email.value) email.value = s.email;
+  const p = s.profile || {};
+  const set = (sel, v) => { const el = document.querySelector(sel); if (el && !el.value && v) el.value = v; };
+  set('#parentName', p.fullName || (s.name && /\s/.test(s.name) ? s.name : ''));
+  set('#parentEmail', s.email);
+  set('#parentPhone', p.phone);
+  const photo = document.querySelector('[name="photoOk"]');
+  if (photo && typeof p.photoOk === 'boolean') photo.checked = p.photoOk;
+  const kids = (p.children || []).filter((k) => k.name);
+  const box = document.querySelector('[data-saved-kids]');
+  if (box && kids.length) {
+    box.hidden = false;
+    kids.forEach((k) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'saved-kid'; b.textContent = k.name;
+      b.addEventListener('click', () => {
+        document.querySelector('#childName').value = k.name;
+        document.querySelector('#school').value = k.school || '';
+        const g = document.querySelector(`#g-${k.grade}`);
+        if (g) { g.checked = true; g.dispatchEvent(new Event('change', { bubbles: true })); }
+        document.querySelector('#childName').dispatchEvent(new Event('input', { bubbles: true }));
+        box.querySelectorAll('.saved-kid').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      });
+      box.appendChild(b);
+    });
+    if (kids.length === 1 && !document.querySelector('#childName').value) box.querySelector('.saved-kid').click();
+  }
   const hint = document.querySelector('[data-account-hint]');
-  if (hint) hint.innerHTML = `Signed in as <b>${s.email.replace(/[&<>"']/g, '')}</b>. This booking will be saved to <a href="/account">your account</a>.`;
+  if (hint) hint.innerHTML = `Signed in as <b>${s.email.replace(/[&<>"']/g, '')}</b>. This booking will be saved to <a href="/account">your account</a>. <a href="/account#profile">Edit saved details</a>`;
 }).catch(() => {});

@@ -26,6 +26,20 @@
       </ul>
     </div>
 
+    <div class="panel welcome-panel" data-welcome hidden>
+      <img src="/assets/spark-star.png" alt="" width="259" height="276" style="width:48px;margin-bottom:14px">
+      <h2>Welcome to Spark!</h2>
+      <p class="hint">What’s your full name? We’ll fill it in for you whenever you book.</p>
+      <form data-welcome-form novalidate>
+        <div class="field" data-field="fullName">
+          <label class="label" for="w-name">Parent or guardian full name</label>
+          <input class="input" id="w-name" name="fullName" autocomplete="name" maxlength="100" required>
+          <p class="field-error" data-error="fullName"></p>
+        </div>
+        <button class="button button-gold" type="submit">Continue</button>
+      </form>
+    </div>
+
     <div data-account hidden>
       <div class="account-card">
         <div class="account-who" data-account-who></div>
@@ -47,6 +61,47 @@
       <h2 class="account-past-h" data-past-head hidden>Past</h2>
       <div class="booking-list" data-past></div>
       <p class="hint account-note" data-account-note></p>
+
+      <section class="panel profile-panel" id="profile">
+        <h2>Profile &amp; saved details</h2>
+        <p class="hint" style="margin:0 0 20px">Saved here so the booking form fills itself in. Only you and the Spark team can see these.</p>
+        <form data-profile-form novalidate>
+          <div class="field-row">
+            <div class="field" data-field="fullName">
+              <label class="label" for="p-name">Your full name</label>
+              <input class="input" id="p-name" name="fullName" autocomplete="name" maxlength="100" required>
+              <p class="field-error" data-error="fullName"></p>
+            </div>
+            <div class="field" data-field="phone">
+              <label class="label" for="p-phone">Phone <span class="opt">optional</span></label>
+              <input class="input" id="p-phone" name="phone" type="tel" autocomplete="tel" maxlength="30">
+              <p class="field-error" data-error="phone"></p>
+            </div>
+          </div>
+          <div class="field">
+            <label class="label" for="p-email">Email</label>
+            <input class="input" id="p-email" type="email" disabled>
+            <p class="hint" style="margin:6px 0 0;font-size:13.5px">From your Google account.</p>
+          </div>
+
+          <h3 class="profile-sub">Students</h3>
+          <div class="kids" data-kids></div>
+          <button class="button button-ghost button-sm" type="button" data-add-kid>+ Add a student</button>
+
+          <h3 class="profile-sub">Photos</h3>
+          <div class="chip-group" role="radiogroup" aria-label="Photo permission">
+            <input type="radio" name="photoOk" id="ph-ask" value=""><label for="ph-ask">Ask me each time</label>
+            <input type="radio" name="photoOk" id="ph-yes" value="yes"><label for="ph-yes">OK to photograph</label>
+            <input type="radio" name="photoOk" id="ph-no" value="no"><label for="ph-no">No photos</label>
+          </div>
+
+          <div class="profile-actions">
+            <button class="button button-gold" type="submit">Save</button>
+            <button class="link-button" type="button" data-clear-profile>Delete saved details</button>
+          </div>
+          <p class="status-msg" data-profile-status role="status"></p>
+        </form>
+      </section>
     </div>
   </div>
 </section>

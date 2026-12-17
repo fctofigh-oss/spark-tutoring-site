@@ -39,6 +39,7 @@ function render(me) {
     <div class="profile-menu" role="menu" hidden>
       <div class="profile-who">${avatar(me, 'profile-pic profile-pic-lg')}<div><b>${esc(me.name || me.email.split('@')[0])}</b><small>${esc(me.email)}</small></div></div>
       <a role="menuitem" href="/account">My bookings</a>
+      <a role="menuitem" href="/account#profile">Profile &amp; settings</a>
       <a role="menuitem" href="/book">Book a session</a>
       ${me.team ? '<a role="menuitem" href="/admin">Team dashboard</a>' : ''}
       <button role="menuitem" type="button" data-profile-signout>Sign out</button>
