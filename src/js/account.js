@@ -1,3 +1,6 @@
+// Toggle this flag to false when ready to require live Firebase Auth sign-in again
+const PAUSE_AUTH_FOR_PREVIEW = true;
+
 const FIREBASE_VER = "13.5.1";
 const firebaseConfig = {
   apiKey: "AIzaSyBke7emEN0kjDmwVKtYSAwjVatEavQwFXg",
@@ -59,6 +62,14 @@ const TIME_SLOTS = [
 const MAX_PER_DAY = 3;
 const WEEKLY_WEEKS_AHEAD = 8;
 const CONFIG_DOC_ID = "__config__";
+
+const STORAGE_KEYS = {
+  previewSessions: "spark_preview_sessions_v1",
+  previewBookings: "spark_preview_bookings_v1",
+  customTeam: "spark_custom_team",
+  customPhotos: "spark_custom_photos"
+};
+
 const HOCO_LIBRARIES = [
   { id: "central", name: "Central Branch Library", address: "10375 Little Patuxent Pkwy, Columbia, MD 21044" },
   { id: "miller", name: "Miller Branch Library", address: "9421 Frederick Rd, Ellicott City, MD 21042" },
@@ -75,6 +86,8 @@ const DEFAULT_CONFIG = {
   defaultCapacity: 4
 };
 
+let previewMode = PAUSE_AUTH_FOR_PREVIEW;
+let previewRole = "admin";
 let currentUser = null;
 let userProfile = null;
 let siteConfig = { ...DEFAULT_CONFIG };
@@ -82,10 +95,14 @@ let savedStudents = [];
 let sessionDocsByDate = new Map();
 let allSaturdays = [];
 let allWorkshops = [];
+let allTeamMembers = [];
+let allGalleryPhotos = [];
 let pendingBooking = null; // { mode: 'tutoring', date, time } | { mode: 'workshop', workshop }
 let latestMailingList = [];
 let activeEmailFilter = "all"; // 'all' | 'signed_up' | 'waitlist'
 let currentDayMyCount = 0;
+let pendingTeamPhotoData = "";
+let pendingGalleryPhotoData = "";
 
 const $ = (id) => document.getElementById(id);
 const esc = (str) => String(str ?? "")
@@ -101,6 +118,24 @@ const setMsg = (id, text, isErr = false) => {
   el.textContent = text;
   el.className = text ? "msg " + (isErr ? "error" : "success") : "msg";
 };
+
+function readLS(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeLS(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // Date helpers (local calendar YYYY-MM-DD so Saturdays never shift across time zones)
 function toYMD(d) {
@@ -153,6 +188,215 @@ function getUpcomingSaturdays(count = WEEKLY_WEEKS_AHEAD) {
   return list;
 }
 
+// ---------- Storage abstraction (Preview localStorage <-> Live Firestore) ----------
+function ensurePreviewSeeded() {
+  const closestSat = getUpcomingSaturdays(2);
+  const nextSat = closestSat[0];
+  const followingSat = closestSat[1] || nextSat;
+
+  let sessionsMap = readLS(STORAGE_KEYS.previewSessions, null);
+  if (!sessionsMap || typeof sessionsMap !== "object") {
+    sessionsMap = {
+      [CONFIG_DOC_ID]: { type: "config", ...DEFAULT_CONFIG },
+      workshop_sample_1: {
+        type: "workshop",
+        title: "Intro to Scratch & Python",
+        date: followingSat,
+        time: "2:00 PM – 3:30 PM",
+        location: `${HOCO_LIBRARIES[1].name} · ${HOCO_LIBRARIES[1].address}`,
+        capacity: 12,
+        description: "Hands-on coding workshop for grades 3–8. Laptops are welcome or share one with a tutor.",
+        open: true
+      }
+    };
+    writeLS(STORAGE_KEYS.previewSessions, sessionsMap);
+  }
+
+  let bookingsList = readLS(STORAGE_KEYS.previewBookings, null);
+  if (!Array.isArray(bookingsList)) {
+    bookingsList = [
+      {
+        id: "bk_sample_1",
+        type: "tutoring",
+        userId: "preview-admin",
+        parentName: "Finn (Preview)",
+        parentEmail: "Fctofigh@gmail.com",
+        date: nextSat,
+        startDate: nextSat,
+        time: "1:00 PM",
+        recurring: true,
+        studentName: "Maya",
+        grade: "5",
+        subject: "Math",
+        note: "Fractions & word problems"
+      },
+      {
+        id: "bk_sample_2",
+        type: "tutoring",
+        userId: "sample-parent-2",
+        parentName: "Priya Sharma",
+        parentEmail: "priya.sharma@example.com",
+        date: nextSat,
+        startDate: nextSat,
+        time: "2:00 PM",
+        recurring: true,
+        studentName: "Liam",
+        grade: "7",
+        subject: "English / Reading & Writing",
+        note: "Essay structure & grammar"
+      },
+      {
+        id: "wl_sample_1",
+        type: "mailing_list",
+        status: "waitlist",
+        userId: "sample-waitlist-1",
+        parentName: "Jordan Rivera",
+        parentEmail: "jordan.rivera@example.com",
+        studentName: "Leo",
+        grade: "4",
+        requestedDate: nextSat
+      }
+    ];
+    writeLS(STORAGE_KEYS.previewBookings, bookingsList);
+  }
+}
+
+async function dbGetAllSessions() {
+  if (previewMode) {
+    ensurePreviewSeeded();
+    const map = readLS(STORAGE_KEYS.previewSessions, {});
+    return Object.entries(map).map(([id, data]) => ({ id, ...data }));
+  }
+  const snap = await getDocs(collection(db, "sessions"));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+async function dbSetSessionDoc(id, data, merge = true) {
+  if (previewMode) {
+    ensurePreviewSeeded();
+    const map = readLS(STORAGE_KEYS.previewSessions, {});
+    map[id] = merge && map[id] ? { ...map[id], ...data } : { ...data };
+    writeLS(STORAGE_KEYS.previewSessions, map);
+    return;
+  }
+  const payload = { ...data, updatedAt: serverTimestamp() };
+  await setDoc(doc(db, "sessions", id), payload, { merge });
+}
+
+async function dbDeleteSessionDoc(id) {
+  if (previewMode) {
+    ensurePreviewSeeded();
+    const map = readLS(STORAGE_KEYS.previewSessions, {});
+    delete map[id];
+    writeLS(STORAGE_KEYS.previewSessions, map);
+    return;
+  }
+  await deleteDoc(doc(db, "sessions", id));
+}
+
+async function dbGetAllBookings() {
+  if (previewMode) {
+    ensurePreviewSeeded();
+    return readLS(STORAGE_KEYS.previewBookings, []);
+  }
+  const snap = await getDocs(collection(db, "bookings"));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+async function dbGetBookingsByField(field, value) {
+  if (previewMode) {
+    const all = await dbGetAllBookings();
+    return all.filter((b) => b[field] === value);
+  }
+  const snap = await getDocs(query(collection(db, "bookings"), where(field, "==", value)));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+async function dbAddBookingDoc(data) {
+  if (previewMode) {
+    ensurePreviewSeeded();
+    const list = readLS(STORAGE_KEYS.previewBookings, []);
+    const item = { id: `bk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, ...data, createdAt: Date.now() };
+    list.push(item);
+    writeLS(STORAGE_KEYS.previewBookings, list);
+    return item.id;
+  }
+  const ref = await addDoc(collection(db, "bookings"), { ...data, createdAt: serverTimestamp() });
+  return ref.id;
+}
+
+async function dbUpdateBookingDoc(id, data) {
+  if (previewMode) {
+    ensurePreviewSeeded();
+    const list = readLS(STORAGE_KEYS.previewBookings, []);
+    const idx = list.findIndex((b) => b.id === id);
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], ...data };
+      writeLS(STORAGE_KEYS.previewBookings, list);
+    }
+    return;
+  }
+  await setDoc(doc(db, "bookings", id), { ...data, updatedAt: serverTimestamp() }, { merge: true });
+}
+
+async function dbDeleteBookingDoc(id) {
+  if (previewMode) {
+    ensurePreviewSeeded();
+    const list = readLS(STORAGE_KEYS.previewBookings, []).filter((b) => b.id !== id);
+    writeLS(STORAGE_KEYS.previewBookings, list);
+    return;
+  }
+  await deleteDoc(doc(db, "bookings", id));
+}
+
+// ---------- Image compression helper for Team & Photos uploads ----------
+function compressImageFile(file, maxDim = 900, quality = 0.78) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith("image/")) {
+      reject(new Error("Please select an image file (JPG, PNG, or WebP)."));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read image file."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Could not decode image file."));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+        try {
+          const dataUrl = canvas.toDataURL("image/jpeg", quality);
+          resolve({ dataUrl, width, height });
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function getInitials(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "ST";
+  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+}
+
+// ---------- Location & Howard County Library Presets ----------
 function formatLocationLine(overrideLocation = "") {
   if (overrideLocation && overrideLocation.trim()) return overrideLocation.trim();
   const parts = [siteConfig.locationName, siteConfig.locationAddress].filter(Boolean);
@@ -241,25 +485,18 @@ $("ws-loc-preset").onchange = () => {
   $("ws-location").required = isCustom;
 };
 
-// Saved student auto-fill helpers (Firestore userProfile + localStorage fallback)
+// ---------- Saved student auto-fill helpers ----------
 function studentStorageKey(uid) {
   return `spark_saved_students_${uid}`;
 }
 
 function loadLocalStudents(uid) {
-  try {
-    const raw = localStorage.getItem(studentStorageKey(uid));
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  const parsed = readLS(studentStorageKey(uid), []);
+  return Array.isArray(parsed) ? parsed : [];
 }
 
 function persistLocalStudents(uid, list) {
-  try {
-    localStorage.setItem(studentStorageKey(uid), JSON.stringify(list));
-  } catch { /* ignore storage errors */ }
+  writeLS(studentStorageKey(uid), list);
 }
 
 function mergeStudentIntoList(list, student) {
@@ -279,6 +516,7 @@ async function saveStudentPreference(student) {
   if (!currentUser || !student?.name) return;
   savedStudents = mergeStudentIntoList(savedStudents, student);
   persistLocalStudents(currentUser.uid, savedStudents);
+  if (previewMode || !db) return;
   try {
     await setDoc(doc(db, "users", currentUser.uid), {
       savedStudentName: savedStudents[0].name,
@@ -313,9 +551,7 @@ function hydrateSavedStudentsFromProfile() {
 async function seedSavedStudentsFromPastBookings() {
   if (!currentUser || savedStudents.length > 0) return;
   try {
-    const snap = await getDocs(query(collection(db, "bookings"), where("userId", "==", currentUser.uid)));
-    const docs = snap.docs
-      .map((d) => d.data())
+    const docs = (await dbGetBookingsByField("userId", currentUser.uid))
       .filter((b) => b.studentName && b.type !== "mailing_list");
     docs.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     docs.forEach((b) => {
@@ -356,7 +592,7 @@ function renderSavedStudentChips() {
   });
 }
 
-// Auth tabs
+// ---------- Auth tabs ----------
 function setAuthMode(mode) {
   const isSignup = mode === "signup";
   $("tab-login").classList.toggle("active", !isSignup);
@@ -376,7 +612,8 @@ $("tab-signup").onclick = () => setAuthMode("signup");
 document.querySelectorAll("[data-switch-tab]").forEach((btn) => {
   btn.addEventListener("click", () => setAuthMode(btn.dataset.switchTab));
 });
-// If already on /account, clicking the header "Sign Up / Login" button switches to Sign Up and focuses the form
+
+// If already on /account, clicking the header CTA switches to Sign Up (or opens dashboard in preview)
 document.querySelectorAll(".header-cta, .nav-cta-mobile").forEach((link) => {
   link.addEventListener("click", (e) => {
     if (window.location.pathname.replace(/\/+$/, "") === "/account" || window.location.pathname.endsWith("/account.html")) {
@@ -403,7 +640,7 @@ document.querySelectorAll("[data-toggle-password]").forEach((btn) => {
   });
 });
 
-// Dashboard tabs
+// ---------- Dashboard tabs ----------
 function showTab(name) {
   ["book", "workshops", "mine", "admin"].forEach((t) => {
     const isActive = t === name;
@@ -417,6 +654,8 @@ function showTab(name) {
     loadAdminRoster();
     renderAdminWorkshops();
     loadAdminMailingList();
+    renderAdminTeamList();
+    renderAdminPhotosList();
   }
 }
 $("nav-book").onclick = () => showTab("book");
@@ -425,9 +664,9 @@ $("nav-mine").onclick = () => showTab("mine");
 $("nav-admin").onclick = () => showTab("admin");
 $("view-workshops-btn").onclick = () => showTab("workshops");
 
-// Admin sub-tabs (Sessions main tab, Workshops tab, Mailing List & Emails tab)
+// Admin sub-tabs (Sessions, Workshops, Mailing List & Emails, Team, Photos)
 function showAdminTab(name) {
-  ["sessions", "workshops", "emails"].forEach((t) => {
+  ["sessions", "workshops", "emails", "team", "photos"].forEach((t) => {
     const isActive = t === name;
     $("admin-tab-" + t).classList.toggle("active", isActive);
     $("admin-tab-" + t).setAttribute("aria-selected", String(isActive));
@@ -436,14 +675,74 @@ function showAdminTab(name) {
   if (name === "sessions") loadAdminRoster();
   if (name === "workshops") renderAdminWorkshops();
   if (name === "emails") loadAdminMailingList();
+  if (name === "team") renderAdminTeamList();
+  if (name === "photos") renderAdminPhotosList();
 }
 $("admin-tab-sessions").onclick = () => showAdminTab("sessions");
 $("admin-tab-workshops").onclick = () => showAdminTab("workshops");
 $("admin-tab-emails").onclick = () => showAdminTab("emails");
+$("admin-tab-team").onclick = () => showAdminTab("team");
+$("admin-tab-photos").onclick = () => showAdminTab("photos");
 
-// Sign Up / Log In / Reset / Log Out
+// ---------- Preview Mode Controls ----------
+async function enterPreviewDashboard(role = previewRole) {
+  previewMode = true;
+  previewRole = role;
+  currentUser = { uid: "preview-admin", email: "Fctofigh@gmail.com" };
+  userProfile = {
+    name: role === "admin" ? "Finn (Preview)" : "Parent (Preview)",
+    email: "Fctofigh@gmail.com",
+    role
+  };
+  $("auth-view").classList.add("hidden");
+  $("dashboard-view").classList.remove("hidden");
+  $("preview-banner").classList.remove("hidden");
+  $("auth-preview-banner").classList.remove("hidden");
+  $("user-name").textContent = userProfile.name;
+  $("user-email").textContent = currentUser.email;
+
+  const isAdmin = role === "admin";
+  $("admin-badge").classList.toggle("hidden", !isAdmin);
+  $("nav-admin").classList.toggle("hidden", !isAdmin);
+  $("toggle-preview-role-btn").textContent = isAdmin ? "Switch to Parent View" : "Switch to Admin View";
+  if (!isAdmin && !$("panel-admin").classList.contains("hidden")) {
+    showTab("book");
+  }
+
+  hydrateSavedStudentsFromProfile();
+  await seedSavedStudentsFromPastBookings();
+  await loadScheduleAndWorkshops();
+}
+
+function showPreviewSignInView() {
+  $("dashboard-view").classList.add("hidden");
+  $("auth-view").classList.remove("hidden");
+  if (PAUSE_AUTH_FOR_PREVIEW) {
+    $("auth-preview-banner").classList.remove("hidden");
+  }
+}
+
+$("toggle-preview-role-btn").onclick = () => {
+  enterPreviewDashboard(previewRole === "admin" ? "parent" : "admin");
+};
+$("view-signin-btn").onclick = showPreviewSignInView;
+$("back-to-preview-btn").onclick = () => enterPreviewDashboard(previewRole);
+
+// ---------- Sign Up / Log In / Reset / Log Out ----------
 $("signup-form").onsubmit = async (e) => {
   e.preventDefault();
+  if (PAUSE_AUTH_FOR_PREVIEW) {
+    const name = $("signup-name").value.trim() || "Parent (Preview)";
+    const initialStudent = $("signup-student").value.trim();
+    const initialGrade = $("signup-grade").value || "K";
+    if (initialStudent) {
+      persistLocalStudents("preview-admin", [{ name: initialStudent, grade: initialGrade, subject: "Math" }]);
+    }
+    await enterPreviewDashboard("admin");
+    $("user-name").textContent = name;
+    setMsg("book-status", "Entered dashboard preview (sign-in is currently paused for testing).");
+    return;
+  }
   setMsg("auth-status", "Creating account...");
   try {
     await ensureFirebase();
@@ -468,6 +767,10 @@ $("signup-form").onsubmit = async (e) => {
 
 $("login-form").onsubmit = async (e) => {
   e.preventDefault();
+  if (PAUSE_AUTH_FOR_PREVIEW) {
+    await enterPreviewDashboard("admin");
+    return;
+  }
   setMsg("auth-status", "Logging in...");
   try {
     await ensureFirebase();
@@ -478,6 +781,9 @@ $("login-form").onsubmit = async (e) => {
 $("reset-btn").onclick = async () => {
   const email = $("login-email").value.trim();
   if (!email) return setMsg("auth-status", "Enter your email above first.", true);
+  if (PAUSE_AUTH_FOR_PREVIEW) {
+    return setMsg("auth-status", "Sign-in is currently paused for preview mode. Click 'Back to Dashboard Preview' above.");
+  }
   try {
     await ensureFirebase();
     await sendPasswordResetEmail(auth, email);
@@ -486,11 +792,16 @@ $("reset-btn").onclick = async () => {
 };
 
 $("logout-btn").onclick = async () => {
+  if (previewMode) {
+    showPreviewSignInView();
+    return;
+  }
   if (auth && signOut) await signOut(auth);
 };
 
-// Load site config, weekly Saturdays, and workshops from `sessions` collection
+// ---------- Load site config, weekly Saturdays, workshops, team & photos ----------
 async function loadPublicConfig() {
+  if (previewMode || !db) return;
   try {
     const snap = await getDoc(doc(db, "sessions", CONFIG_DOC_ID));
     if (snap.exists()) {
@@ -500,29 +811,52 @@ async function loadPublicConfig() {
   } catch { /* unauthenticated read may be restricted by rules; loads on sign-in */ }
 }
 
+function mergeById(primary, secondary) {
+  const map = new Map();
+  secondary.forEach((item) => { if (item?.id) map.set(item.id, item); });
+  primary.forEach((item) => { if (item?.id) map.set(item.id, item); });
+  return Array.from(map.values());
+}
+
 async function loadScheduleAndWorkshops() {
-  const snap = await getDocs(collection(db, "sessions"));
+  const docs = await dbGetAllSessions();
   sessionDocsByDate = new Map();
   const workshops = [];
+  const remoteTeam = [];
+  const remotePhotos = [];
   let loadedConfig = { ...DEFAULT_CONFIG };
 
-  snap.docs.forEach((d) => {
-    const data = d.data();
-    if (d.id === CONFIG_DOC_ID || data.type === "config") {
+  docs.forEach((data) => {
+    const id = data.id;
+    if (id === CONFIG_DOC_ID || data.type === "config") {
       loadedConfig = { ...DEFAULT_CONFIG, ...data };
-    } else if (data.type === "workshop" || d.id.startsWith("workshop_")) {
-      workshops.push({ id: d.id, ...data });
-    } else if (data.date || /^\d{4}-\d{2}-\d{2}$/.test(d.id)) {
-      const dateKey = data.date || d.id;
-      sessionDocsByDate.set(dateKey, { id: d.id, date: dateKey, ...data });
+    } else if (data.type === "workshop" || id.startsWith("workshop_")) {
+      workshops.push(data);
+    } else if (data.type === "team_member" || id.startsWith("team_")) {
+      remoteTeam.push(data);
+    } else if (data.type === "gallery_photo" || id.startsWith("photo_")) {
+      remotePhotos.push(data);
+    } else if (data.date || /^\d{4}-\d{2}-\d{2}$/.test(id)) {
+      const dateKey = data.date || id;
+      sessionDocsByDate.set(dateKey, { ...data, date: dateKey });
     }
   });
+
+  // Sync Team & Gallery Photos with localStorage so /team and /photos stay instant & consistent
+  const localTeam = readLS(STORAGE_KEYS.customTeam, []);
+  const localPhotos = readLS(STORAGE_KEYS.customPhotos, []);
+  allTeamMembers = previewMode ? localTeam : mergeById(remoteTeam, localTeam);
+  allGalleryPhotos = previewMode ? localPhotos : mergeById(remotePhotos, localPhotos);
+  if (!previewMode) {
+    writeLS(STORAGE_KEYS.customTeam, allTeamMembers);
+    writeLS(STORAGE_KEYS.customPhotos, allGalleryPhotos);
+  }
 
   siteConfig = loadedConfig;
   applyLocationUI();
 
   // Auto-generate upcoming weekly Saturdays starting from the closest upcoming Saturday
-  // and strictly filter any Firestore session overrides so ONLY Saturdays ever appear.
+  // and strictly filter any overrides so ONLY Saturdays ever appear.
   const upcomingWeekly = getUpcomingSaturdays(WEEKLY_WEEKS_AHEAD);
   const closestSat = upcomingWeekly[0];
   const dateSet = new Set(upcomingWeekly);
@@ -571,7 +905,6 @@ async function loadScheduleAndWorkshops() {
     $("ws-date").value = closestSat;
   }
 
-  // Sort workshops by date ascending
   workshops.sort((a, b) => (a.date || "").localeCompare(b.date || ""));
   allWorkshops = workshops;
   updateOpenWorkshopsIndicators();
@@ -582,6 +915,8 @@ async function loadScheduleAndWorkshops() {
     await loadAdminRoster();
     renderAdminWorkshops();
     await loadAdminMailingList();
+    renderAdminTeamList();
+    renderAdminPhotosList();
   }
 }
 
@@ -603,17 +938,19 @@ function updateOpenWorkshopsIndicators() {
   }
 }
 
-// Index-free active tutoring bookings for a given Saturday (includes weekly recurring bookings!)
+// Active tutoring bookings for a given Saturday (includes weekly recurring bookings)
 async function getActiveTutoringBookingsForDate(date) {
-  const [dateSnap, recurringSnap] = await Promise.all([
-    getDocs(query(collection(db, "bookings"), where("date", "==", date))),
-    getDocs(query(collection(db, "bookings"), where("recurring", "==", true)))
-  ]);
-  const byId = new Map();
-  [...dateSnap.docs, ...recurringSnap.docs].forEach((d) => {
-    byId.set(d.id, { id: d.id, ...d.data() });
-  });
-  return Array.from(byId.values()).filter((b) => {
+  let candidates;
+  if (previewMode) {
+    candidates = await dbGetAllBookings();
+  } else {
+    const [dateList, recurringList] = await Promise.all([
+      dbGetBookingsByField("date", date),
+      dbGetBookingsByField("recurring", true)
+    ]);
+    candidates = mergeById(dateList, recurringList);
+  }
+  return candidates.filter((b) => {
     if ((b.type || "tutoring") !== "tutoring") return false;
     if (b.recurring) {
       const start = b.startDate || b.date || "";
@@ -625,7 +962,7 @@ async function getActiveTutoringBookingsForDate(date) {
   });
 }
 
-// Render 1:00–5:00 PM slots for selected Saturday
+// ---------- Render 1:00–5:00 PM slots for selected Saturday ----------
 async function renderSlots() {
   const date = $("date-select").value;
   const container = $("slots-container");
@@ -682,7 +1019,6 @@ async function renderSlots() {
     container.appendChild(card);
   });
 
-  // If ALL slots are full, show the mailing list sign-up card
   if (totalLeft === 0) {
     waitlistBox.classList.remove("hidden");
     $("wl-name").value = userProfile?.name || "";
@@ -701,14 +1037,14 @@ $("waitlist-form").onsubmit = async (e) => {
 
   setMsg("waitlist-status", "Adding you to the mailing list...");
   try {
-    const existingSnap = await getDocs(query(collection(db, "bookings"), where("type", "==", "mailing_list")));
-    const already = existingSnap.docs.some((d) => (d.data().parentEmail || "").toLowerCase() === email);
+    const existingList = await dbGetBookingsByField("type", "mailing_list");
+    const already = existingList.some((d) => (d.parentEmail || "").toLowerCase() === email);
     if (already) {
       setMsg("waitlist-status", "You're already on our mailing list! We'll email you as soon as spots open up.");
       return;
     }
     const primaryStudent = savedStudents[0] || {};
-    await addDoc(collection(db, "bookings"), {
+    await dbAddBookingDoc({
       type: "mailing_list",
       status: "waitlist",
       userId: currentUser.uid,
@@ -716,12 +1052,13 @@ $("waitlist-form").onsubmit = async (e) => {
       parentEmail: email,
       studentName: primaryStudent.name || "",
       grade: primaryStudent.grade || "",
-      requestedDate: date,
-      createdAt: serverTimestamp()
+      requestedDate: date
     });
-    try {
-      await setDoc(doc(db, "users", currentUser.uid), { onMailingList: true }, { merge: true });
-    } catch { /* ignore */ }
+    if (!previewMode && db) {
+      try {
+        await setDoc(doc(db, "users", currentUser.uid), { onMailingList: true }, { merge: true });
+      } catch { /* ignore */ }
+    }
     setMsg("waitlist-status", "You're on the mailing list! We'll notify you when spots open up.");
     if (userProfile?.role === "admin") loadAdminMailingList();
   } catch (err) {
@@ -729,7 +1066,7 @@ $("waitlist-form").onsubmit = async (e) => {
   }
 };
 
-// Workshops (Parent view)
+// ---------- Workshops (Parent view) ----------
 async function renderWorkshops() {
   const container = $("workshops-container");
   const today = toYMD(new Date());
@@ -742,8 +1079,7 @@ async function renderWorkshops() {
 
   let wsBookings = [];
   try {
-    const snap = await getDocs(query(collection(db, "bookings"), where("type", "==", "workshop")));
-    wsBookings = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    wsBookings = await dbGetBookingsByField("type", "workshop");
   } catch { /* ignore */ }
 
   container.innerHTML = "";
@@ -788,7 +1124,7 @@ async function renderWorkshops() {
   });
 }
 
-// Shared Booking & Workshop Modal (with automatic kid name & grade auto-fill!)
+// ---------- Shared Booking & Workshop Modal (auto-fills kid name & grade) ----------
 function prefillStudentFields() {
   renderSavedStudentChips();
   const primary = savedStudents[0];
@@ -856,7 +1192,6 @@ $("book-form").onsubmit = async (e) => {
     const { date, time } = pendingBooking;
     const recurring = $("b-recurring").checked;
     try {
-      // Re-verify live slot count & 3-slot limit right before writing
       const active = await getActiveTutoringBookingsForDate(date);
       const myCount = active.filter((b) => b.userId === currentUser.uid).length;
       if (myCount >= MAX_PER_DAY) {
@@ -871,7 +1206,7 @@ $("book-form").onsubmit = async (e) => {
         return;
       }
 
-      await addDoc(collection(db, "bookings"), {
+      await dbAddBookingDoc({
         type: "tutoring",
         userId: currentUser.uid,
         parentName: userProfile.name,
@@ -883,8 +1218,7 @@ $("book-form").onsubmit = async (e) => {
         studentName,
         grade,
         subject,
-        note,
-        createdAt: serverTimestamp()
+        note
       });
       await saveStudentPreference({ name: studentName, grade, subject });
       await syncWaitlistTagForEmail(currentUser.email);
@@ -894,21 +1228,24 @@ $("book-form").onsubmit = async (e) => {
         : `Booked ${studentName} for ${formatDateLabel(date)} at ${time}!`
       );
       await renderSlots();
-      if (userProfile?.role === "admin") await loadAdminMailingList();
+      if (userProfile?.role === "admin") {
+        await loadAdminRoster();
+        await loadAdminMailingList();
+      }
     } catch (err) {
       setMsg("modal-error", "Could not book: " + err.message, true);
     }
   } else if (pendingBooking.mode === "workshop") {
     const { workshop } = pendingBooking;
     try {
-      const snap = await getDocs(query(collection(db, "bookings"), where("type", "==", "workshop")));
-      const regList = snap.docs.map((d) => d.data()).filter((b) => b.workshopId === workshop.id);
+      const allWs = await dbGetBookingsByField("type", "workshop");
+      const regList = allWs.filter((b) => b.workshopId === workshop.id);
       const cap = Number(workshop.capacity) || 12;
       if (regList.length >= cap) {
         setMsg("modal-error", "Sorry, this workshop just filled up.", true);
         return;
       }
-      await addDoc(collection(db, "bookings"), {
+      await dbAddBookingDoc({
         type: "workshop",
         workshopId: workshop.id,
         workshopTitle: workshop.title,
@@ -920,8 +1257,7 @@ $("book-form").onsubmit = async (e) => {
         parentEmail: currentUser.email,
         studentName,
         grade,
-        note,
-        createdAt: serverTimestamp()
+        note
       });
       await saveStudentPreference({ name: studentName, grade, subject: savedStudents[0]?.subject || "Math" });
       await syncWaitlistTagForEmail(currentUser.email);
@@ -935,22 +1271,21 @@ $("book-form").onsubmit = async (e) => {
   }
 };
 
-// Helper: sync Firestore mailing_list status tag automatically when a user books or cancels
+// Helper: sync mailing_list status tag automatically when a user books or cancels
 async function syncWaitlistTagForEmail(rawEmail) {
   if (!rawEmail) return;
   const targetEmail = rawEmail.trim().toLowerCase();
   if (!targetEmail) return;
   try {
-    const snap = await getDocs(collection(db, "bookings"));
+    const allBookings = await dbGetAllBookings();
     const today = toYMD(new Date());
     let hasActiveBooking = false;
     const waitlistDocs = [];
-    snap.docs.forEach((d) => {
-      const b = d.data();
+    allBookings.forEach((b) => {
       const bEmail = (b.parentEmail || "").trim().toLowerCase();
       if (bEmail !== targetEmail) return;
       if (b.type === "mailing_list") {
-        waitlistDocs.push({ id: d.id, data: b });
+        waitlistDocs.push(b);
       } else if (b.type === "workshop") {
         if (!b.date || b.date >= today) hasActiveBooking = true;
       } else {
@@ -959,20 +1294,15 @@ async function syncWaitlistTagForEmail(rawEmail) {
     });
     const desiredStatus = hasActiveBooking ? "signed_up" : "waitlist";
     await Promise.all(waitlistDocs.map((w) => {
-      if (w.data.status === desiredStatus) return Promise.resolve();
-      return setDoc(doc(db, "bookings", w.id), {
-        status: desiredStatus,
-        updatedAt: serverTimestamp()
-      }, { merge: true });
+      if (w.status === desiredStatus) return Promise.resolve();
+      return dbUpdateBookingDoc(w.id, { status: desiredStatus });
     }));
   } catch { /* non-blocking if user lacks collection-wide read */ }
 }
 
-// My Bookings (tutoring + weekly recurring + workshops)
+// ---------- My Bookings ----------
 async function loadMyBookings() {
-  const snap = await getDocs(query(collection(db, "bookings"), where("userId", "==", currentUser.uid)));
-  const list = snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
+  const list = (await dbGetBookingsByField("userId", currentUser.uid))
     .filter((b) => b.type !== "mailing_list");
   list.sort((a, b) => (a.date || "").localeCompare(b.date || "") || TIME_SLOTS.indexOf(a.time) - TIME_SLOTS.indexOf(b.time));
 
@@ -993,7 +1323,7 @@ async function loadMyBookings() {
               : `${esc(formatDateLabel(b.date))}`;
           const detailsCell = isWorkshop
             ? `<strong>${esc(b.workshopTitle || "Workshop")}</strong><br><span style="font-size:12px;color:var(--muted);">${esc(b.location || "")}</span>`
-            : `${esc(b.subject || "STEM")}${b.note ? ` — ${esc(b.note)}` : ""}`;
+            : `${esc(b.subject || "STEM+")}${b.note ? ` — ${esc(b.note)}` : ""}`;
           return `
             <tr>
               <td>${schedCell}</td>
@@ -1013,17 +1343,20 @@ async function loadMyBookings() {
         ? "Cancel your weekly recurring tutoring spot?"
         : "Cancel this booking?";
       if (!confirm(msg)) return;
-      await deleteDoc(doc(db, "bookings", btn.dataset.cancel));
+      await dbDeleteBookingDoc(btn.dataset.cancel);
       await syncWaitlistTagForEmail(currentUser.email);
       await loadMyBookings();
       await renderSlots();
       await renderWorkshops();
-      if (userProfile?.role === "admin") await loadAdminMailingList();
+      if (userProfile?.role === "admin") {
+        await loadAdminRoster();
+        await loadAdminMailingList();
+      }
     };
   });
 }
 
-// ADMIN: Open a Workshop (with Howard County library preset + Custom dropdown)
+// ---------- ADMIN: Open & Manage Workshops ----------
 $("workshop-form").onsubmit = async (e) => {
   e.preventDefault();
   const title = $("ws-title").value.trim();
@@ -1043,7 +1376,7 @@ $("workshop-form").onsubmit = async (e) => {
 
   const wsId = `workshop_${Date.now()}`;
   try {
-    await setDoc(doc(db, "sessions", wsId), {
+    await dbSetSessionDoc(wsId, {
       type: "workshop",
       title,
       date,
@@ -1051,9 +1384,8 @@ $("workshop-form").onsubmit = async (e) => {
       location,
       capacity,
       description,
-      open: true,
-      createdAt: serverTimestamp()
-    });
+      open: true
+    }, false);
     $("workshop-form").reset();
     $("ws-loc-preset").value = "default";
     $("ws-custom-loc-wrap").classList.add("hidden");
@@ -1107,7 +1439,7 @@ function renderAdminWorkshops() {
     btn.onclick = async () => {
       const id = btn.dataset.wsToggle;
       const nextOpen = btn.dataset.open !== "1";
-      await setDoc(doc(db, "sessions", id), { open: nextOpen, updatedAt: serverTimestamp() }, { merge: true });
+      await dbSetSessionDoc(id, { open: nextOpen }, true);
       setMsg("admin-ws-status", nextOpen ? "Workshop reopened." : "Workshop closed.");
       await loadScheduleAndWorkshops();
     };
@@ -1115,7 +1447,7 @@ function renderAdminWorkshops() {
   container.querySelectorAll("[data-ws-del]").forEach((btn) => {
     btn.onclick = async () => {
       if (!confirm("Delete this workshop?")) return;
-      await deleteDoc(doc(db, "sessions", btn.dataset.wsDel));
+      await dbDeleteSessionDoc(btn.dataset.wsDel);
       setMsg("admin-ws-status", "Workshop deleted.");
       $("admin-ws-roster").innerHTML = "";
       await loadScheduleAndWorkshops();
@@ -1128,10 +1460,8 @@ function renderAdminWorkshops() {
 
 async function loadWorkshopRoster(wsId) {
   const ws = allWorkshops.find((w) => w.id === wsId);
-  const snap = await getDocs(query(collection(db, "bookings"), where("type", "==", "workshop")));
-  const list = snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .filter((b) => b.workshopId === wsId);
+  const allWs = await dbGetBookingsByField("type", "workshop");
+  const list = allWs.filter((b) => b.workshopId === wsId);
   const target = $("admin-ws-roster");
   if (!list.length) {
     target.innerHTML = `<p style="color:var(--muted);">No registrations yet for <strong>${esc(ws?.title || "workshop")}</strong>.</p>`;
@@ -1156,7 +1486,7 @@ async function loadWorkshopRoster(wsId) {
   target.querySelectorAll("[data-ws-rem]").forEach((btn) => {
     btn.onclick = async () => {
       if (!confirm("Remove this student from the workshop?")) return;
-      await deleteDoc(doc(db, "bookings", btn.dataset.wsRem));
+      await dbDeleteBookingDoc(btn.dataset.wsRem);
       await syncWaitlistTagForEmail(btn.dataset.wsEmail);
       await loadWorkshopRoster(wsId);
       await renderWorkshops();
@@ -1165,7 +1495,7 @@ async function loadWorkshopRoster(wsId) {
   });
 }
 
-// ADMIN: Customize a Specific Saturday (condensed Location + Schedule Settings)
+// ---------- ADMIN: Customize a Specific Saturday ----------
 $("add-day-form").onsubmit = async (e) => {
   e.preventDefault();
   const date = $("admin-date").value;
@@ -1193,7 +1523,7 @@ $("add-day-form").onsubmit = async (e) => {
   TIME_SLOTS.forEach((t) => (slots[t] = cap));
 
   try {
-    await setDoc(doc(db, "sessions", date), {
+    await dbSetSessionDoc(date, {
       type: "session",
       date,
       slots,
@@ -1202,20 +1532,18 @@ $("add-day-form").onsubmit = async (e) => {
       locationAddress,
       locationNotes,
       location,
-      closed: false,
-      updatedAt: serverTimestamp()
-    }, { merge: true });
+      closed: false
+    }, true);
 
     if (applyDefault) {
-      await setDoc(doc(db, "sessions", CONFIG_DOC_ID), {
+      await dbSetSessionDoc(CONFIG_DOC_ID, {
         type: "config",
         locationPreset: isCustom ? "custom" : presetVal,
         locationName,
         locationAddress,
         locationNotes,
-        defaultCapacity: cap,
-        updatedAt: serverTimestamp()
-      }, { merge: true });
+        defaultCapacity: cap
+      }, true);
     }
 
     $("admin-apply-default").checked = false;
@@ -1231,7 +1559,7 @@ $("add-day-form").onsubmit = async (e) => {
   } catch (err) { setMsg("admin-status", err.message, true); }
 };
 
-// ADMIN: Roster for Selected Saturday (includes weekly recurring bookings!)
+// ADMIN: Roster for Selected Saturday
 async function loadAdminRoster() {
   const date = $("admin-date-select").value;
   const sat = allSaturdays.find((s) => s.date === date);
@@ -1260,7 +1588,7 @@ async function loadAdminRoster() {
           <tr>
             <td><strong>${esc(b.time)}</strong>${b.recurring ? `<br><span class="badge-soft">Weekly</span>` : ""}</td>
             <td>${esc(b.studentName)} (Gr. ${esc(b.grade)})</td>
-            <td>${esc(b.subject || "STEM")}${b.note ? " — " + esc(b.note) : ""}</td>
+            <td>${esc(b.subject || "STEM+")}${b.note ? " — " + esc(b.note) : ""}</td>
             <td>${esc(b.parentName)}<br><span style="font-size:12px;color:var(--muted);">${esc(b.parentEmail)}</span></td>
             <td><button class="btn btn-danger btn-sm" data-del="${esc(b.id)}" data-del-email="${esc(b.parentEmail || "")}">Remove</button></td>
           </tr>
@@ -1271,7 +1599,7 @@ async function loadAdminRoster() {
   $("admin-roster").querySelectorAll("[data-del]").forEach((btn) => {
     btn.onclick = async () => {
       if (!confirm("Remove this booking from the roster?")) return;
-      await deleteDoc(doc(db, "bookings", btn.dataset.del));
+      await dbDeleteBookingDoc(btn.dataset.del);
       await syncWaitlistTagForEmail(btn.dataset.delEmail);
       await loadAdminRoster();
       await renderSlots();
@@ -1287,16 +1615,11 @@ $("toggle-day-closed-btn").onclick = async () => {
   if (!date || !sat) return;
   const nextClosed = !sat.closed;
   if (!confirm(nextClosed ? `Close tutoring for ${formatDateLabel(date)}?` : `Reopen tutoring for ${formatDateLabel(date)}?`)) return;
-  await setDoc(doc(db, "sessions", date), {
-    type: "session",
-    date,
-    closed: nextClosed,
-    updatedAt: serverTimestamp()
-  }, { merge: true });
+  await dbSetSessionDoc(date, { type: "session", date, closed: nextClosed }, true);
   await loadScheduleAndWorkshops();
 };
 
-// ADMIN: Unified Mailing List with 3 tabs (All, Signed Up, Waitlist) and automatic status tagging
+// ---------- ADMIN: Unified Mailing List (All, Signed Up, Waitlist) ----------
 function setEmailFilter(filter) {
   activeEmailFilter = filter;
   const map = { all: "email-tab-all", signed_up: "email-tab-signed", waitlist: "email-tab-waitlist" };
@@ -1313,14 +1636,13 @@ $("email-tab-waitlist").onclick = () => setEmailFilter("waitlist");
 
 async function loadAdminMailingList() {
   try {
-    const snap = await getDocs(collection(db, "bookings"));
+    const allBookings = await dbGetAllBookings();
     const today = toYMD(new Date());
     const contacts = new Map();
     const statusSyncPromises = [];
 
-    // Pass 1: all active tutoring & workshop bookings -> automatically tagged "Signed Up"
-    snap.docs.forEach((d) => {
-      const b = d.data();
+    // Pass 1: active tutoring & workshop bookings -> automatically tagged "Signed Up"
+    allBookings.forEach((b) => {
       if (b.type === "mailing_list") return;
       const email = (b.parentEmail || "").trim().toLowerCase();
       if (!email) return;
@@ -1351,18 +1673,17 @@ async function loadAdminMailingList() {
       contacts.set(email, entry);
     });
 
-    // Pass 2: all waitlist / mailing_list docs -> "Waitlist" unless they have an active booking (then auto-tagged "Signed Up")
-    snap.docs.forEach((d) => {
-      const w = d.data();
+    // Pass 2: waitlist / mailing_list docs -> "Waitlist" unless they have an active booking
+    allBookings.forEach((w) => {
       if (w.type !== "mailing_list") return;
       const email = (w.parentEmail || "").trim().toLowerCase();
       if (!email) return;
 
       const existing = contacts.get(email);
       if (existing) {
-        existing.waitlistDocIds.push(d.id);
+        existing.waitlistDocIds.push(w.id);
         if (w.status !== "signed_up") {
-          statusSyncPromises.push(setDoc(doc(db, "bookings", d.id), { status: "signed_up", updatedAt: serverTimestamp() }, { merge: true }).catch(() => {}));
+          statusSyncPromises.push(dbUpdateBookingDoc(w.id, { status: "signed_up" }).catch(() => {}));
         }
       } else {
         const entry = {
@@ -1371,11 +1692,11 @@ async function loadAdminMailingList() {
           status: "waitlist",
           students: new Set(w.studentName ? [`${w.studentName}${w.grade ? ` (Gr. ${w.grade})` : ""}`] : []),
           details: [w.requestedDate ? `Waitlisted for ${formatDateLabel(w.requestedDate)}` : "Added to waitlist"],
-          waitlistDocIds: [d.id]
+          waitlistDocIds: [w.id]
         };
         contacts.set(email, entry);
         if (w.status !== "waitlist") {
-          statusSyncPromises.push(setDoc(doc(db, "bookings", d.id), { status: "waitlist", updatedAt: serverTimestamp() }, { merge: true }).catch(() => {}));
+          statusSyncPromises.push(dbUpdateBookingDoc(w.id, { status: "waitlist" }).catch(() => {}));
         }
       }
     });
@@ -1399,7 +1720,7 @@ async function loadAdminMailingList() {
     }
 
     renderAdminMailingList();
-  } catch (err) {
+  } catch {
     $("admin-waitlist").innerHTML = `<p style="color:var(--muted);">Could not load mailing list.</p>`;
   }
 }
@@ -1455,7 +1776,7 @@ function renderAdminMailingList() {
     btn.onclick = async () => {
       if (!confirm("Remove this email from the waitlist?")) return;
       const ids = btn.dataset.wlDel.split(",").filter(Boolean);
-      await Promise.all(ids.map((id) => deleteDoc(doc(db, "bookings", id))));
+      await Promise.all(ids.map((id) => dbDeleteBookingDoc(id)));
       await loadAdminMailingList();
     };
   });
@@ -1482,13 +1803,13 @@ $("admin-add-email-form").onsubmit = async (e) => {
   const email = $("adm-wl-email").value.trim().toLowerCase();
   if (!name || !email) return;
   try {
-    const existingSnap = await getDocs(query(collection(db, "bookings"), where("type", "==", "mailing_list")));
-    const already = existingSnap.docs.some((d) => (d.data().parentEmail || "").trim().toLowerCase() === email);
+    const existingList = await dbGetBookingsByField("type", "mailing_list");
+    const already = existingList.some((d) => (d.parentEmail || "").trim().toLowerCase() === email);
     if (already) {
       setMsg("admin-add-email-status", `${email} is already on the mailing list.`);
       return;
     }
-    await addDoc(collection(db, "bookings"), {
+    await dbAddBookingDoc({
       type: "mailing_list",
       status: "waitlist",
       userId: currentUser.uid,
@@ -1496,8 +1817,7 @@ $("admin-add-email-form").onsubmit = async (e) => {
       parentEmail: email,
       studentName: "",
       grade: "",
-      requestedDate: "",
-      createdAt: serverTimestamp()
+      requestedDate: ""
     });
     $("admin-add-email-form").reset();
     setMsg("admin-add-email-status", `Added ${email} to the mailing list.`);
@@ -1507,33 +1827,291 @@ $("admin-add-email-form").onsubmit = async (e) => {
   }
 };
 
-// Initialize Firebase in the background (UI controls are already active immediately)
-initFirebase().then((ok) => {
-  if (!ok || !auth) return;
-  loadPublicConfig();
+// ---------- ADMIN: Team Management (Executives & Tutors with Photos) ----------
+function updateTeamPhotoPreview(src, note) {
+  const box = $("tm-photo-preview");
+  if (!src) {
+    box.classList.add("hidden");
+    $("tm-photo-preview-img").removeAttribute("src");
+    $("tm-photo-preview-note").textContent = "";
+    return;
+  }
+  $("tm-photo-preview-img").src = src;
+  $("tm-photo-preview-note").textContent = note || "Photo ready";
+  box.classList.remove("hidden");
+}
 
-  // Watch Auth State
-  onAuthStateChanged(auth, async (user) => {
-    currentUser = user;
-    if (user) {
-      $("auth-view").classList.add("hidden");
-      $("dashboard-view").classList.remove("hidden");
-      $("user-email").textContent = user.email;
-      const snap = await getDoc(doc(db, "users", user.uid));
-      userProfile = snap.exists() ? snap.data() : (userProfile || { name: "Parent", role: "parent" });
-      $("user-name").textContent = userProfile.name || "Parent";
+$("tm-photo-file").onchange = async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) {
+    pendingTeamPhotoData = "";
+    updateTeamPhotoPreview($("tm-photo-url").value.trim(), "Using photo URL");
+    return;
+  }
+  try {
+    setMsg("admin-team-status", "Processing photo...");
+    const { dataUrl, width, height } = await compressImageFile(file, 680, 0.8);
+    pendingTeamPhotoData = dataUrl;
+    updateTeamPhotoPreview(dataUrl, `${file.name} (${width}×${height})`);
+    setMsg("admin-team-status", "");
+  } catch (err) {
+    pendingTeamPhotoData = "";
+    setMsg("admin-team-status", err.message, true);
+  }
+};
 
-      hydrateSavedStudentsFromProfile();
-      await seedSavedStudentsFromPastBookings();
+$("tm-photo-url").oninput = () => {
+  if (pendingTeamPhotoData) return;
+  const url = $("tm-photo-url").value.trim();
+  updateTeamPhotoPreview(url, url ? "Using photo URL" : "");
+};
 
-      const isAdmin = userProfile.role === "admin";
-      $("admin-badge").classList.toggle("hidden", !isAdmin);
-      $("nav-admin").classList.toggle("hidden", !isAdmin);
-      await loadScheduleAndWorkshops();
-    } else {
-      savedStudents = [];
-      $("dashboard-view").classList.add("hidden");
-      $("auth-view").classList.remove("hidden");
+$("admin-team-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const group = $("tm-group").value === "executive" ? "executive" : "tutor";
+  const name = $("tm-name").value.trim();
+  const role = $("tm-role").value.trim();
+  const bio = $("tm-bio").value.trim();
+  const photoUrl = pendingTeamPhotoData || $("tm-photo-url").value.trim();
+
+  if (!name || !role) return;
+
+  const id = `team_${Date.now()}`;
+  const member = {
+    id,
+    type: "team_member",
+    group,
+    name,
+    role,
+    bio,
+    photoDataUrl: photoUrl,
+    createdAt: Date.now()
+  };
+
+  try {
+    allTeamMembers = [member, ...allTeamMembers];
+    const savedLocal = writeLS(STORAGE_KEYS.customTeam, allTeamMembers);
+    if (!savedLocal) {
+      allTeamMembers = allTeamMembers.filter((m) => m.id !== id);
+      throw new Error("Browser storage is full — try a smaller photo or remove older photos.");
     }
+    if (!previewMode && db) {
+      await dbSetSessionDoc(id, member, false);
+    }
+    $("admin-team-form").reset();
+    pendingTeamPhotoData = "";
+    updateTeamPhotoPreview("", "");
+    setMsg("admin-team-status", `Added ${name} as ${group === "executive" ? "an Executive" : "a Tutor"}! View them live on the Team page.`);
+    renderAdminTeamList();
+  } catch (err) {
+    setMsg("admin-team-status", "Could not add team member: " + err.message, true);
+  }
+};
+
+function renderAdminTeamList() {
+  const countEl = $("admin-team-count");
+  if (countEl) {
+    countEl.textContent = String(allTeamMembers.length);
+    countEl.classList.toggle("hidden", allTeamMembers.length === 0);
+  }
+  const container = $("admin-team-list");
+  if (!allTeamMembers.length) {
+    container.innerHTML = "<p style='color:var(--muted);'>No executives or tutors added yet. Use the form above to add tutors or new executives with their photo.</p>";
+    return;
+  }
+  const sorted = [...allTeamMembers].sort((a, b) => {
+    if (a.group !== b.group) return a.group === "executive" ? -1 : 1;
+    return (b.createdAt || 0) - (a.createdAt || 0);
   });
-});
+  container.innerHTML = `
+    <table>
+      <thead><tr><th>Photo</th><th>Name &amp; Role</th><th>Category</th><th>Bio / Subjects</th><th></th></tr></thead>
+      <tbody>
+        ${sorted.map((m) => {
+          const thumb = m.photoDataUrl
+            ? `<img class="admin-media-thumb" src="${esc(m.photoDataUrl)}" alt="${esc(m.name)}">`
+            : `<div class="admin-media-thumb" style="display:grid;place-items:center;font-weight:700;color:var(--gold-2);font-size:15px;">${esc(getInitials(m.name))}</div>`;
+          const badge = m.group === "executive"
+            ? `<span class="member-badge is-exec" style="margin:0;">Executive</span>`
+            : `<span class="member-badge is-tutor" style="margin:0;">Tutor</span>`;
+          return `
+            <tr>
+              <td>${thumb}</td>
+              <td><strong>${esc(m.name)}</strong><br><span style="font-size:12.5px;color:var(--muted);">${esc(m.role)}</span></td>
+              <td>${badge}</td>
+              <td><span style="font-size:13px;color:var(--muted);">${esc(m.bio || "—")}</span></td>
+              <td><button class="btn btn-danger btn-sm" type="button" data-team-del="${esc(m.id)}">Remove</button></td>
+            </tr>
+          `;
+        }).join("")}
+      </tbody>
+    </table>
+  `;
+  container.querySelectorAll("[data-team-del]").forEach((btn) => {
+    btn.onclick = async () => {
+      if (!confirm("Remove this team member from the Team page?")) return;
+      const id = btn.dataset.teamDel;
+      allTeamMembers = allTeamMembers.filter((m) => m.id !== id);
+      writeLS(STORAGE_KEYS.customTeam, allTeamMembers);
+      if (!previewMode && db) {
+        try { await dbDeleteSessionDoc(id); } catch { /* ignore */ }
+      }
+      setMsg("admin-team-status", "Team member removed.");
+      renderAdminTeamList();
+    };
+  });
+}
+
+// ---------- ADMIN: Gallery Photos Management ----------
+function updateGalleryPhotoPreview(src, note) {
+  const box = $("ph-photo-preview");
+  if (!src) {
+    box.classList.add("hidden");
+    $("ph-photo-preview-img").removeAttribute("src");
+    $("ph-photo-preview-note").textContent = "";
+    return;
+  }
+  $("ph-photo-preview-img").src = src;
+  $("ph-photo-preview-note").textContent = note || "Photo ready";
+  box.classList.remove("hidden");
+}
+
+$("ph-file").onchange = async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) {
+    pendingGalleryPhotoData = "";
+    updateGalleryPhotoPreview($("ph-url").value.trim(), "Using photo URL");
+    return;
+  }
+  try {
+    setMsg("admin-photo-status", "Processing photo...");
+    const { dataUrl, width, height } = await compressImageFile(file, 1100, 0.78);
+    pendingGalleryPhotoData = dataUrl;
+    updateGalleryPhotoPreview(dataUrl, `${file.name} (${width}×${height})`);
+    setMsg("admin-photo-status", "");
+  } catch (err) {
+    pendingGalleryPhotoData = "";
+    setMsg("admin-photo-status", err.message, true);
+  }
+};
+
+$("ph-url").oninput = () => {
+  if (pendingGalleryPhotoData) return;
+  const url = $("ph-url").value.trim();
+  updateGalleryPhotoPreview(url, url ? "Using photo URL" : "");
+};
+
+$("admin-photo-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const caption = $("ph-caption").value.trim();
+  const photoUrl = pendingGalleryPhotoData || $("ph-url").value.trim();
+  if (!photoUrl) {
+    setMsg("admin-photo-status", "Please upload a photo or enter a photo URL first.", true);
+    return;
+  }
+  if (!caption) return;
+
+  const id = `photo_${Date.now()}`;
+  const photo = {
+    id,
+    type: "gallery_photo",
+    caption,
+    photoDataUrl: photoUrl,
+    createdAt: Date.now()
+  };
+
+  try {
+    allGalleryPhotos = [photo, ...allGalleryPhotos];
+    const savedLocal = writeLS(STORAGE_KEYS.customPhotos, allGalleryPhotos);
+    if (!savedLocal) {
+      allGalleryPhotos = allGalleryPhotos.filter((p) => p.id !== id);
+      throw new Error("Browser storage is full — try a smaller photo or remove an older photo.");
+    }
+    if (!previewMode && db) {
+      await dbSetSessionDoc(id, photo, false);
+    }
+    $("admin-photo-form").reset();
+    pendingGalleryPhotoData = "";
+    updateGalleryPhotoPreview("", "");
+    setMsg("admin-photo-status", "Photo added! View it live on the Photos page.");
+    renderAdminPhotosList();
+  } catch (err) {
+    setMsg("admin-photo-status", "Could not add photo: " + err.message, true);
+  }
+};
+
+function renderAdminPhotosList() {
+  const countEl = $("admin-photos-count");
+  if (countEl) {
+    countEl.textContent = String(allGalleryPhotos.length);
+    countEl.classList.toggle("hidden", allGalleryPhotos.length === 0);
+  }
+  const container = $("admin-photos-list");
+  if (!allGalleryPhotos.length) {
+    container.innerHTML = "<p style='color:var(--muted);'>No extra photos added yet. Upload a photo above to display it on the Photos page.</p>";
+    return;
+  }
+  container.innerHTML = `
+    <div class="admin-photo-grid">
+      ${allGalleryPhotos.map((p) => `
+        <div class="admin-photo-tile">
+          <img src="${esc(p.photoDataUrl)}" alt="${esc(p.caption)}">
+          <div class="admin-photo-tile-foot">
+            <p>${esc(p.caption)}</p>
+            <button class="btn btn-danger btn-sm" type="button" data-photo-del="${esc(p.id)}" style="align-self:flex-start;">Remove</button>
+          </div>
+        </div>
+      `).join("")}
+    </div>
+  `;
+  container.querySelectorAll("[data-photo-del]").forEach((btn) => {
+    btn.onclick = async () => {
+      if (!confirm("Remove this photo from the gallery?")) return;
+      const id = btn.dataset.photoDel;
+      allGalleryPhotos = allGalleryPhotos.filter((p) => p.id !== id);
+      writeLS(STORAGE_KEYS.customPhotos, allGalleryPhotos);
+      if (!previewMode && db) {
+        try { await dbDeleteSessionDoc(id); } catch { /* ignore */ }
+      }
+      setMsg("admin-photo-status", "Photo removed from gallery.");
+      renderAdminPhotosList();
+    };
+  });
+}
+
+// ---------- Startup ----------
+if (PAUSE_AUTH_FOR_PREVIEW) {
+  enterPreviewDashboard("admin");
+} else {
+  // Live Firebase Auth mode
+  initFirebase().then((ok) => {
+    if (!ok || !auth) return;
+    loadPublicConfig();
+
+    onAuthStateChanged(auth, async (user) => {
+      currentUser = user;
+      if (user) {
+        previewMode = false;
+        $("auth-view").classList.add("hidden");
+        $("dashboard-view").classList.remove("hidden");
+        $("preview-banner").classList.add("hidden");
+        $("user-email").textContent = user.email;
+        const snap = await getDoc(doc(db, "users", user.uid));
+        userProfile = snap.exists() ? snap.data() : (userProfile || { name: "Parent", role: "parent" });
+        $("user-name").textContent = userProfile.name || "Parent";
+
+        hydrateSavedStudentsFromProfile();
+        await seedSavedStudentsFromPastBookings();
+
+        const isAdmin = userProfile.role === "admin";
+        $("admin-badge").classList.toggle("hidden", !isAdmin);
+        $("nav-admin").classList.toggle("hidden", !isAdmin);
+        await loadScheduleAndWorkshops();
+      } else {
+        savedStudents = [];
+        $("dashboard-view").classList.add("hidden");
+        $("auth-view").classList.remove("hidden");
+      }
+    });
+  });
+}

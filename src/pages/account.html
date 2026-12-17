@@ -1,6 +1,6 @@
 <!--{
   "title": "Sign Up & Account",
-  "description": "Sign up or log in to hold your weekly Saturday K–8 STEM tutoring spot or register for Spark Tutoring workshops.",
+  "description": "Sign up or log in to hold your weekly Saturday K–8 STEM+ tutoring spot or register for Spark Tutoring workshops.",
   "nav": "account",
   "scripts": ["account"],
   "sky": "book"
@@ -8,9 +8,14 @@
 <div class="account-main">
   <!-- LOGGED OUT VIEW -->
   <section id="auth-view" class="container account-shell" aria-label="Account sign in and sign up">
+    <div id="auth-preview-banner" class="preview-banner hidden" style="grid-column: 1 / -1; margin-bottom: 0;">
+      <p><strong>Preview Mode:</strong> Sign-in is currently paused so you can preview the signed-in dashboard and Admin Panel without logging in.</p>
+      <button id="back-to-preview-btn" class="btn btn-sm" type="button">Back to Dashboard Preview</button>
+    </div>
+
     <div class="account-intro">
       <p class="eyebrow">Parent &amp; Student Portal</p>
-      <h1>Book free Saturday STEM tutoring.</h1>
+      <h1>Book free Saturday STEM+ tutoring.</h1>
       <p class="account-intro-lead">Create a free family account once to hold your weekly Saturday tutoring spot, join open workshops, and manage bookings anytime.</p>
       <ul class="account-highlights">
         <li>
@@ -37,7 +42,7 @@
           </span>
           <div>
             <strong>Grades K–8 · 100% Free</strong>
-            <span>Math, science, technology, engineering, homework help, and special workshops.</span>
+            <span>Math, science, technology, engineering, English &amp; writing, languages, and workshops.</span>
           </div>
         </li>
       </ul>
@@ -110,7 +115,7 @@
         <div class="portal-checkbox">
           <input id="age-check" type="checkbox" required>
           <label for="age-check">
-            I confirm I am a parent/guardian (or 13+ years old) creating this account to manage tutoring sessions, and I agree to the <a href="/privacy.html">Privacy Policy</a>.
+            I confirm I am a parent/guardian (or 13+ years old) creating this account to manage tutoring sessions, and I agree to the <a href="/privacy">Privacy Policy</a>.
           </label>
         </div>
         <button class="btn btn-full" type="submit">Create Account</button>
@@ -123,6 +128,14 @@
 
   <!-- LOGGED IN VIEW -->
   <section id="dashboard-view" class="container dashboard-shell hidden" aria-label="Tutoring booking dashboard">
+    <div id="preview-banner" class="preview-banner hidden">
+      <p><strong>Preview Mode:</strong> Sign-in is paused so you can explore the signed-in portal and Admin Panel. Changes save locally in your browser.</p>
+      <div class="inline-actions">
+        <button id="toggle-preview-role-btn" class="btn btn-outline btn-sm" type="button">Switch to Parent View</button>
+        <button id="view-signin-btn" class="btn btn-outline btn-sm" type="button">View Sign-In Page</button>
+      </div>
+    </div>
+
     <div class="dashboard-banner">
       <div>
         <h2>Welcome, <span id="user-name"></span> <span id="admin-badge" class="badge hidden">Admin</span></h2>
@@ -143,7 +156,7 @@
       <div id="open-workshops-banner" class="workshop-banner hidden">
         <div>
           <strong>Open workshops available!</strong>
-          <span id="open-workshops-summary">Sign up for an upcoming Spark STEM workshop.</span>
+          <span id="open-workshops-summary">Sign up for an upcoming Spark STEM+ workshop.</span>
         </div>
         <button id="view-workshops-btn" class="btn btn-sm" type="button">View Workshops</button>
       </div>
@@ -191,7 +204,7 @@
     <!-- WORKSHOPS TAB -->
     <div id="panel-workshops" class="portal-card hidden">
       <h3>Open Workshops</h3>
-      <p class="admin-help">Special hands-on STEM workshops open for K–8 students. Your student's name and grade will auto-fill when you register.</p>
+      <p class="admin-help">Special hands-on STEM+ workshops open for K–8 students. Your student's name and grade will auto-fill when you register.</p>
       <div id="workshop-status" class="msg" role="status" aria-live="polite"></div>
       <div id="workshops-container" class="workshop-grid"></div>
     </div>
@@ -209,6 +222,8 @@
         <button id="admin-tab-sessions" class="active" type="button" role="tab" aria-selected="true">Sessions</button>
         <button id="admin-tab-workshops" type="button" role="tab" aria-selected="false">Workshops<span id="admin-ws-count" class="tab-count hidden">0</span></button>
         <button id="admin-tab-emails" type="button" role="tab" aria-selected="false">Mailing List &amp; Emails<span id="admin-emails-count" class="tab-count hidden">0</span></button>
+        <button id="admin-tab-team" type="button" role="tab" aria-selected="false">Team<span id="admin-team-count" class="tab-count hidden">0</span></button>
+        <button id="admin-tab-photos" type="button" role="tab" aria-selected="false">Photos<span id="admin-photos-count" class="tab-count hidden">0</span></button>
       </div>
 
       <!-- ADMIN SUB-TAB 1: SESSIONS (MAIN) -->
@@ -366,6 +381,104 @@
           <div id="admin-add-email-status" class="msg" role="status" aria-live="polite"></div>
         </div>
       </div>
+
+      <!-- ADMIN SUB-TAB 4: TEAM (EXECUTIVES & TUTORS) -->
+      <div id="admin-pane-team" class="hidden">
+        <div class="portal-card">
+          <h3>Add an Executive or Tutor</h3>
+          <p class="admin-help">Add executives or tutors along with their photo. They will appear automatically under the Executives or Tutors section on the <a href="/team">Team page</a>.</p>
+          <form id="admin-team-form">
+            <div class="portal-row">
+              <div>
+                <label for="tm-group">Category</label>
+                <select id="tm-group" required>
+                  <option value="tutor">Tutor</option>
+                  <option value="executive">Executive</option>
+                </select>
+              </div>
+              <div>
+                <label for="tm-name">Full Name</label>
+                <input id="tm-name" type="text" placeholder="e.g., Maya Patel" required>
+              </div>
+              <div>
+                <label for="tm-role">Role / Title</label>
+                <input id="tm-role" type="text" placeholder="e.g., Math &amp; English Tutor" required>
+              </div>
+            </div>
+            <div style="margin-top:12px;">
+              <label for="tm-bio">Bio &amp; Subjects</label>
+              <textarea id="tm-bio" placeholder="Subjects they tutor (e.g., Algebra, English writing, Spanish) and a short bio."></textarea>
+            </div>
+            <div class="portal-row" style="margin-top:12px;">
+              <div class="file-input-wrap">
+                <label for="tm-photo-file">Upload Photo <span class="opt">(recommended)</span></label>
+                <input id="tm-photo-file" type="file" accept="image/*">
+              </div>
+              <div>
+                <label for="tm-photo-url">Or Photo URL <span class="opt">(optional)</span></label>
+                <input id="tm-photo-url" type="text" placeholder="https://... or /assets/...">
+              </div>
+            </div>
+            <div id="tm-photo-preview" class="photo-preview-box hidden">
+              <img id="tm-photo-preview-img" alt="Selected team member photo preview">
+              <span id="tm-photo-preview-note"></span>
+            </div>
+            <div style="margin-top:16px;">
+              <button class="btn" type="submit">Add Team Member</button>
+            </div>
+          </form>
+          <div id="admin-team-status" class="msg" role="status" aria-live="polite"></div>
+        </div>
+
+        <div class="portal-card">
+          <div class="admin-card-head">
+            <h3>Added Executives &amp; Tutors</h3>
+            <a class="btn btn-outline btn-sm" href="/team">View Team Page &rarr;</a>
+          </div>
+          <p class="admin-help">Manage executives and tutors added through the portal. Founding co-founders stay listed at the top of Executives.</p>
+          <div id="admin-team-list" class="portal-table-wrap"></div>
+        </div>
+      </div>
+
+      <!-- ADMIN SUB-TAB 5: PHOTOS -->
+      <div id="admin-pane-photos" class="hidden">
+        <div class="portal-card">
+          <h3>Add a Gallery Photo</h3>
+          <p class="admin-help">Upload photos from tutoring sessions or workshops. Added photos appear automatically on the <a href="/photos">Photos page</a> and open in the full-screen viewer.</p>
+          <form id="admin-photo-form">
+            <div class="portal-row">
+              <div class="file-input-wrap">
+                <label for="ph-file">Upload Photo</label>
+                <input id="ph-file" type="file" accept="image/*">
+              </div>
+              <div>
+                <label for="ph-url">Or Photo URL <span class="opt">(optional)</span></label>
+                <input id="ph-url" type="text" placeholder="https://... or /assets/...">
+              </div>
+            </div>
+            <div id="ph-photo-preview" class="photo-preview-box hidden">
+              <img id="ph-photo-preview-img" alt="Selected gallery photo preview">
+              <span id="ph-photo-preview-note"></span>
+            </div>
+            <div style="margin-top:12px;">
+              <label for="ph-caption">Caption / Description</label>
+              <input id="ph-caption" type="text" placeholder="e.g., Students working on math and essay drafts at Central Branch Library" required>
+            </div>
+            <div style="margin-top:16px;">
+              <button class="btn" type="submit">Add Photo to Gallery</button>
+            </div>
+          </form>
+          <div id="admin-photo-status" class="msg" role="status" aria-live="polite"></div>
+        </div>
+
+        <div class="portal-card">
+          <div class="admin-card-head">
+            <h3>Added Gallery Photos</h3>
+            <a class="btn btn-outline btn-sm" href="/photos">View Photos Page &rarr;</a>
+          </div>
+          <div id="admin-photos-list"></div>
+        </div>
+      </div>
     </div>
   </section>
 </div>
@@ -397,12 +510,14 @@
             <option value="Science">Science</option>
             <option value="Technology">Technology</option>
             <option value="Engineering">Engineering</option>
-            <option value="General STEM">General STEM</option>
+            <option value="English / Reading & Writing">English / Reading &amp; Writing</option>
+            <option value="World Languages">World Languages</option>
+            <option value="General STEM+">General STEM+</option>
           </select>
         </div>
       </div>
       <label for="b-note">What are they working on? (optional)</label>
-      <input id="b-note" type="text" placeholder="e.g., Fractions, algebra homework">
+      <input id="b-note" type="text" placeholder="e.g., Fractions, essay draft, Spanish vocab">
       <div id="b-recurring-wrap" class="portal-checkbox modal-check">
         <input id="b-recurring" type="checkbox" checked>
         <label for="b-recurring">Hold this time <strong>every Saturday</strong> (sign up once — cancel anytime).</label>

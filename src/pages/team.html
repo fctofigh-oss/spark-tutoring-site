@@ -1,44 +1,66 @@
 <!--{
   "title": "Team",
-  "description": "Meet the team that leads Spark Tutoring: Finn Tofigh, Somesh Ambarkar, Avi Dhaliwal, Tej Dhaliwal and Jakub Halasko.",
-  "nav": "team"
+  "description": "Meet the executives and tutors who lead Spark Tutoring and support K–8 students every Saturday.",
+  "nav": "team",
+  "scripts": ["team"]
 }-->
 <section class="page-hero">
   <div class="container">
     <h1>Our team</h1>
-    <p class="lead">The people who lead Spark Tutoring and organize each Saturday’s sessions.</p>
+    <p class="lead">The executives and volunteer tutors who lead Spark Tutoring and support K–8 students every Saturday.</p>
   </div>
 </section>
 
 <section class="section-tight">
   <div class="container">
-    <div class="team-grid">
+    <div class="team-section-head">
+      <h2>Executives</h2>
+      <p>The student leaders guiding Spark Tutoring’s direction, academics, outreach, and operations.</p>
+    </div>
+    <div class="team-grid" id="executives-grid">
       <article class="member reveal" id="finn-tofigh">
         <figure><img src="/assets/finn-headshot.webp" width="497" height="514" alt="Finn Tofigh" loading="lazy"></figure>
+        <span class="member-badge is-exec">Executive</span>
         <h2>Finn Tofigh</h2><p class="role">Founder &amp; President</p>
-        <p>Finn founded Spark to make STEM support more accessible. He leads the organization’s direction and growth. Outside tutoring, he runs track, plays baseball and plays trumpet.</p>
+        <p>Finn founded Spark to make STEM+ support more accessible. He leads the organization’s direction and growth. Outside tutoring, he runs track, plays baseball and plays trumpet.</p>
       </article>
       <article class="member reveal" style="--d:.06s" id="somesh-ambarkar">
         <figure><img src="/assets/somesh-headshot.webp" width="600" height="750" alt="Somesh Ambarkar" loading="lazy"></figure>
+        <span class="member-badge is-exec">Executive</span>
         <h2>Somesh Ambarkar</h2><p class="role">Co-founder · Academics</p>
         <p>Somesh leads academics: what is taught at the tutoring table and how tutors prepare for each session.</p>
       </article>
       <article class="member reveal" style="--d:.12s" id="avi-dhaliwal">
         <figure><img src="/assets/avi-headshot-clean.webp" width="600" height="800" alt="Avi Dhaliwal" loading="lazy"></figure>
+        <span class="member-badge is-exec">Executive</span>
         <h2>Avi Dhaliwal</h2><p class="role">Co-founder · CFO</p>
         <p>Avi manages Spark’s budget, fundraising and supplies.</p>
       </article>
       <article class="member reveal" id="tej-dhaliwal">
         <figure><img src="/assets/tej-headshot.webp" width="600" height="720" alt="Tej Dhaliwal" loading="lazy"></figure>
+        <span class="member-badge is-exec">Executive</span>
         <h2>Tej Dhaliwal</h2><p class="role">Co-founder · Outreach</p>
         <p>Tej handles outreach to families, schools and community partners.</p>
       </article>
       <article class="member reveal" style="--d:.06s" id="jakub-halasko">
         <figure><img src="/assets/jakub-polo-headshot.webp" width="600" height="750" alt="Jakub Halasko" loading="lazy"></figure>
+        <span class="member-badge is-exec">Executive</span>
         <h2>Jakub Halasko</h2><p class="role">Co-founder · Operations</p>
         <p>Jakub coordinates volunteers and plans each Saturday’s sessions.</p>
       </article>
     </div>
+
+    <hr class="hairline team-divider">
+
+    <div id="tutors-section">
+      <div class="team-section-head">
+        <h2>Tutors</h2>
+        <p>High school volunteers working one-on-one with K–8 students across STEM, English, and languages.</p>
+      </div>
+      <div class="team-grid" id="tutors-grid"></div>
+      <p id="tutors-empty-note" class="aside-note" style="margin-top:0;">Our volunteer tutors join us every Saturday at the library. Admins can add tutor profiles and photos anytime in the <a href="/account">Admin Panel</a>.</p>
+    </div>
+
     <p class="aside-note reveal">Interested in tutoring with us? Email <a href="mailto:Fctofigh@gmail.com?subject=Volunteering%20with%20Spark">Fctofigh@gmail.com</a>.</p>
   </div>
 </section>

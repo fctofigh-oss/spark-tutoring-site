@@ -84,20 +84,31 @@ if (chips.length) {
 /* ---------- photo lightbox ---------- */
 const viewer = document.querySelector('.lightbox');
 if (viewer) {
-  const items = [...document.querySelectorAll('[data-gallery]')];
   const img = viewer.querySelector('img');
   const cap = viewer.querySelector('[data-caption]');
   const count = viewer.querySelector('[data-count]');
   let i = 0, last;
+  const getItems = () => [...document.querySelectorAll('[data-gallery]')];
   const show = (n) => {
+    const items = getItems();
+    if (!items.length) return;
     i = (n + items.length) % items.length;
     const src = items[i].querySelector('img');
     img.src = src.currentSrc || src.src; img.alt = src.alt;
     img.style.animation = 'none'; void img.offsetWidth; img.style.animation = '';
-    cap.textContent = items[i].closest('figure')?.querySelector('figcaption')?.textContent || '';
+    cap.textContent = items[i].closest('figure')?.querySelector('figcaption')?.textContent || src.alt || '';
     count.textContent = `${i + 1} of ${items.length}`;
   };
-  items.forEach((b, n) => b.addEventListener('click', () => { last = b; show(n); viewer.showModal(); }));
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-gallery]');
+    if (!btn) return;
+    const items = getItems();
+    const idx = items.indexOf(btn);
+    if (idx < 0) return;
+    last = btn;
+    show(idx);
+    viewer.showModal();
+  });
   viewer.querySelector('[data-close]').addEventListener('click', () => viewer.close());
   viewer.querySelector('[data-prev]').addEventListener('click', () => show(i - 1));
   viewer.querySelector('[data-next]').addEventListener('click', () => show(i + 1));
