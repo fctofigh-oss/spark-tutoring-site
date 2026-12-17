@@ -233,127 +233,190 @@
 
       <!-- ADMIN TAB -->
       <div id="panel-admin" class="hidden">
-        <!-- LOCATION & DEFAULT SETTINGS -->
-        <div class="portal-card">
-          <h3>Location &amp; Schedule Settings</h3>
-          <p class="admin-help">Set the tutoring location shown across the portal and the default spots available for every weekly Saturday.</p>
-          <form id="location-form">
-            <div class="portal-row">
-              <div>
-                <label for="cfg-loc-name">Location Name</label>
-                <input id="cfg-loc-name" type="text" placeholder="e.g., Central Branch Library" required>
-              </div>
-              <div>
-                <label for="cfg-loc-address">Address</label>
-                <input id="cfg-loc-address" type="text" placeholder="10375 Little Patuxent Parkway, Columbia, MD 21044" required>
-              </div>
-            </div>
-            <div class="portal-row" style="margin-top:12px; align-items:end;">
-              <div>
-                <label for="cfg-loc-notes">Room / Arrival Notes (optional)</label>
-                <input id="cfg-loc-notes" type="text" placeholder="e.g., 2nd floor study tables">
-              </div>
-              <div>
-                <label for="cfg-default-cap">Default Spots per 30-min Block</label>
-                <input id="cfg-default-cap" type="number" min="1" max="30" value="4" required>
-              </div>
-              <div>
-                <button class="btn" type="submit" style="width:100%;">Save Settings</button>
-              </div>
-            </div>
-          </form>
-          <div id="location-status" class="msg" role="status" aria-live="polite"></div>
+        <div class="admin-subtabs" role="tablist" aria-label="Admin sections">
+          <button id="admin-tab-sessions" class="active" type="button" role="tab" aria-selected="true">Sessions</button>
+          <button id="admin-tab-workshops" type="button" role="tab" aria-selected="false">Workshops<span id="admin-ws-count" class="tab-count hidden">0</span></button>
+          <button id="admin-tab-emails" type="button" role="tab" aria-selected="false">Mailing List &amp; Emails<span id="admin-emails-count" class="tab-count hidden">0</span></button>
         </div>
 
-        <!-- OPEN A WORKSHOP -->
-        <div class="portal-card">
-          <h3>Open a Workshop</h3>
-          <p class="admin-help">Create a special workshop for families to register right inside the portal.</p>
-          <form id="workshop-form">
-            <div class="portal-row">
-              <div>
-                <label for="ws-title">Workshop Title</label>
-                <input id="ws-title" type="text" placeholder="e.g., Intro to Scratch Coding" required>
+        <!-- ADMIN SUB-TAB 1: SESSIONS (MAIN) -->
+        <div id="admin-pane-sessions">
+          <!-- LOCATION & DEFAULT SETTINGS -->
+          <div class="portal-card">
+            <h3>Location &amp; Schedule Settings</h3>
+            <p class="admin-help">Choose a Howard County Library branch or enter a custom location, and set default spots for weekly Saturdays.</p>
+            <form id="location-form">
+              <div class="portal-row" style="align-items:end;">
+                <div>
+                  <label for="cfg-loc-preset">Tutoring Location</label>
+                  <select id="cfg-loc-preset"></select>
+                </div>
+                <div>
+                  <label for="cfg-default-cap">Default Spots per 30-min Block</label>
+                  <input id="cfg-default-cap" type="number" min="1" max="30" value="4" required>
+                </div>
               </div>
-              <div>
-                <label for="ws-date">Date</label>
-                <input id="ws-date" type="date" required>
+              <div id="cfg-preset-preview" class="location-preset-preview"></div>
+              <div id="cfg-custom-loc-fields" class="custom-loc-fields hidden">
+                <div class="portal-row">
+                  <div>
+                    <label for="cfg-loc-name">Custom Location Name</label>
+                    <input id="cfg-loc-name" type="text" placeholder="e.g., Community Center">
+                  </div>
+                  <div>
+                    <label for="cfg-loc-address">Custom Address</label>
+                    <input id="cfg-loc-address" type="text" placeholder="Street address, City, MD ZIP">
+                  </div>
+                </div>
               </div>
-              <div>
-                <label for="ws-time">Time</label>
-                <input id="ws-time" type="text" placeholder="e.g., 2:00 PM – 3:30 PM" required>
+              <div class="portal-row" style="margin-top:12px; align-items:end;">
+                <div>
+                  <label for="cfg-loc-notes">Room / Arrival Notes (optional)</label>
+                  <input id="cfg-loc-notes" type="text" placeholder="e.g., 2nd floor study tables">
+                </div>
+                <div>
+                  <button class="btn" type="submit" style="width:100%;">Save Settings</button>
+                </div>
               </div>
-            </div>
-            <div class="portal-row" style="margin-top:12px;">
-              <div>
-                <label for="ws-location">Location</label>
-                <input id="ws-location" type="text" placeholder="Central Branch Library" required>
-              </div>
-              <div>
-                <label for="ws-cap">Max Spots</label>
-                <input id="ws-cap" type="number" min="1" max="100" value="12" required>
-              </div>
-            </div>
-            <div style="margin-top:12px;">
-              <label for="ws-desc">Description (optional)</label>
-              <textarea id="ws-desc" placeholder="What students will build or learn, recommended grades, or anything to bring."></textarea>
-            </div>
-            <div style="margin-top:14px;">
-              <button class="btn" type="submit">Open Workshop</button>
-            </div>
-          </form>
-          <div id="admin-ws-status" class="msg" role="status" aria-live="polite"></div>
-          <div id="admin-workshops-list" class="portal-table-wrap" style="margin-top:18px;"></div>
-          <div id="admin-ws-roster" class="portal-table-wrap" style="margin-top:14px;"></div>
-        </div>
-
-        <!-- CUSTOMIZE A SPECIFIC SATURDAY -->
-        <div class="portal-card">
-          <h3>Customize a Specific Saturday</h3>
-          <p class="admin-help">Saturdays open automatically every week using your defaults above. Use this to change spots, override location, or close a holiday Saturday.</p>
-          <form id="add-day-form" class="portal-row" style="align-items:end;">
-            <div>
-              <label for="admin-date">Saturday Date</label>
-              <input id="admin-date" type="date" required>
-            </div>
-            <div>
-              <label for="admin-cap">Spots per 30-min Block</label>
-              <input id="admin-cap" type="number" min="1" max="30" value="4" required>
-            </div>
-            <div>
-              <label for="admin-day-location">Location Override (optional)</label>
-              <input id="admin-day-location" type="text" placeholder="Leave blank for default">
-            </div>
-            <div>
-              <button class="btn" type="submit" style="width:100%;">Save Saturday</button>
-            </div>
-          </form>
-          <div id="admin-status" class="msg" role="status" aria-live="polite"></div>
-        </div>
-
-        <!-- SATURDAY ROSTER -->
-        <div class="portal-card">
-          <div class="portal-row" style="align-items:end;">
-            <div>
-              <label for="admin-date-select">View Roster for Saturday</label>
-              <select id="admin-date-select"></select>
-            </div>
-            <div class="inline-actions">
-              <button id="toggle-day-closed-btn" class="btn btn-outline btn-sm" type="button">Close Selected Saturday</button>
-            </div>
+            </form>
+            <div id="location-status" class="msg" role="status" aria-live="polite"></div>
           </div>
-          <div id="admin-roster" class="portal-table-wrap"></div>
+
+          <!-- CUSTOMIZE A SPECIFIC SATURDAY -->
+          <div class="portal-card">
+            <h3>Customize a Specific Saturday</h3>
+            <p class="admin-help">Saturdays open automatically every week using your defaults above. Override spots or location for any specific Saturday here.</p>
+            <form id="add-day-form">
+              <div class="portal-row" style="align-items:end;">
+                <div>
+                  <label for="admin-date">Saturday Date</label>
+                  <input id="admin-date" type="date" required>
+                </div>
+                <div>
+                  <label for="admin-cap">Spots per 30-min Block</label>
+                  <input id="admin-cap" type="number" min="1" max="30" value="4" required>
+                </div>
+                <div>
+                  <label for="admin-day-loc-preset">Location Override</label>
+                  <select id="admin-day-loc-preset"></select>
+                </div>
+              </div>
+              <div id="admin-day-custom-wrap" class="custom-loc-fields hidden">
+                <label for="admin-day-location">Custom Location for this Saturday</label>
+                <input id="admin-day-location" type="text" placeholder="e.g., Community Room · 123 Main St, Columbia, MD">
+              </div>
+              <div style="margin-top:14px;">
+                <button class="btn" type="submit">Save Saturday</button>
+              </div>
+            </form>
+            <div id="admin-status" class="msg" role="status" aria-live="polite"></div>
+          </div>
+
+          <!-- SATURDAY ROSTER -->
+          <div class="portal-card">
+            <div class="portal-row" style="align-items:end;">
+              <div>
+                <label for="admin-date-select">View Roster for Saturday</label>
+                <select id="admin-date-select"></select>
+              </div>
+              <div class="inline-actions">
+                <button id="toggle-day-closed-btn" class="btn btn-outline btn-sm" type="button">Close Selected Saturday</button>
+              </div>
+            </div>
+            <div id="admin-roster" class="portal-table-wrap"></div>
+          </div>
         </div>
 
-        <!-- MAILING LIST SIGN-UPS -->
-        <div class="portal-card">
-          <div class="admin-card-head">
-            <h3>Mailing List Sign-Ups</h3>
-            <button id="copy-waitlist-btn" class="btn btn-outline btn-sm" type="button">Copy All Emails</button>
+        <!-- ADMIN SUB-TAB 2: WORKSHOPS -->
+        <div id="admin-pane-workshops" class="hidden">
+          <div class="portal-card">
+            <h3>Open a Workshop</h3>
+            <p class="admin-help">Create a special workshop for families to register right inside the portal.</p>
+            <form id="workshop-form">
+              <div class="portal-row">
+                <div>
+                  <label for="ws-title">Workshop Title</label>
+                  <input id="ws-title" type="text" placeholder="e.g., Intro to Scratch Coding" required>
+                </div>
+                <div>
+                  <label for="ws-date">Date</label>
+                  <input id="ws-date" type="date" required>
+                </div>
+                <div>
+                  <label for="ws-time">Time</label>
+                  <input id="ws-time" type="text" placeholder="e.g., 2:00 PM – 3:30 PM" required>
+                </div>
+              </div>
+              <div class="portal-row" style="margin-top:12px;">
+                <div>
+                  <label for="ws-loc-preset">Location</label>
+                  <select id="ws-loc-preset"></select>
+                </div>
+                <div>
+                  <label for="ws-cap">Max Spots</label>
+                  <input id="ws-cap" type="number" min="1" max="100" value="12" required>
+                </div>
+              </div>
+              <div id="ws-custom-loc-wrap" class="custom-loc-fields hidden">
+                <label for="ws-location">Custom Workshop Location</label>
+                <input id="ws-location" type="text" placeholder="e.g., Community Room · 123 Main St, Columbia, MD">
+              </div>
+              <div style="margin-top:12px;">
+                <label for="ws-desc">Description (optional)</label>
+                <textarea id="ws-desc" placeholder="What students will build or learn, recommended grades, or anything to bring."></textarea>
+              </div>
+              <div style="margin-top:14px;">
+                <button class="btn" type="submit">Open Workshop</button>
+              </div>
+            </form>
+            <div id="admin-ws-status" class="msg" role="status" aria-live="polite"></div>
           </div>
-          <p class="admin-help">Families who signed up for the mailing list when all tutoring slots were full.</p>
-          <div id="admin-waitlist-status" class="msg" role="status" aria-live="polite"></div>
-          <div id="admin-waitlist" class="portal-table-wrap"></div>
+
+          <div class="portal-card">
+            <h3>Manage Workshops &amp; Rosters</h3>
+            <p class="admin-help">View registered students, temporarily close registration, or delete a workshop.</p>
+            <div id="admin-workshops-list" class="portal-table-wrap"></div>
+            <div id="admin-ws-roster" class="portal-table-wrap" style="margin-top:18px;"></div>
+          </div>
+        </div>
+
+        <!-- ADMIN SUB-TAB 3: MAILING LIST & EMAILS -->
+        <div id="admin-pane-emails" class="hidden">
+          <div class="portal-card">
+            <div class="admin-card-head">
+              <h3>Mailing List &amp; Emails</h3>
+              <button id="copy-waitlist-btn" class="btn btn-outline btn-sm" type="button">Copy Emails</button>
+            </div>
+            <p class="admin-help">Every email is automatically tagged <strong>Signed Up</strong> or <strong>Waitlist</strong> and updates automatically whenever someone books or cancels.</p>
+
+            <div class="email-filter-tabs" role="tablist" aria-label="Filter mailing list by status">
+              <button id="email-tab-all" class="active" type="button" role="tab" aria-selected="true">All <span id="email-count-all">(0)</span></button>
+              <button id="email-tab-signed" type="button" role="tab" aria-selected="false">Signed Up <span id="email-count-signed">(0)</span></button>
+              <button id="email-tab-waitlist" type="button" role="tab" aria-selected="false">Waitlist <span id="email-count-waitlist">(0)</span></button>
+            </div>
+
+            <div id="admin-waitlist-status" class="msg" role="status" aria-live="polite"></div>
+            <div id="admin-waitlist" class="portal-table-wrap"></div>
+          </div>
+
+          <div class="portal-card">
+            <h3>Add Email to Waitlist</h3>
+            <p class="admin-help">Manually add a parent's email to the waitlist. If they later sign up for a session or workshop, their tag automatically changes to <strong>Signed Up</strong>.</p>
+            <form id="admin-add-email-form" class="portal-row" style="align-items:end;">
+              <div>
+                <label for="adm-wl-name">Parent / Guardian Name</label>
+                <input id="adm-wl-name" type="text" placeholder="e.g., Alex Morgan" required>
+              </div>
+              <div>
+                <label for="adm-wl-email">Email address</label>
+                <input id="adm-wl-email" type="email" placeholder="parent@example.com" required>
+              </div>
+              <div>
+                <button class="btn" type="submit" style="width:100%;">Add to Waitlist</button>
+              </div>
+            </form>
+            <div id="admin-add-email-status" class="msg" role="status" aria-live="polite"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -459,9 +522,18 @@
     const MAX_PER_DAY = 3;
     const WEEKLY_WEEKS_AHEAD = 8;
     const CONFIG_DOC_ID = "__config__";
+    const HOCO_LIBRARIES = [
+      { id: "central", name: "Central Branch Library", address: "10375 Little Patuxent Pkwy, Columbia, MD 21044" },
+      { id: "miller", name: "Miller Branch Library", address: "9421 Frederick Rd, Ellicott City, MD 21042" },
+      { id: "east-columbia", name: "East Columbia Branch Library", address: "6600 Cradlerock Way, Columbia, MD 21045" },
+      { id: "elkridge", name: "Elkridge Branch Library", address: "6540 Washington Blvd, Elkridge, MD 21075" },
+      { id: "glenwood", name: "Glenwood Branch Library", address: "2350 MD-97, Cooksville, MD 21723" },
+      { id: "savage", name: "Savage Branch Library", address: "9525 Durness Ln, Laurel, MD 20723" }
+    ];
     const DEFAULT_CONFIG = {
-      locationName: "Central Branch Library",
-      locationAddress: "10375 Little Patuxent Parkway, Columbia, MD 21044",
+      locationPreset: "central",
+      locationName: HOCO_LIBRARIES[0].name,
+      locationAddress: HOCO_LIBRARIES[0].address,
       locationNotes: "",
       defaultCapacity: 4
     };
@@ -479,6 +551,7 @@
     let allWorkshops = [];
     let pendingBooking = null; // { mode: 'tutoring', date, time } | { mode: 'workshop', workshop }
     let latestMailingList = [];
+    let activeEmailFilter = "all"; // 'all' | 'signed_up' | 'waitlist'
     let currentDayMyCount = 0;
 
     const $ = (id) => document.getElementById(id);
@@ -532,6 +605,43 @@
       return siteConfig.locationNotes ? `${base} (${siteConfig.locationNotes})` : base;
     }
 
+    function findLibraryPreset(nameOrId) {
+      if (!nameOrId) return null;
+      const lower = nameOrId.trim().toLowerCase();
+      return HOCO_LIBRARIES.find((l) => l.id === lower || l.name.toLowerCase() === lower) || null;
+    }
+
+    function populateLibraryDropdowns() {
+      const libraryOptions = HOCO_LIBRARIES.map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
+      if ($("cfg-loc-preset")) {
+        $("cfg-loc-preset").innerHTML = libraryOptions + `<option value="custom">Custom location…</option>`;
+      }
+      if ($("admin-day-loc-preset")) {
+        $("admin-day-loc-preset").innerHTML = `<option value="default">Use default location</option>` + libraryOptions + `<option value="custom">Custom location…</option>`;
+      }
+      if ($("ws-loc-preset")) {
+        $("ws-loc-preset").innerHTML = `<option value="default">Use default location</option>` + libraryOptions + `<option value="custom">Custom location…</option>`;
+      }
+    }
+
+    function syncConfigLocationControls() {
+      const presetSel = $("cfg-loc-preset");
+      if (!presetSel) return;
+      const val = presetSel.value;
+      const isCustom = val === "custom";
+      $("cfg-custom-loc-fields").classList.toggle("hidden", !isCustom);
+      $("cfg-preset-preview").classList.toggle("hidden", isCustom);
+      $("cfg-loc-name").required = isCustom;
+      $("cfg-loc-address").required = isCustom;
+
+      if (!isCustom) {
+        const lib = findLibraryPreset(val) || HOCO_LIBRARIES[0];
+        $("cfg-loc-name").value = lib.name;
+        $("cfg-loc-address").value = lib.address;
+        $("cfg-preset-preview").innerHTML = `<strong>${esc(lib.name)}</strong> · ${esc(lib.address)}`;
+      }
+    }
+
     function applyLocationUI() {
       $("intro-location-name").textContent = siteConfig.locationName || DEFAULT_CONFIG.locationName;
       const addrLine = siteConfig.locationNotes
@@ -540,17 +650,33 @@
       $("intro-location-address").textContent = addrLine || DEFAULT_CONFIG.locationAddress;
 
       // Sync Admin Location Settings form
-      if ($("cfg-loc-name")) {
-        $("cfg-loc-name").value = siteConfig.locationName || DEFAULT_CONFIG.locationName;
-        $("cfg-loc-address").value = siteConfig.locationAddress || DEFAULT_CONFIG.locationAddress;
+      if ($("cfg-loc-preset")) {
+        const matched = findLibraryPreset(siteConfig.locationPreset) || findLibraryPreset(siteConfig.locationName);
+        if (matched && siteConfig.locationPreset !== "custom") {
+          $("cfg-loc-preset").value = matched.id;
+        } else {
+          $("cfg-loc-preset").value = "custom";
+          $("cfg-loc-name").value = siteConfig.locationName || "";
+          $("cfg-loc-address").value = siteConfig.locationAddress || "";
+        }
         $("cfg-loc-notes").value = siteConfig.locationNotes || "";
         $("cfg-default-cap").value = siteConfig.defaultCapacity || DEFAULT_CONFIG.defaultCapacity;
-      }
-      // Pre-fill workshop location input when blank
-      if ($("ws-location") && !$("ws-location").value) {
-        $("ws-location").value = siteConfig.locationName || DEFAULT_CONFIG.locationName;
+        syncConfigLocationControls();
       }
     }
+
+    populateLibraryDropdowns();
+    $("cfg-loc-preset").onchange = syncConfigLocationControls;
+    $("admin-day-loc-preset").onchange = () => {
+      const isCustom = $("admin-day-loc-preset").value === "custom";
+      $("admin-day-custom-wrap").classList.toggle("hidden", !isCustom);
+      $("admin-day-location").required = isCustom;
+    };
+    $("ws-loc-preset").onchange = () => {
+      const isCustom = $("ws-loc-preset").value === "custom";
+      $("ws-custom-loc-wrap").classList.toggle("hidden", !isCustom);
+      $("ws-location").required = isCustom;
+    };
 
     // Saved student auto-fill helpers (Firestore userProfile + localStorage fallback)
     function studentStorageKey(uid) {
@@ -723,6 +849,22 @@
     $("nav-mine").onclick = () => showTab("mine");
     $("nav-admin").onclick = () => showTab("admin");
     $("view-workshops-btn").onclick = () => showTab("workshops");
+
+    // Admin sub-tabs (Sessions main tab, Workshops tab, Mailing List & Emails tab)
+    function showAdminTab(name) {
+      ["sessions", "workshops", "emails"].forEach((t) => {
+        const isActive = t === name;
+        $("admin-tab-" + t).classList.toggle("active", isActive);
+        $("admin-tab-" + t).setAttribute("aria-selected", String(isActive));
+        $("admin-pane-" + t).classList.toggle("hidden", !isActive);
+      });
+      if (name === "sessions") loadAdminRoster();
+      if (name === "workshops") renderAdminWorkshops();
+      if (name === "emails") loadAdminMailingList();
+    }
+    $("admin-tab-sessions").onclick = () => showAdminTab("sessions");
+    $("admin-tab-workshops").onclick = () => showAdminTab("workshops");
+    $("admin-tab-emails").onclick = () => showAdminTab("emails");
 
     // Sign Up / Log In / Reset / Log Out
     $("signup-form").onsubmit = async (e) => {
@@ -977,6 +1119,7 @@
         const primaryStudent = savedStudents[0] || {};
         await addDoc(collection(db, "bookings"), {
           type: "mailing_list",
+          status: "waitlist",
           userId: currentUser.uid,
           parentName: name,
           parentEmail: email,
@@ -1153,12 +1296,14 @@
             createdAt: serverTimestamp()
           });
           await saveStudentPreference({ name: studentName, grade, subject });
+          await syncWaitlistTagForEmail(currentUser.email);
           closeModal();
           setMsg("book-status", recurring
             ? `Booked ${studentName} for every Saturday at ${time} (starting ${formatDateLabel(date)})!`
             : `Booked ${studentName} for ${formatDateLabel(date)} at ${time}!`
           );
           await renderSlots();
+          if (userProfile?.role === "admin") await loadAdminMailingList();
         } catch (err) {
           setMsg("modal-error", "Could not book: " + err.message, true);
         }
@@ -1188,14 +1333,49 @@
             createdAt: serverTimestamp()
           });
           await saveStudentPreference({ name: studentName, grade, subject: savedStudents[0]?.subject || "Math" });
+          await syncWaitlistTagForEmail(currentUser.email);
           closeModal();
           setMsg("workshop-status", `Registered ${studentName} for "${workshop.title}"!`);
           await renderWorkshops();
+          if (userProfile?.role === "admin") await loadAdminMailingList();
         } catch (err) {
           setMsg("modal-error", "Could not register: " + err.message, true);
         }
       }
     };
+
+    // Helper: sync Firestore mailing_list status tag automatically when a user books or cancels
+    async function syncWaitlistTagForEmail(rawEmail) {
+      if (!rawEmail) return;
+      const targetEmail = rawEmail.trim().toLowerCase();
+      if (!targetEmail) return;
+      try {
+        const snap = await getDocs(collection(db, "bookings"));
+        const today = toYMD(new Date());
+        let hasActiveBooking = false;
+        const waitlistDocs = [];
+        snap.docs.forEach((d) => {
+          const b = d.data();
+          const bEmail = (b.parentEmail || "").trim().toLowerCase();
+          if (bEmail !== targetEmail) return;
+          if (b.type === "mailing_list") {
+            waitlistDocs.push({ id: d.id, data: b });
+          } else if (b.type === "workshop") {
+            if (!b.date || b.date >= today) hasActiveBooking = true;
+          } else {
+            if (b.recurring || !b.date || b.date >= today) hasActiveBooking = true;
+          }
+        });
+        const desiredStatus = hasActiveBooking ? "signed_up" : "waitlist";
+        await Promise.all(waitlistDocs.map((w) => {
+          if (w.data.status === desiredStatus) return Promise.resolve();
+          return setDoc(doc(db, "bookings", w.id), {
+            status: desiredStatus,
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+        }));
+      } catch { /* non-blocking if user lacks collection-wide read */ }
+    }
 
     // My Bookings (tutoring + weekly recurring + workshops)
     async function loadMyBookings() {
@@ -1243,43 +1423,60 @@
             : "Cancel this booking?";
           if (!confirm(msg)) return;
           await deleteDoc(doc(db, "bookings", btn.dataset.cancel));
+          await syncWaitlistTagForEmail(currentUser.email);
           await loadMyBookings();
           await renderSlots();
           await renderWorkshops();
+          if (userProfile?.role === "admin") await loadAdminMailingList();
         };
       });
     }
 
-    // ADMIN: Location & Default Settings
+    // ADMIN: Location & Default Settings (Howard County library presets + Custom)
     $("location-form").onsubmit = async (e) => {
       e.preventDefault();
-      const locationName = $("cfg-loc-name").value.trim();
-      const locationAddress = $("cfg-loc-address").value.trim();
+      const presetVal = $("cfg-loc-preset").value;
+      const isCustom = presetVal === "custom";
+      const presetLib = !isCustom ? findLibraryPreset(presetVal) : null;
+      const locationName = isCustom ? $("cfg-loc-name").value.trim() : (presetLib?.name || DEFAULT_CONFIG.locationName);
+      const locationAddress = isCustom ? $("cfg-loc-address").value.trim() : (presetLib?.address || DEFAULT_CONFIG.locationAddress);
       const locationNotes = $("cfg-loc-notes").value.trim();
       const defaultCapacity = parseInt($("cfg-default-cap").value, 10) || 4;
+      if (!locationName || !locationAddress) {
+        setMsg("location-status", "Please enter both a location name and address.", true);
+        return;
+      }
       try {
         await setDoc(doc(db, "sessions", CONFIG_DOC_ID), {
           type: "config",
+          locationPreset: isCustom ? "custom" : presetVal,
           locationName,
           locationAddress,
           locationNotes,
           defaultCapacity,
           updatedAt: serverTimestamp()
         }, { merge: true });
-        setMsg("location-status", "Location and default schedule settings saved!");
+        setMsg("location-status", `Saved location (${locationName}) and default schedule settings!`);
         await loadScheduleAndWorkshops();
       } catch (err) {
         setMsg("location-status", "Could not save settings: " + err.message, true);
       }
     };
 
-    // ADMIN: Open a Workshop
+    // ADMIN: Open a Workshop (with Howard County library preset + Custom dropdown)
     $("workshop-form").onsubmit = async (e) => {
       e.preventDefault();
       const title = $("ws-title").value.trim();
       const date = $("ws-date").value;
       const time = $("ws-time").value.trim();
-      const location = $("ws-location").value.trim() || siteConfig.locationName;
+      const presetVal = $("ws-loc-preset").value;
+      let location = formatLocationLine();
+      if (presetVal === "custom") {
+        location = $("ws-location").value.trim() || formatLocationLine();
+      } else if (presetVal !== "default") {
+        const lib = findLibraryPreset(presetVal);
+        if (lib) location = `${lib.name} · ${lib.address}`;
+      }
       const capacity = parseInt($("ws-cap").value, 10) || 12;
       const description = $("ws-desc").value.trim();
       if (!title || !date || !time) return;
@@ -1298,7 +1495,9 @@
           createdAt: serverTimestamp()
         });
         $("workshop-form").reset();
-        $("ws-location").value = siteConfig.locationName || DEFAULT_CONFIG.locationName;
+        $("ws-loc-preset").value = "default";
+        $("ws-custom-loc-wrap").classList.add("hidden");
+        $("ws-location").required = false;
         $("ws-cap").value = "12";
         setMsg("admin-ws-status", `Opened workshop "${title}"!`);
         await loadScheduleAndWorkshops();
@@ -1308,6 +1507,11 @@
     };
 
     function renderAdminWorkshops() {
+      const countEl = $("admin-ws-count");
+      if (countEl) {
+        countEl.textContent = String(allWorkshops.length);
+        countEl.classList.toggle("hidden", allWorkshops.length === 0);
+      }
       const container = $("admin-workshops-list");
       if (!allWorkshops.length) {
         container.innerHTML = "<p style='color:var(--muted);'>No workshops created yet.</p>";
@@ -1383,7 +1587,7 @@
                 <td>${esc(b.studentName)} (Gr. ${esc(b.grade)})</td>
                 <td>${esc(b.note || "—")}</td>
                 <td>${esc(b.parentName)}<br><span style="font-size:12px;color:var(--muted);">${esc(b.parentEmail)}</span></td>
-                <td><button class="btn btn-danger btn-sm" data-ws-rem="${esc(b.id)}">Remove</button></td>
+                <td><button class="btn btn-danger btn-sm" data-ws-rem="${esc(b.id)}" data-ws-email="${esc(b.parentEmail || "")}">Remove</button></td>
               </tr>
             `).join("")}
           </tbody>
@@ -1393,18 +1597,27 @@
         btn.onclick = async () => {
           if (!confirm("Remove this student from the workshop?")) return;
           await deleteDoc(doc(db, "bookings", btn.dataset.wsRem));
+          await syncWaitlistTagForEmail(btn.dataset.wsEmail);
           await loadWorkshopRoster(wsId);
           await renderWorkshops();
+          await loadAdminMailingList();
         };
       });
     }
 
-    // ADMIN: Customize a Specific Saturday
+    // ADMIN: Customize a Specific Saturday (with HCLS library override + Custom dropdown)
     $("add-day-form").onsubmit = async (e) => {
       e.preventDefault();
       const date = $("admin-date").value;
       const cap = parseInt($("admin-cap").value, 10) || siteConfig.defaultCapacity || 4;
-      const location = $("admin-day-location").value.trim();
+      const presetVal = $("admin-day-loc-preset").value;
+      let location = "";
+      if (presetVal === "custom") {
+        location = $("admin-day-location").value.trim();
+      } else if (presetVal !== "default") {
+        const lib = findLibraryPreset(presetVal);
+        if (lib) location = `${lib.name} · ${lib.address}`;
+      }
       const slots = {};
       TIME_SLOTS.forEach((t) => (slots[t] = cap));
       try {
@@ -1454,7 +1667,7 @@
                 <td>${esc(b.studentName)} (Gr. ${esc(b.grade)})</td>
                 <td>${esc(b.subject || "STEM")}${b.note ? " — " + esc(b.note) : ""}</td>
                 <td>${esc(b.parentName)}<br><span style="font-size:12px;color:var(--muted);">${esc(b.parentEmail)}</span></td>
-                <td><button class="btn btn-danger btn-sm" data-del="${esc(b.id)}">Remove</button></td>
+                <td><button class="btn btn-danger btn-sm" data-del="${esc(b.id)}" data-del-email="${esc(b.parentEmail || "")}">Remove</button></td>
               </tr>
             `).join("")}
           </tbody>
@@ -1464,8 +1677,10 @@
         btn.onclick = async () => {
           if (!confirm("Remove this booking from the roster?")) return;
           await deleteDoc(doc(db, "bookings", btn.dataset.del));
+          await syncWaitlistTagForEmail(btn.dataset.delEmail);
           await loadAdminRoster();
           await renderSlots();
+          await loadAdminMailingList();
         };
       });
     }
@@ -1486,56 +1701,214 @@
       await loadScheduleAndWorkshops();
     };
 
-    // ADMIN: Mailing List Sign-Ups
+    // ADMIN: Unified Mailing List with 3 tabs (All, Signed Up, Waitlist) and automatic status tagging
+    function setEmailFilter(filter) {
+      activeEmailFilter = filter;
+      const map = { all: "email-tab-all", signed_up: "email-tab-signed", waitlist: "email-tab-waitlist" };
+      Object.entries(map).forEach(([key, id]) => {
+        const active = key === filter;
+        $(id).classList.toggle("active", active);
+        $(id).setAttribute("aria-selected", String(active));
+      });
+      renderAdminMailingList();
+    }
+    $("email-tab-all").onclick = () => setEmailFilter("all");
+    $("email-tab-signed").onclick = () => setEmailFilter("signed_up");
+    $("email-tab-waitlist").onclick = () => setEmailFilter("waitlist");
+
     async function loadAdminMailingList() {
       try {
-        const snap = await getDocs(query(collection(db, "bookings"), where("type", "==", "mailing_list")));
-        latestMailingList = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        latestMailingList.sort((a, b) => (b.requestedDate || "").localeCompare(a.requestedDate || ""));
-        const container = $("admin-waitlist");
-        if (!latestMailingList.length) {
-          container.innerHTML = "<p style='color:var(--muted);'>No mailing list sign-ups yet.</p>";
-          return;
-        }
-        container.innerHTML = `
-          <table>
-            <thead><tr><th>Parent</th><th>Email</th><th>Student</th><th>Full Date</th><th></th></tr></thead>
-            <tbody>
-              ${latestMailingList.map((w) => `
-                <tr>
-                  <td>${esc(w.parentName)}</td>
-                  <td>${esc(w.parentEmail)}</td>
-                  <td>${w.studentName ? `${esc(w.studentName)}${w.grade ? ` (Gr. ${esc(w.grade)})` : ""}` : "—"}</td>
-                  <td>${w.requestedDate ? esc(formatDateLabel(w.requestedDate)) : "—"}</td>
-                  <td><button class="btn btn-danger btn-sm" data-wl-del="${esc(w.id)}">Remove</button></td>
-                </tr>
-              `).join("")}
-            </tbody>
-          </table>
-        `;
-        container.querySelectorAll("[data-wl-del]").forEach((btn) => {
-          btn.onclick = async () => {
-            if (!confirm("Remove this entry from the mailing list?")) return;
-            await deleteDoc(doc(db, "bookings", btn.dataset.wlDel));
-            await loadAdminMailingList();
+        const snap = await getDocs(collection(db, "bookings"));
+        const today = toYMD(new Date());
+        const contacts = new Map();
+        const statusSyncPromises = [];
+
+        // Pass 1: all active tutoring & workshop bookings -> automatically tagged "Signed Up"
+        snap.docs.forEach((d) => {
+          const b = d.data();
+          if (b.type === "mailing_list") return;
+          const email = (b.parentEmail || "").trim().toLowerCase();
+          if (!email) return;
+
+          const isActive = b.type === "workshop"
+            ? (!b.date || b.date >= today)
+            : (Boolean(b.recurring) || !b.date || b.date >= today);
+          if (!isActive) return;
+
+          const entry = contacts.get(email) || {
+            email,
+            parentName: b.parentName || "Parent",
+            status: "signed_up",
+            students: new Set(),
+            details: [],
+            waitlistDocIds: []
           };
+          entry.status = "signed_up";
+          if (b.parentName) entry.parentName = b.parentName;
+          if (b.studentName) entry.students.add(`${b.studentName}${b.grade ? ` (Gr. ${b.grade})` : ""}`);
+          if (b.type === "workshop") {
+            entry.details.push(`Workshop: ${b.workshopTitle || "Workshop"}`);
+          } else if (b.recurring) {
+            entry.details.push(`Every Sat · ${b.time}`);
+          } else {
+            entry.details.push(`${formatDateLabel(b.date)} · ${b.time}`);
+          }
+          contacts.set(email, entry);
         });
+
+        // Pass 2: all waitlist / mailing_list docs -> "Waitlist" unless they have an active booking (then auto-tagged "Signed Up")
+        snap.docs.forEach((d) => {
+          const w = d.data();
+          if (w.type !== "mailing_list") return;
+          const email = (w.parentEmail || "").trim().toLowerCase();
+          if (!email) return;
+
+          const existing = contacts.get(email);
+          if (existing) {
+            existing.waitlistDocIds.push(d.id);
+            if (w.status !== "signed_up") {
+              statusSyncPromises.push(setDoc(doc(db, "bookings", d.id), { status: "signed_up", updatedAt: serverTimestamp() }, { merge: true }).catch(() => {}));
+            }
+          } else {
+            const entry = {
+              email,
+              parentName: w.parentName || "Parent",
+              status: "waitlist",
+              students: new Set(w.studentName ? [`${w.studentName}${w.grade ? ` (Gr. ${w.grade})` : ""}`] : []),
+              details: [w.requestedDate ? `Waitlisted for ${formatDateLabel(w.requestedDate)}` : "Added to waitlist"],
+              waitlistDocIds: [d.id]
+            };
+            contacts.set(email, entry);
+            if (w.status !== "waitlist") {
+              statusSyncPromises.push(setDoc(doc(db, "bookings", d.id), { status: "waitlist", updatedAt: serverTimestamp() }, { merge: true }).catch(() => {}));
+            }
+          }
+        });
+
+        if (statusSyncPromises.length) Promise.all(statusSyncPromises);
+
+        latestMailingList = Array.from(contacts.values()).sort((a, b) => {
+          if (a.status !== b.status) return a.status === "signed_up" ? -1 : 1;
+          return a.email.localeCompare(b.email);
+        });
+
+        const signedCount = latestMailingList.filter((c) => c.status === "signed_up").length;
+        const waitlistCount = latestMailingList.filter((c) => c.status === "waitlist").length;
+        $("email-count-all").textContent = `(${latestMailingList.length})`;
+        $("email-count-signed").textContent = `(${signedCount})`;
+        $("email-count-waitlist").textContent = `(${waitlistCount})`;
+        const tabBadge = $("admin-emails-count");
+        if (tabBadge) {
+          tabBadge.textContent = String(latestMailingList.length);
+          tabBadge.classList.toggle("hidden", latestMailingList.length === 0);
+        }
+
+        renderAdminMailingList();
       } catch (err) {
         $("admin-waitlist").innerHTML = `<p style="color:var(--muted);">Could not load mailing list.</p>`;
       }
     }
 
-    $("copy-waitlist-btn").onclick = async () => {
-      if (!latestMailingList.length) {
-        setMsg("admin-waitlist-status", "No emails to copy yet.", true);
+    function getFilteredMailingList() {
+      if (activeEmailFilter === "signed_up") return latestMailingList.filter((c) => c.status === "signed_up");
+      if (activeEmailFilter === "waitlist") return latestMailingList.filter((c) => c.status === "waitlist");
+      return latestMailingList;
+    }
+
+    function renderAdminMailingList() {
+      const container = $("admin-waitlist");
+      const list = getFilteredMailingList();
+      const copyLabels = { all: "Copy All Emails", signed_up: "Copy Signed Up Emails", waitlist: "Copy Waitlist Emails" };
+      $("copy-waitlist-btn").textContent = copyLabels[activeEmailFilter] || "Copy Emails";
+
+      if (!list.length) {
+        const emptyMsg = activeEmailFilter === "signed_up"
+          ? "No signed-up families yet."
+          : activeEmailFilter === "waitlist"
+            ? "No families currently on the waitlist."
+            : "No emails in the mailing list yet.";
+        container.innerHTML = `<p style='color:var(--muted);'>${emptyMsg}</p>`;
         return;
       }
-      const emails = Array.from(new Set(latestMailingList.map((w) => w.parentEmail).filter(Boolean))).join(", ");
+      container.innerHTML = `
+        <table>
+          <thead><tr><th>Parent</th><th>Email</th><th>Status</th><th>Details</th><th></th></tr></thead>
+          <tbody>
+            ${list.map((c) => {
+              const tagHtml = c.status === "signed_up"
+                ? `<span class="tag-signed-up">Signed Up</span>`
+                : `<span class="tag-waitlist">Waitlist</span>`;
+              const studentList = Array.from(c.students).join(", ");
+              const detailText = c.details.slice(0, 2).join(" · ") + (c.details.length > 2 ? ` (+${c.details.length - 2} more)` : "");
+              const removeBtn = c.status === "waitlist" && c.waitlistDocIds.length
+                ? `<button class="btn btn-danger btn-sm" data-wl-del="${esc(c.waitlistDocIds.join(","))}">Remove</button>`
+                : "";
+              return `
+                <tr>
+                  <td><strong>${esc(c.parentName)}</strong>${studentList ? `<br><span style="font-size:12px;color:var(--muted);">${esc(studentList)}</span>` : ""}</td>
+                  <td>${esc(c.email)}</td>
+                  <td>${tagHtml}</td>
+                  <td><span style="font-size:13px;color:var(--muted);">${esc(detailText)}</span></td>
+                  <td>${removeBtn}</td>
+                </tr>
+              `;
+            }).join("")}
+          </tbody>
+        </table>
+      `;
+      container.querySelectorAll("[data-wl-del]").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!confirm("Remove this email from the waitlist?")) return;
+          const ids = btn.dataset.wlDel.split(",").filter(Boolean);
+          await Promise.all(ids.map((id) => deleteDoc(doc(db, "bookings", id))));
+          await loadAdminMailingList();
+        };
+      });
+    }
+
+    $("copy-waitlist-btn").onclick = async () => {
+      const list = getFilteredMailingList();
+      if (!list.length) {
+        setMsg("admin-waitlist-status", "No emails in this tab to copy yet.", true);
+        return;
+      }
+      const emails = list.map((c) => c.email).join(", ");
       try {
         await navigator.clipboard.writeText(emails);
-        setMsg("admin-waitlist-status", `Copied ${latestMailingList.length} email address(es) to clipboard.`);
+        setMsg("admin-waitlist-status", `Copied ${list.length} email address(es) to clipboard.`);
       } catch {
         setMsg("admin-waitlist-status", emails);
+      }
+    };
+
+    $("admin-add-email-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const name = $("adm-wl-name").value.trim();
+      const email = $("adm-wl-email").value.trim().toLowerCase();
+      if (!name || !email) return;
+      try {
+        const existingSnap = await getDocs(query(collection(db, "bookings"), where("type", "==", "mailing_list")));
+        const already = existingSnap.docs.some((d) => (d.data().parentEmail || "").trim().toLowerCase() === email);
+        if (already) {
+          setMsg("admin-add-email-status", `${email} is already on the mailing list.`);
+          return;
+        }
+        await addDoc(collection(db, "bookings"), {
+          type: "mailing_list",
+          status: "waitlist",
+          userId: currentUser.uid,
+          parentName: name,
+          parentEmail: email,
+          studentName: "",
+          grade: "",
+          requestedDate: "",
+          createdAt: serverTimestamp()
+        });
+        $("admin-add-email-form").reset();
+        setMsg("admin-add-email-status", `Added ${email} to the mailing list.`);
+        await loadAdminMailingList();
+      } catch (err) {
+        setMsg("admin-add-email-status", "Could not add email: " + err.message, true);
       }
     };
 

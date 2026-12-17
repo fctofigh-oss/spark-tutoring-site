@@ -619,4 +619,24 @@ main { animation: page-enter .3s ease-out both; }
   .waitlist-form { grid-template-columns: 1fr; }
 }
 
+/* Admin Panel sub-tabs, Mailing List filter tabs, status tags, and preset location box */
+.admin-subtabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.admin-subtabs button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
+.admin-subtabs button:hover { color: var(--ink); border-color: #b8c2d0; }
+.admin-subtabs button.active { background: var(--purple); border-color: var(--purple); color: #fff; }
+.admin-subtabs button.active .tab-count { background: #fff; color: var(--purple); }
+
+.email-filter-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.email-filter-tabs button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--soft); color: var(--muted); font-size: 13.5px; font-weight: 600; cursor: pointer; transition: all .15s ease; }
+.email-filter-tabs button:hover { color: var(--ink); border-color: #b8c2d0; }
+.email-filter-tabs button.active { background: #f3eff9; border-color: var(--purple); color: var(--purple); }
+
+.tag-signed-up { display: inline-flex; align-items: center; padding: 3px 10px; font-size: 12px; font-weight: 700; border-radius: 999px; background: #ecfdf5; color: #15803d; border: 1px solid #bbf7d0; }
+.tag-waitlist { display: inline-flex; align-items: center; padding: 3px 10px; font-size: 12px; font-weight: 700; border-radius: 999px; background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+
+.location-preset-preview { margin-top: 8px; padding: 10px 14px; border-radius: 8px; background: var(--soft); border: 1px solid var(--line); font-size: 13.5px; color: var(--muted); }
+.location-preset-preview strong { color: var(--ink); }
+.custom-loc-fields { margin-top: 12px; padding: 14px; border-radius: 10px; background: #f8f6fc; border: 1px dashed #cbb8e8; }
+
+
 
