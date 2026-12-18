@@ -634,13 +634,26 @@ function showTab(name, { scroll = true } = {}) {
   setView(admin);
   if (admin) showAdminTab("sessions", { scroll: false });
   else setActiveNav("nav-", FAMILY_SECTIONS, name);
-  if (scroll) scrollToSection(name === "mine" || admin ? $("dashboard-view") : $("panel-" + name));
+  if (!scroll) return;
+  if (admin) keepMenuInPlace();
+  else scrollToSection(name === "mine" ? null : $("panel-" + name));
 }
 
 function scrollToSection(target) {
   spyPausedUntil = Date.now() + 900;
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("a11y-reduce-motion");
-  target.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+  const behavior = calm ? "instant" : "smooth";
+  if (target) target.scrollIntoView({ behavior, block: "start" });
+  else window.scrollTo({ top: 0, behavior });
+}
+
+// Changing tabs never moves the page. Only when the menu is already stuck to the top does the new tab
+// line up just under it, so it opens at its start and the menu doesn't budge.
+function keepMenuInPlace() {
+  const nav = document.querySelector(".dash-nav");
+  const hero = document.querySelector(".dash-hero");
+  const stuckAt = hero.getBoundingClientRect().bottom + window.scrollY + parseFloat(getComputedStyle(hero).marginBottom) - parseFloat(getComputedStyle(nav).top);
+  if (window.scrollY > stuckAt) window.scrollTo({ top: stuckAt, behavior: "instant" });
 }
 
 const goTo = (hash) => {
@@ -648,7 +661,11 @@ const goTo = (hash) => {
   showTab(hash);
 };
 FAMILY_SECTIONS.forEach((t) => { $("nav-" + t).onclick = () => goTo(t); });
-$("view-family").onclick = () => goTo("mine");
+$("view-family").onclick = () => {
+  history.replaceState(null, "", "#mine");
+  showTab("mine", { scroll: false });
+  keepMenuInPlace();
+};
 $("nav-admin").onclick = () => goTo("admin");
 
 // Highlight the section being read, and give the menu a backing once it meets the header
@@ -711,7 +728,7 @@ function showAdminTab(name, { scroll = true } = {}) {
   if (name === "emails") loadAdminMailingList();
   if (name === "team") renderAdminTeamList();
   if (name === "photos") renderAdminPhotosList();
-  if (scroll) scrollToSection($("dashboard-view"));
+  if (scroll) keepMenuInPlace();
 }
 ADMIN_SECTIONS.forEach((t) => { $("admin-tab-" + t).onclick = () => showAdminTab(t); });
 
@@ -810,7 +827,7 @@ $("back-to-preview-btn").onclick = () => enterPreviewDashboard(previewRole);
 
 function openRequestedHashTab() {
   const h = window.location.hash.replace(/^#/, "");
-  if (FAMILY_SECTIONS.includes(h) || h === "admin") showTab(h);
+  if (FAMILY_SECTIONS.includes(h) || h === "admin") showTab(h, { scroll: h !== "mine" || window.scrollY > 0 });
 }
 
 window.addEventListener("hashchange", () => {
@@ -833,10 +850,13 @@ window.addEventListener("spark:open-tab", (e) => {
   }
 });
 
+const dashLoading = (on) => document.documentElement.classList.toggle("dash-loading", on);
+
 // Nothing from one family may stay on screen, or in a form, for the next person
 let shownUid = null;
 function clearFamily() {
   shownUid = null;
+  dashLoading(false);
   userProfile = null;
   savedStudents = [];
   myBookings = [];
@@ -1555,7 +1575,6 @@ $("signin-sheet-btn").onclick = async () => {
       dateLabel: longDate(date),
       location: formatLocationLine(sat?.location || "").split("·")[0].trim(),
       roster: [...students.values()],
-      capacity: Number(sat?.slots[TIME_SLOTS[0]]) || 4,
     });
     const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
     const a = document.createElement("a");
@@ -2472,7 +2491,10 @@ if (PAUSE_AUTH_FOR_PREVIEW) {
   $("auth-preview-banner")?.classList.add("hidden");
   $("preview-banner")?.classList.add("hidden");
   initFirebase().then(async (ok) => {
-    if (!ok || !auth) return;
+    if (!ok || !auth) {
+      dashLoading(false);
+      return;
+    }
     if (window.location.hash === "#signout") {
       try { await signOut(auth); } catch { /* ignore */ }
       setPortalUser(null);
@@ -2486,6 +2508,7 @@ if (PAUSE_AUTH_FOR_PREVIEW) {
       if (user) {
         previewMode = false;
         if (shownUid && shownUid !== user.uid) clearFamily();
+        if (!shownUid) dashLoading(true); // until the bookings are in
         shownUid = user.uid;
         $("auth-view").classList.add("hidden");
         $("dashboard-view").classList.remove("hidden");
@@ -2504,12 +2527,10 @@ if (PAUSE_AUTH_FOR_PREVIEW) {
         syncPortalHeaderUser();
 
         hydrateSavedStudentsFromProfile();
-        await seedSavedStudentsFromPastBookings();
-
         $("view-switch").classList.toggle("hidden", !isAdmin);
         showTab("mine", { scroll: false });
-        renderOverview();
         renderSettingsPanel();
+        const seeded = seedSavedStudentsFromPastBookings().then(renderSettingsStudents).catch(() => {});
         try {
           await loadSchedule();
         } catch {
@@ -2517,6 +2538,9 @@ if (PAUSE_AUTH_FOR_PREVIEW) {
           await loadMyBookings();
           setMsg("mine-status", "Some of your dashboard didn’t load. Refresh the page to try again.", true);
         }
+        await seeded;
+        if (currentUser !== user) return;
+        dashLoading(false);
         openRequestedHashTab();
       } else {
         clearFamily();

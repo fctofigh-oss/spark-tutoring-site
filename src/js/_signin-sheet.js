@@ -1,21 +1,22 @@
 // Printable sign-in sheet (PDF, US Letter landscape) built in the browser from the admin roster.
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+// Made for a pen: tall rows, wide write-in columns, and white paper that doesn't eat printer ink.
+import { PDFDocument, rgb } from 'pdf-lib';
+import fontkit from '@pdf-lib/fontkit';
 
-const NAVY = rgb(0.03, 0.09, 0.26);
-const NAVY_2 = rgb(0.055, 0.165, 0.43);
-const GOLD = rgb(1, 0.776, 0.1);
-const INK = rgb(0.08, 0.09, 0.17);
-const MUTED = rgb(0.4, 0.42, 0.5);
-const LINE = rgb(0.84, 0.84, 0.86);
-const ZEBRA = rgb(0.975, 0.97, 0.95);
-const HEAD_BG = rgb(1, 0.965, 0.86);
+const NAVY = rgb(0.043, 0.122, 0.341);
+const INK = rgb(0.1, 0.11, 0.17);
+const SOFT = rgb(0.36, 0.38, 0.45);
+const HAIR = rgb(0.72, 0.74, 0.79);
+const RED = rgb(0.72, 0.16, 0.12);
 
-const W = 792, H = 612, M = 36;
+const W = 792, H = 612, M = 34;
+const TABLE_TOP = H - 122; // the illustration's desk stands on this line
+const HEAD = 21, FOOT = 46;
 const COLS = [
-  ['#', 22], ['Time', 64], ['Student', 122], ['Subject / topic', 110], ['Parent / guardian', 126],
-  ['Tutor', 76], ['In', 40], ['Out', 40], ['Parent signature', 120],
+  ['Time', 78], ['Student', 152], ['Parent or guardian', 140], ['Tutor', 94], ['In', 54], ['Out', 54], ['Parent signature', 152],
 ];
-const ROW = 33;
+const TUTOR_COLS = [['Tutor', 186], ['School', 146], ['In', 64], ['Out', 64], ['Hours', 58], ['Signature', 206]];
+const ROW = 48, WALK_ROW = 54, WALK_HEAD = 24, TUTOR_ROW = 42, TALLY = 34;
 
 const minutes = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 const clock = (mins) => `${((Math.floor(mins / 60) + 11) % 12) + 1}:${String(mins % 60).padStart(2, '0')}`;
@@ -27,123 +28,155 @@ export function slotRanges(slots) {
   return out.map(([a, z]) => `${clock(a)}–${clock(z)}`);
 }
 
-export async function buildSignInSheet({ dateLabel, location, roster, capacity }) {
-  const pdf = await PDFDocument.create();
-  pdf.setTitle(`Spark Tutoring sign-in sheet – ${dateLabel}`);
-  pdf.setAuthor('Spark Tutoring');
-  const font = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  let logo = null;
-  try { logo = await pdf.embedPng(await fetch('/assets/spark-logo-light.png').then((r) => r.arrayBuffer())); } catch { /* text fallback */ }
+const file = async (path) => {
+  const res = await fetch(path);
+  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  return res.arrayBuffer();
+};
 
-  // Standard PDF fonts only cover Western characters: strip accents, replace anything else.
-  const safe = (s, f = font) => {
-    let out = '';
-    for (const ch of String(s ?? '').normalize('NFC')) {
-      try { f.widthOfTextAtSize(ch, 10); out += ch; } catch {
-        const base = ch.normalize('NFKD').replace(/[̀-ͯ]/g, '');
-        try { f.widthOfTextAtSize(base, 10); out += base; } catch { out += '?'; }
-      }
-    }
-    return out;
-  };
+export async function buildSignInSheet({ dateLabel, location, roster }) {
+  const [displayTtf, textTtf, boldTtf, logoPng, deskPng] = await Promise.all([
+    '/fonts/print/bricolage-semibold.ttf', '/fonts/print/figtree-regular.ttf', '/fonts/print/figtree-semibold.ttf',
+    '/assets/spark-logo-color.png', '/assets/sign-in-desk.png',
+  ].map(file));
+  const pdf = await PDFDocument.create();
+  pdf.registerFontkit(fontkit);
+  pdf.setTitle(`Spark Tutoring sign-in, ${dateLabel}`);
+  pdf.setAuthor('Spark Tutoring');
+  const display = await pdf.embedFont(displayTtf);
+  const text = await pdf.embedFont(textTtf);
+  const bold = await pdf.embedFont(boldTtf);
+  const logo = await pdf.embedPng(logoPng);
+  const desk = await pdf.embedPng(deskPng);
+
+  // Leave out emoji and the like; mark letters the fonts don't have
+  const known = new Set(text.getCharacterSet());
+  const clean = (s) => [...String(s ?? '').normalize('NFC')]
+    .map((ch) => (known.has(ch.codePointAt(0)) ? ch : /\p{L}|\p{N}/u.test(ch) ? '?' : /\s/.test(ch) ? ' ' : ''))
+    .join('').replace(/\s+/g, ' ').trim();
   const fit = (s, f, size, max) => {
-    let t = safe(s, f);
+    let t = clean(s);
     if (f.widthOfTextAtSize(t, size) <= max) return t;
     while (t.length > 1 && f.widthOfTextAtSize(`${t}…`, size) > max) t = t.slice(0, -1);
     return `${t.trimEnd()}…`;
   };
-
-  const students = [...roster].sort((a, b) => (a.slots[0] || '99').localeCompare(b.slots[0] || '99') || a.childName.localeCompare(b.childName));
-  const walkIns = Math.max(4, Math.min(10, (capacity || 4) * 2 - students.length));
-  const rows = [...students, ...Array.from({ length: walkIns }, () => null)];
-
-  const top = (page, title, sub) => {
-    page.drawRectangle({ x: 0, y: H - 86, width: W, height: 86, color: NAVY });
-    page.drawRectangle({ x: 0, y: H - 89, width: W, height: 3, color: GOLD });
-    if (logo) { const h = 40; page.drawImage(logo, { x: M, y: H - 63, width: (logo.width / logo.height) * h, height: h }); }
-    else page.drawText('Spark', { x: M, y: H - 55, size: 26, font: bold, color: rgb(1, 1, 1) });
-    const t1 = safe(title, bold).toUpperCase();
-    page.drawText(t1, { x: W - M - bold.widthOfTextAtSize(t1, 10), y: H - 36, size: 10, font: bold, color: GOLD, characterSpacing: 1.5 });
-    const t2 = safe(dateLabel, bold);
-    page.drawText(t2, { x: W - M - bold.widthOfTextAtSize(t2, 22), y: H - 62, size: 22, font: bold, color: rgb(1, 1, 1) });
-    page.drawText(safe(sub), { x: M, y: H - 112, size: 10.5, font, color: MUTED });
-  };
-  const footer = (page, n, total) => {
-    page.drawLine({ start: { x: M, y: 30 }, end: { x: W - M, y: 30 }, thickness: 0.6, color: LINE });
-    page.drawText('Spark Tutoring  ·  Free K–8 STEM tutoring  ·  sparktutoring.org', { x: M, y: 17, size: 8.5, font, color: MUTED });
-    const p = `Page ${n} of ${total}`;
-    page.drawText(p, { x: W - M - font.widthOfTextAtSize(p, 8.5), y: 17, size: 8.5, font, color: MUTED });
-  };
-  const header = (page, y, cols) => {
-    page.drawRectangle({ x: M, y: y - 22, width: W - 2 * M, height: 22, color: HEAD_BG });
-    let x = M;
-    for (const [label, w] of cols) { page.drawText(safe(label, bold).toUpperCase(), { x: x + 6, y: y - 15, size: 7.5, font: bold, color: NAVY_2, characterSpacing: 0.6 }); x += w; }
-    return y - 22;
-  };
-  const grid = (page, yTop, yBottom, cols) => {
-    let x = M;
-    for (const [, w] of cols.slice(0, -1)) { x += w; page.drawLine({ start: { x, y: yTop }, end: { x, y: yBottom }, thickness: 0.4, color: LINE }); }
-    page.drawRectangle({ x: M, y: yBottom, width: W - 2 * M, height: yTop - yBottom, borderColor: LINE, borderWidth: 0.8 });
+  const wrap = (s, f, size, max, lines) => {
+    const out = [''];
+    for (const word of clean(s).split(' ')) {
+      const next = out[out.length - 1] ? `${out[out.length - 1]} ${word}` : word;
+      if (f.widthOfTextAtSize(next, size) <= max || !out[out.length - 1]) out[out.length - 1] = next;
+      else out.push(word);
+    }
+    return (out.length > lines ? [...out.slice(0, lines - 1), out.slice(lines - 1).join(' ')] : out).map((l) => fit(l, f, size, max));
   };
 
-  // ----- student pages -----
-  const perPage = Math.floor((H - 128 - 22 - 52) / ROW);
-  const pages = [];
-  for (let i = 0; i < rows.length; i += perPage) pages.push(rows.slice(i, i + perPage));
-  const totalPages = pages.length + 1; // + tutor page
-  pages.forEach((chunk, pi) => {
+  const line = (page, x1, y1, x2, y2, thickness = 0.5, color = HAIR) => page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness, color });
+  const put = (page, s, x, y, size, font = text, color = INK) => page.drawText(s, { x, y, size, font, color });
+  const xOf = (cols, i) => M + cols.slice(0, i).reduce((n, c) => n + c[1], 0);
+  /** A line to write on, with its small label underneath, the way paper forms do it. */
+  const blank = (page, label, x, y, w) => {
+    line(page, x, y, x + w, y, 0.5, SOFT);
+    put(page, label, x, y - 8, 7, text, SOFT);
+  };
+
+  const newPage = (title, cols) => {
     const page = pdf.addPage([W, H]);
-    top(page, 'Student sign-in sheet', `${location}  ·  1:00–5:00 PM  ·  ${students.length} booked  ·  Parents: please sign when you drop off and pick up.`);
-    const yTop = H - 128;
-    let y = header(page, yTop, COLS);
-    chunk.forEach((r, ri) => {
-      const n = pi * perPage + ri + 1;
-      if ((n % 2) === 0) page.drawRectangle({ x: M, y: y - ROW, width: W - 2 * M, height: ROW, color: ZEBRA });
-      page.drawLine({ start: { x: M, y: y - ROW }, end: { x: W - M, y: y - ROW }, thickness: 0.4, color: LINE });
-      let x = M;
-      const cell = (i) => { const cx = x; x += COLS[i][1]; return cx + 6; };
-      const line1 = y - 14, line2 = y - 25;
-      page.drawText(String(n), { x: cell(0), y: line1 - 4, size: 9, font, color: MUTED });
-      if (r) {
-        const times = slotRanges(r.slots);
-        const tx = cell(1);
-        page.drawText(fit(times[0] || '', bold, 9, COLS[1][1] - 10), { x: tx, y: line1, size: 9, font: bold, color: INK });
-        if (times[1]) page.drawText(fit(times.slice(1).join(', '), font, 8, COLS[1][1] - 10), { x: tx, y: line2, size: 8, font, color: MUTED });
-        const sx = cell(2);
-        page.drawText(fit(r.childName, bold, 10, COLS[2][1] - 12), { x: sx, y: line1, size: 10, font: bold, color: INK });
-        page.drawText(fit(`Grade ${r.grade}${r.firstTime ? '  ·  First visit' : ''}`, font, 8, COLS[2][1] - 12), { x: sx, y: line2, size: 8, font, color: r.firstTime ? NAVY_2 : MUTED });
-        const jx = cell(3);
-        page.drawText(fit(r.subject, font, 9.5, COLS[3][1] - 12), { x: jx, y: line1, size: 9.5, font, color: INK });
-        if (r.topic) page.drawText(fit(r.topic, font, 8, COLS[3][1] - 12), { x: jx, y: line2, size: 8, font, color: MUTED });
-        const px = cell(4);
-        page.drawText(fit(r.parentName, font, 9.5, COLS[4][1] - 12), { x: px, y: line1, size: 9.5, font, color: INK });
-        if (r.parentPhone) page.drawText(fit(r.parentPhone, font, 8, COLS[4][1] - 12), { x: px, y: line2, size: 8, font, color: MUTED });
-        if (r.photoOk === false) { const t = 'No photos'; page.drawText(t, { x: M + COLS.slice(0, 5).reduce((a, c) => a + c[1], 0) - font.widthOfTextAtSize(t, 7) - 6, y: line2, size: 7, font, color: rgb(0.75, 0.3, 0.25) }); }
-      } else {
-        const wx = cell(1);
-        page.drawText('Walk-in', { x: wx, y: line1 - 4, size: 8.5, font, color: rgb(0.7, 0.7, 0.74) });
-      }
-      y -= ROW;
-    });
-    grid(page, yTop, y, COLS);
-    footer(page, pi + 1, totalPages);
+    const lh = 30;
+    page.drawImage(logo, { x: M - 1, y: H - 24 - lh, width: (logo.width / logo.height) * lh, height: lh });
+    put(page, clean(dateLabel), M, H - 87, 28, display, NAVY);
+    put(page, clean(title), M, H - 106, 11.5, text, INK);
+    const dw = 246, dh = (desk.height / desk.width) * dw;
+    page.drawImage(desk, { x: W - M - dw, y: TABLE_TOP - 1, width: dw, height: dh });
+    line(page, M, TABLE_TOP, W - M, TABLE_TOP, 1.6, NAVY);
+    cols.forEach(([label], i) => put(page, label, xOf(cols, i) + (i ? 7 : 0), TABLE_TOP - 14.5, 9.5, bold, NAVY));
+    line(page, M, TABLE_TOP - HEAD, W - M, TABLE_TOP - HEAD, 0.7, NAVY);
+    return page;
+  };
+  const columnRules = (page, cols, from, yTop, yBottom) => {
+    for (let i = from; i < cols.length; i++) line(page, xOf(cols, i), yTop, xOf(cols, i), yBottom);
+  };
+
+  // ----- students -----
+  const title = `Student sign-in. Tutoring runs 1:00–5:00 PM at ${location}.`;
+  const students = [...roster].sort((a, b) => (a.slots.join() || '99').localeCompare(b.slots.join() || '99') || a.childName.localeCompare(b.childName));
+  const bottom = FOOT + TALLY;
+  let page = newPage(title, COLS);
+  let y = TABLE_TOP - HEAD;
+  let shownTime = null;
+  const closePage = () => {
+    columnRules(page, COLS, 3, TABLE_TOP - HEAD, y);
+    line(page, M, y, W - M, y, 0.7, NAVY);
+  };
+
+  students.forEach((r) => {
+    if (y - ROW < bottom) { closePage(); page = newPage(title, COLS); y = TABLE_TOP - HEAD; shownTime = null; }
+    const times = slotRanges(r.slots);
+    const time = times.join(', ');
+    // students who share a time read as one group
+    if (shownTime !== null) line(page, time === shownTime ? xOf(COLS, 1) : M, y, W - M, y, 0.5, time === shownTime ? HAIR : SOFT);
+    if (time !== shownTime) times.slice(0, 3).forEach((t, i) => put(page, t, M, y - 17 - i * 13, i ? 10.5 : 12.5, display, NAVY));
+    shownTime = time;
+
+    const sx = xOf(COLS, 1) + 7, sw = COLS[1][1] - 14;
+    let size = 13; // long names get smaller before they get cut
+    while (size > 8.5 && bold.widthOfTextAtSize(clean(r.childName), size) > sw) size -= 0.5;
+    put(page, fit(r.childName, bold, size, sw), sx, y - 17, size, bold);
+    const grade = r.grade === 'K' ? 'Kindergarten' : /^\d+$/.test(r.grade) ? `Grade ${r.grade}` : '';
+    const about = [grade, r.subject].filter(Boolean).join(', ') + (r.topic ? `: ${r.topic}` : '');
+    wrap(about, text, 9, sw, 2).forEach((l, i) => put(page, l, sx, y - 29 - i * 11, 9, text, SOFT));
+
+    const px = xOf(COLS, 2) + 7, pw = COLS[2][1] - 14;
+    if (r.parentName) put(page, fit(r.parentName, text, 11, pw), px, y - 17, 11);
+    if (r.parentPhone) put(page, fit(r.parentPhone, text, 10, pw), px, y - 30, 10);
+    else blank(page, 'Phone', px, y - 35, pw);
+    const notes = [r.firstTime && ['First visit', NAVY], r.photoOk === false && ['No photos', RED]].filter(Boolean);
+    let nx = px + pw;
+    notes.reverse().forEach(([t, color]) => { nx -= bold.widthOfTextAtSize(t, 8.5); put(page, t, nx, y - 43, 8.5, bold, color); nx -= 8; });
+    y -= ROW;
   });
 
-  // ----- tutor page (for volunteer / SSL hours) -----
-  const TCOLS = [['#', 22], ['Tutor name', 170], ['School', 150], ['Time in', 70], ['Time out', 70], ['Hours', 58], ['Signature', 180]];
-  const page = pdf.addPage([W, H]);
-  top(page, 'Tutor sign-in sheet', 'Tutors: sign in when you arrive and out when you leave. We use this sheet to sign off on SSL hours.');
-  const yTop = H - 128;
-  let y = header(page, yTop, TCOLS);
-  for (let n = 1; n <= 12; n++) {
-    if (n % 2 === 0) page.drawRectangle({ x: M, y: y - ROW, width: W - 2 * M, height: ROW, color: ZEBRA });
-    page.drawLine({ start: { x: M, y: y - ROW }, end: { x: W - M, y: y - ROW }, thickness: 0.4, color: LINE });
-    page.drawText(String(n), { x: M + 6, y: y - 19, size: 9, font, color: MUTED });
-    y -= ROW;
+  // ----- walk-ins fill what's left, with room to write everything we'd ask for -----
+  const room = Math.floor((y - (students.length ? WALK_HEAD : 0) - bottom) / WALK_ROW);
+  if (room < 3) { closePage(); page = newPage(title, COLS); y = TABLE_TOP - HEAD; }
+  if (students.length) {
+    if (room >= 3) closePage();
+    put(page, 'Walk-ins', M, y - 16, 12.5, display, NAVY);
+    y -= WALK_HEAD;
+    line(page, M, y, W - M, y, 0.7, NAVY);
   }
-  grid(page, yTop, y, TCOLS);
-  footer(page, totalPages, totalPages);
+  const walkTop = y;
+  while (y - WALK_ROW >= bottom) {
+    blank(page, 'Time', M, y - 43, COLS[0][1] - 12);
+    const sx = xOf(COLS, 1) + 7, sw = COLS[1][1] - 14;
+    blank(page, 'Name', sx, y - 19, sw);
+    blank(page, 'Grade', sx, y - 43, 34);
+    blank(page, 'Subject', sx + 42, y - 43, sw - 42);
+    const px = xOf(COLS, 2) + 7, pw = COLS[2][1] - 14;
+    blank(page, 'Name', px, y - 19, pw);
+    blank(page, 'Phone', px, y - 43, pw);
+    y -= WALK_ROW;
+    line(page, M, y, W - M, y);
+  }
+  columnRules(page, COLS, 3, walkTop, y);
+  let tx = M;
+  for (const [label, w] of [['Students today', 46], ['Tutors today', 46], ['Sheet kept by', 190]]) {
+    put(page, label, tx, FOOT + 4, 10, bold, NAVY);
+    tx += bold.widthOfTextAtSize(label, 10) + 8;
+    line(page, tx, FOOT + 2, tx + w, FOOT + 2, 0.6, SOFT);
+    tx += w + 26;
+  }
 
+  // ----- tutors (this page is the record for SSL hours) -----
+  page = newPage('Tutor sign-in. This page is our record for SSL hours, so please fill in every box.', TUTOR_COLS);
+  y = TABLE_TOP - HEAD;
+  while (y - TUTOR_ROW >= FOOT) { y -= TUTOR_ROW; line(page, M, y, W - M, y); }
+  columnRules(page, TUTOR_COLS, 1, TABLE_TOP - HEAD, y);
+
+  const pages = pdf.getPages();
+  pages.forEach((p, i) => {
+    put(p, 'Spark Tutoring, sparktutoring.org', M, 20, 8.5, text, SOFT);
+    const n = `${i + 1} of ${pages.length}`;
+    put(p, n, W - M - text.widthOfTextAtSize(n, 8.5), 20, 8.5, text, SOFT);
+  });
   return pdf.save();
 }

@@ -3,7 +3,8 @@
   "description": "Sign up or log in to book Saturday K–8 STEM+ tutoring with Spark Tutoring.",
   "nav": "account",
   "scripts": ["account"],
-  "sky": "book"
+  "sky": "book",
+  "head": "<link rel=\"modulepreload\" href=\"https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js\"><link rel=\"modulepreload\" href=\"https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js\"><link rel=\"modulepreload\" href=\"https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js\">"
 }-->
 <div class="account-main">
   <!-- LOGGED OUT VIEW -->
@@ -176,6 +177,20 @@
         <button id="admin-tab-photos" type="button">Photos<span id="admin-photos-count" class="nav-count hidden">0</span></button>
       </div>
     </nav>
+
+    <script>/* fill in who this is straight away, from what this device remembers */
+      (function (d) { if (!d.documentElement.classList.contains('dash-loading')) return;
+        setTimeout(function () { d.documentElement.classList.remove('dash-loading'); }, 8000); // never leave anyone waiting on a bad connection
+        try {
+        var u = JSON.parse(localStorage.getItem('spark_portal_user')), h = new Date().getHours(), $ = function (i) { return d.getElementById(i); };
+        $('fam-greeting').textContent = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+        $('user-name').textContent = (u.name || 'there').trim().split(/\s+/)[0]; $('user-email').textContent = u.email;
+        if (u.role === 'admin') { var a = location.hash === '#admin';
+          $('view-switch').classList.remove('hidden'); $('nav-family-group').classList.toggle('hidden', a); $('nav-admin-group').classList.toggle('hidden', !a);
+          $('view-family').setAttribute('aria-pressed', String(!a)); $('nav-admin').setAttribute('aria-pressed', String(a)); }
+      } catch (e) { /* the page fills it in itself */ } })(document);
+    </script>
+    <div class="dash-skeleton" role="status"><span class="sr-only">Loading your dashboard</span><i></i><i></i></div>
 
     <!-- FAMILY DASHBOARD -->
     <div id="family-view">

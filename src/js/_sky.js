@@ -166,7 +166,7 @@ export default async function start(host, mode = 'plain', starModules = null) {
   const halo = glowTexture();
 
   // --- the spark and its constellation (home page only) ---
-  let star, starGroup, glow, key, composer, bloom, trail, nodes = [], branches = [];
+  let star, starGroup, glow, composer, bloom, trail, nodes = [], branches = [];
   const dot = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 64;
     const g = c.getContext('2d'); const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -175,26 +175,6 @@ export default async function start(host, mode = 'plain', starModules = null) {
     g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
     const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
   })();
-  // a four-point glint with a soft core, for the sparkles that catch on the star's tips
-  const glintTexture = () => {
-    const c = document.createElement('canvas'); c.width = c.height = 128;
-    const g = c.getContext('2d');
-    g.globalCompositeOperation = 'lighter';
-    const core = g.createRadialGradient(64, 64, 0, 64, 64, 26);
-    core.addColorStop(0, 'rgba(255,255,255,1)'); core.addColorStop(0.3, 'rgba(255,236,180,0.5)'); core.addColorStop(1, 'rgba(255,210,110,0)');
-    g.fillStyle = core; g.fillRect(0, 0, 128, 128);
-    for (const turn of [0, Math.PI / 2]) {
-      g.save(); g.translate(64, 64); g.rotate(turn); g.scale(1, 0.055);
-      const ray = g.createRadialGradient(0, 0, 0, 0, 0, 62);
-      ray.addColorStop(0, 'rgba(255,255,255,1)'); ray.addColorStop(0.35, 'rgba(255,240,200,0.6)'); ray.addColorStop(1, 'rgba(255,220,140,0)');
-      g.fillStyle = ray; g.beginPath(); g.arc(0, 0, 62, 0, Math.PI * 2); g.fill(); g.restore();
-    }
-    const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
-  };
-  // where each sparkle sits on the star, how big it is, and when it twinkles
-  const GLINTS = [[0.06, 0.98, 1.5, 0], [0.92, 0.04, 1.1, 2.3], [-0.3, 0.3, 0.8, 4.1], [0.1, -0.86, 0.95, 5.4]];
-  const glints = [];
-  const shine = { value: -3 };
   if (withStar) {
     const mods = await (starModules || (useComposer ? loadStarModules() : Promise.all([import('three/examples/jsm/environments/RoomEnvironment.js')])));
     const [{ RoomEnvironment }] = mods;
@@ -208,34 +188,15 @@ export default async function start(host, mode = 'plain', starModules = null) {
     });
     geo.center();
     star = new Mesh(geo, new MeshPhysicalMaterial({
-      color: 0xf0ab1c, metalness: 0.82, roughness: 0.17, clearcoat: 1, clearcoatRoughness: 0.08,
-      emissive: 0xff8a00, emissiveIntensity: useComposer ? 0.08 : 0.18, envMapIntensity: 1.35,
+      color: 0xe3a018, metalness: 0.65, roughness: 0.28, clearcoat: 0,
+      emissive: 0xff8a00, emissiveIntensity: useComposer ? 0.06 : 0.18, envMapIntensity: 1.0,
     }));
-    // a band of light sweeps across the gold every few seconds, like a polished medal turning
-    star.material.onBeforeCompile = (sh) => {
-      sh.uniforms.uShine = shine;
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vStarPos;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvStarPos = position;');
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vStarPos; uniform float uShine;')
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          float shineAt = vStarPos.x * 0.8 + vStarPos.y * 0.6 - uShine;
-          totalEmissiveRadiance += vec3(1.0, 0.84, 0.5) * (exp(-shineAt * shineAt * 42.0) * 0.95 + exp(-shineAt * shineAt * 7.0) * 0.16);`);
-    };
     starGroup.add(star);
-    const glintMap = glintTexture();
-    for (const [x, y, size, at] of GLINTS) {
-      const g = new Sprite(new SpriteMaterial({ map: glintMap, blending: AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, opacity: 0 }));
-      g.position.set(x, y, 0.3);
-      g.userData = { size, at };
-      starGroup.add(g); glints.push(g);
-    }
     glow = new Sprite(new SpriteMaterial({ map: halo, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: useComposer ? 0.16 : 0.28 }));
     glow.scale.setScalar(4.2);
     glow.position.z = -0.5;
     starGroup.add(glow);
-    key = new DirectionalLight(0xfff0cc, 1.7); key.position.set(3, 4, 6); scene.add(key);
+    const key = new DirectionalLight(0xffe7b0, 1.25); key.position.set(3, 4, 6); scene.add(key);
     const rim = new PointLight(0x6aa8ff, 14, 20); rim.position.set(-4, -2, 3); scene.add(rim);
     scene.add(new AmbientLight(0x3355aa, 0.6));
 
@@ -257,7 +218,7 @@ export default async function start(host, mode = 'plain', starModules = null) {
       const [, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = mods;
       composer = new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene, camera));
-      bloom = new UnrealBloomPass(new Vector2(1, 1), 0.26, 0.4, 0.88);
+      bloom = new UnrealBloomPass(new Vector2(1, 1), 0.18, 0.35, 0.9);
       composer.addPass(bloom);
       composer.addPass(new OutputPass());
     }
@@ -389,16 +350,7 @@ export default async function start(host, mode = 'plain', starModules = null) {
       star.rotation.y = angle + scrollY * 0.004 + Math.sin(t * 0.5) * 0.35 + pointer.x * 0.25;
       star.rotation.x = Math.sin(t * 0.6) * 0.1 - pointer.y * 0.25;
       star.rotation.z = Math.sin(t * 0.3) * 0.08;
-      shine.value = -1.6 + ((t % 4.6) / 1.5) * 3.2; // sweeps for 1.5s, then rests off the star
-      key.position.x = 3 + Math.sin(t * 0.8) * 2.2;
-      const away = clamp(u);
-      glints.forEach((g) => {
-        const tw = Math.pow(Math.max(0, Math.sin(t * 1.15 + g.userData.at)), 10);
-        g.material.opacity = tw * 0.95 * it;
-        // relatively bigger once the star is small, so it still sparkles in the margin
-        g.scale.setScalar(g.userData.size * (0.45 + 0.55 * tw) * (1 + away * 0.9));
-      });
-      glow.material.opacity = 0.16 + Math.sin(t * 1.6) * 0.03 + clamp(u) * 0.08;
+      glow.material.opacity = 0.14 + Math.sin(t * 1.6) * 0.03 + clamp(u) * 0.08;
 
       // trail: every passed star, then the star's current position
       const k = Math.floor(Math.min(u, path.length - 1.0001));
