@@ -208,7 +208,7 @@ goStep(1, { push: false, scroll: false });
 addEventListener('popstate', (e) => {
   if (ignorePops) { ignorePops--; return; }
   if (states.form.hidden) return;
-  goStep(e.state?.bookStep || 1, { push: false });
+  goStep(selected.size ? e.state?.bookStep || 1 : 1, { push: false }); // no later steps without a time
 });
 
 function show(name) {
@@ -296,6 +296,7 @@ function rebuildSaturday() {
   };
 }
 
+/** Loads the live schedule. Returns false when it can't be read, so nothing is offered on a guess. */
 async function fetchScheduleFromFirestore() {
   let cfg = { ...DEFAULT_CONFIG };
   const nextDocs = new Map();
@@ -315,30 +316,30 @@ async function fetchScheduleFromFirestore() {
       siteConfig = cfg;
       sessionDocsByDate = nextDocs;
       rebuildSaturday();
+      return true;
     }
-  } catch { /* keep defaults / local state when offline or blocked */ }
+  } catch { /* offline or blocked */ }
+  return false;
 }
 
-async function fetchBookingsForDate(date, { skipRemote = false } = {}) {
+async function fetchBookingsForDate(date) {
   const local = readLS(STORAGE_KEYS.localBookings, []);
   let remote = [];
   let remoteOk = false;
-  if (!skipRemote) {
-    try {
-      const ok = await withTimeout(initFirebase(), 3500);
-      if (ok && db && fbFs) {
-        const [dateSnap, recSnap] = await withTimeout(Promise.all([
-          fbFs.getDocs(fbFs.query(fbFs.collection(db, 'bookings'), fbFs.where('date', '==', date))),
-          fbFs.getDocs(fbFs.query(fbFs.collection(db, 'bookings'), fbFs.where('recurring', '==', true))),
-        ]), 4500);
-        const byId = new Map();
-        dateSnap.docs.forEach((d) => byId.set(d.id, { id: d.id, ...d.data() }));
-        recSnap.docs.forEach((d) => byId.set(d.id, { id: d.id, ...d.data() }));
-        remote = [...byId.values()];
-        remoteOk = true;
-      }
-    } catch { /* fallback to local if Firestore rules restrict guest reads or offline */ }
-  }
+  try {
+    const ok = await withTimeout(initFirebase(), 3500);
+    if (ok && db && fbFs) {
+      const [dateSnap, recSnap] = await withTimeout(Promise.all([
+        fbFs.getDocs(fbFs.query(fbFs.collection(db, 'bookings'), fbFs.where('date', '==', date))),
+        fbFs.getDocs(fbFs.query(fbFs.collection(db, 'bookings'), fbFs.where('recurring', '==', true))),
+      ]), 4500);
+      const byId = new Map();
+      dateSnap.docs.forEach((d) => byId.set(d.id, { id: d.id, ...d.data() }));
+      recSnap.docs.forEach((d) => byId.set(d.id, { id: d.id, ...d.data() }));
+      remote = [...byId.values()];
+      remoteOk = true;
+    }
+  } catch { /* fallback to local if Firestore rules restrict guest reads or offline */ }
 
   const combined = new Map();
   // when the live list loaded, a device copy only counts if it never reached the database
@@ -568,6 +569,13 @@ form.addEventListener('submit', async (e) => {
     goStep(step + 1);
     return;
   }
+  for (const k of [1, 2]) {
+    if (validate(false, STEP_FIELDS[k])) {
+      goStep(k, { push: false });
+      validate(true, STEP_FIELDS[k]);
+      return;
+    }
+  }
 
   const d = collect();
   if (d.website) return; // honeypot
@@ -579,6 +587,13 @@ form.addEventListener('submit', async (e) => {
   submitBtn.textContent = 'Booking…';
 
   try {
+    // the team may have closed, locked or resized this Saturday since the page was opened
+    if (!(await fetchScheduleFromFirestore())) {
+      throw new Error('We couldn’t reach the schedule, so nothing was booked. Check your connection and try again.');
+    }
+    if (thisSaturday.date !== d.sessionDate) throw new Error('Booking has moved on to the next Saturday. Please refresh the page.');
+    if (thisSaturday.closed) throw new Error('This Saturday’s session has been closed, so nothing was booked. Please check back next week.');
+    currentSession.sat = thisSaturday;
     if (isLockedForVisitor(currentSession.sat)) {
       throw new Error('This Saturday requires the 4-digit early access code.');
     }
@@ -776,14 +791,15 @@ function showSuccess(b) {
 
 $('[data-copy-link]')?.addEventListener('click', async (e) => {
   if (!lastBooking) return;
+  const btn = e.currentTarget;
   const full = `${location.origin}/booking?t=${encodeURIComponent(lastBooking.token)}`;
   try {
     await navigator.clipboard.writeText(full);
-    e.currentTarget.textContent = 'Copied ✓';
+    btn.textContent = 'Copied ✓';
   } catch {
-    e.currentTarget.textContent = 'Link ready';
+    btn.textContent = 'Couldn’t copy';
   }
-  setTimeout(() => { e.currentTarget.textContent = 'Copy link'; }, 2200);
+  setTimeout(() => { btn.textContent = 'Copy link'; }, 2200);
 });
 
 $('[data-book-another]')?.addEventListener('click', () => {
@@ -799,6 +815,11 @@ $('[data-book-another]')?.addEventListener('click', () => {
 const lockInput = $('#book-lock-input');
 lockInput?.addEventListener('input', () => {
   lockInput.value = lockInput.value.replace(/\D/g, '').slice(0, 4);
+});
+lockInput?.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  $('#book-lock-unlock-btn').click();
 });
 $('#book-lock-unlock-btn')?.addEventListener('click', () => {
   const lock = getRequiredLock(currentSession?.sat);
@@ -824,7 +845,8 @@ $('#book-lock-unlock-btn')?.addEventListener('click', () => {
 });
 
 /* ---------------- Full-slots mailing list ---------------- */
-$('#bwl-submit')?.addEventListener('click', async () => {
+$('#bwl-submit')?.addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
   const name = ($('#bwl-name')?.value || '').trim();
   const email = ($('#bwl-email')?.value || '').trim().toLowerCase();
   const status = $('#bwl-status');
@@ -835,29 +857,29 @@ $('#bwl-submit')?.addEventListener('click', async () => {
   }
   status.dataset.state = 'pending';
   status.textContent = 'Adding you to the mailing list…';
+  btn.disabled = true;
   try {
-    const ok = await initFirebase();
-    if (ok && db && fbFs) {
-      await fbFs.addDoc(fbFs.collection(db, 'bookings'), {
-        type: 'mailing_list',
-        status: 'waitlist',
-        userId: signedInUser?.uid || `guest:${email}`,
-        parentName: name,
-        parentEmail: email,
-        requestedDate: currentDate,
-        createdAt: fbFs.serverTimestamp(),
-      });
-    }
+    if (!(await initFirebase()) || !db) throw new Error('offline');
+    await fbFs.addDoc(fbFs.collection(db, 'bookings'), {
+      type: 'mailing_list',
+      status: 'waitlist',
+      userId: signedInUser?.uid || `guest:${email}`,
+      parentName: name,
+      parentEmail: email,
+      requestedDate: currentDate,
+      createdAt: fbFs.serverTimestamp(),
+    });
     status.dataset.state = 'success';
     status.textContent = 'You’re on the mailing list! We’ll email you as soon as spots open up.';
   } catch {
-    status.dataset.state = 'success';
-    status.textContent = 'Thanks! We recorded your interest and will notify you when spots open.';
+    btn.disabled = false;
+    status.dataset.state = 'error';
+    status.textContent = 'That didn’t go through. Please try again, or email Fctofigh@gmail.com.';
   }
 });
 
 /* ---------------- Load selected Saturday ---------------- */
-async function loadDate(date, { preserveSelected = false, skipRemote = false } = {}) {
+async function loadDate(date, { preserveSelected = false } = {}) {
   currentDate = date;
   if (!preserveSelected) {
     selected.clear();
@@ -866,7 +888,7 @@ async function loadDate(date, { preserveSelected = false, skipRemote = false } =
   const sat = thisSaturday;
   if (!sat) return;
 
-  const bookings = await fetchBookingsForDate(sat.date, { skipRemote });
+  const bookings = await fetchBookingsForDate(sat.date);
   const slots = SLOTS_META.map((m) => {
     const cap = Number(sat.slotsCap?.[m.label] ?? siteConfig.defaultCapacity ?? 4);
     const taken = bookings.filter((b) => b.time === m.label).length;
@@ -950,7 +972,11 @@ cancelForm?.addEventListener('submit', async (e) => {
       (b.parentName || '').trim().toLowerCase() === queryVal ||
       (b.parentEmail || '').trim().toLowerCase() === queryVal
     );
-    if (!matches.length) {
+    const families = new Set(matches.map((b) => (b.parentEmail || '').trim().toLowerCase()));
+    if (families.size > 1) {
+      cancelStatus.dataset.state = 'error';
+      cancelStatus.textContent = 'More than one family booked under that name. Please enter the email you booked with instead.';
+    } else if (!matches.length) {
       cancelStatus.dataset.state = 'error';
       cancelStatus.innerHTML = `No booking found under that name or email for ${fmtDay(currentDate)}. Need help? Email <a href="mailto:Fctofigh@gmail.com">Fctofigh@gmail.com</a>.`;
     } else {
@@ -958,7 +984,13 @@ cancelForm?.addEventListener('submit', async (e) => {
       const live = matches.filter((m) => !String(m.id).startsWith('local_'));
       if (live.length) {
         if (!(await withTimeout(initFirebase(), 4000)) || !db) throw new Error('offline');
-        await withTimeout(Promise.all(live.map((m) => fbFs.deleteDoc(fbFs.doc(db, 'bookings', m.id)))), 6000);
+        await withTimeout(Promise.all(live.map((m) => {
+          const ref = fbFs.doc(db, 'bookings', m.id);
+          // an older every-week booking only skips this Saturday
+          return m.recurring
+            ? fbFs.setDoc(ref, { cancelledDates: [...(m.cancelledDates || []), currentDate] }, { merge: true })
+            : fbFs.deleteDoc(ref);
+        })), 6000);
       }
       const matchIds = new Set(matches.map((m) => m.id));
       const localList = readLS(STORAGE_KEYS.localBookings, []).filter((b) => !matchIds.has(b.id));
@@ -1021,19 +1053,21 @@ function applySignedInPrefill() {
   }
 }
 
-/* ---------------- Boot (instant render, then live Firestore sync) ---------------- */
+/* ---------------- Boot ---------------- */
 (async () => {
-  rebuildSaturday();
-  await loadDate(currentDate, { skipRemote: true });
+  if (!(await fetchScheduleFromFirestore())) {
+    $('[data-msg-title]').textContent = 'We couldn’t load this Saturday’s times';
+    $('[data-msg-body]').textContent = 'Check your connection and try again. If it keeps happening, email Fctofigh@gmail.com and we’ll book you in.';
+    $('[data-msg-actions]').innerHTML = '<button class="button button-gold" type="button" onclick="location.reload()">Try again</button><a class="button" href="mailto:Fctofigh@gmail.com">Email us</a>';
+    show('message');
+    return;
+  }
+  await loadDate(currentDate);
   // times picked on the dashboard arrive as /book?times=13:00,13:30
   const picked = (new URLSearchParams(location.search).get('times') || '').split(',');
   currentSession?.slots.filter((s) => picked.includes(s.time) && s.remaining > 0).slice(0, MAX_BLOCKS).forEach((s) => selected.add(s.time));
   renderSlots();
   renderSummary();
-
-  // Sync live Firestore schedule, lock state, and seat counts in the background
-  await fetchScheduleFromFirestore();
-  await loadDate(currentDate, { preserveSelected: true, skipRemote: false });
 
   try {
     const ok = await withTimeout(initFirebase(), 4000);

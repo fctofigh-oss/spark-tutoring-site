@@ -73,8 +73,6 @@ export function renderPortalHeader(user) {
 
   const onAccount = location.pathname.replace(/\/+$/, '') === '/account' || location.pathname.endsWith('/account.html');
 
-  cta?.classList.toggle('is-sessions', Boolean(user)); // stays beside the profile picture on phones
-
   if (!user) {
     if (signInLink) signInLink.hidden = false;
     if (mobileSignIn) mobileSignIn.hidden = false;

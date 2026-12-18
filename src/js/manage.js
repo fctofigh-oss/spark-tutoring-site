@@ -35,11 +35,13 @@ let fbFs = null;
 async function initFirestore() {
   if (db && fbFs) return true;
   try {
-    const [appMod, fsMod] = await Promise.all([
+    const [appMod, fsMod, authMod] = await Promise.all([
       import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-app.js`),
       import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-firestore.js`),
+      import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-auth.js`),
     ]);
     const app = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(firebaseConfig);
+    authMod.getAuth(app); // lets signed-in parents read and cancel their own booking here
     db = fsMod.getFirestore(app);
     fbFs = fsMod;
     return true;
@@ -75,8 +77,26 @@ function withTimeout(promise, ms = 3500) {
   ]);
 }
 
+function nextWeekly(start, skipped = []) {
+  const d = new Date();
+  d.setDate(d.getDate() + (d.getDay() === 6 && d.getHours() >= 17 ? 7 : (6 - d.getDay() + 7) % 7));
+  for (;;) {
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (date >= start && !skipped.includes(date)) return date;
+    d.setDate(d.getDate() + 7);
+  }
+}
+
+async function isClosed(date) {
+  try {
+    const snap = await withTimeout(fbFs.getDoc(fbFs.doc(db, 'sessions', date)), 3000);
+    return snap.exists() && Boolean(snap.data().closed);
+  } catch { return false; }
+}
+
 async function loadBookingByToken(tok) {
   let docs = [];
+  let liveOk = false;
   try {
     const ok = await withTimeout(initFirestore(), 3000);
     if (ok && db && fbFs) {
@@ -85,15 +105,18 @@ async function loadBookingByToken(tok) {
         3500,
       );
       docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      liveOk = true;
     }
   } catch { /* fallback to local */ }
 
   if (!docs.length) {
-    docs = readLocalGuestBookings().filter((b) => b.manageToken === tok);
+    docs = readLocalGuestBookings().filter((b) => b.manageToken === tok && (!liveOk || String(b.id).startsWith('local_')));
   }
 
   if (docs.length) {
     const first = docs[0];
+    const start = first.startDate || first.date;
+    const date = first.recurring ? nextWeekly(start || '', first.cancelledDates || []) : first.date || start;
     const slots = docs
       .map((d) => TIME_TO_SLOT[d.time])
       .filter(Boolean);
@@ -101,8 +124,9 @@ async function loadBookingByToken(tok) {
       docIds: docs.map((d) => d.id),
       status: 'confirmed',
       canCancel: true,
-      sessionDate: first.date || first.startDate,
-      startsAt: sessionStartsAtMs(first.date || first.startDate),
+      closed: await isClosed(date),
+      sessionDate: date,
+      startsAt: sessionStartsAtMs(date),
       slots,
       childName: first.studentName || 'Student',
       grade: first.grade || '',
@@ -113,6 +137,13 @@ async function loadBookingByToken(tok) {
       recurring: Boolean(first.recurring),
       location: first.location || 'Central Branch Library · 10375 Little Patuxent Pkwy, Columbia, MD 21044',
     };
+  }
+
+  // the live list loaded without it: it was cancelled, so drop this device's copy too
+  if (liveOk) {
+    forgetBooking(tok);
+    writeLocalGuestBookings(readLocalGuestBookings().filter((b) => b.manageToken !== tok));
+    return null;
   }
 
   // Fallback to device-saved summary in spark-bookings
@@ -142,9 +173,9 @@ async function loadBookingByToken(tok) {
 function render(b) {
   const rs = ranges(b.slots || []);
   const cancelled = b.status === 'cancelled';
-  title.textContent = cancelled ? 'Booking cancelled' : `See you ${fmtDay(b.sessionDate)}`;
+  title.textContent = cancelled ? 'Booking cancelled' : b.closed ? 'No tutoring this Saturday' : `See you ${fmtDay(b.sessionDate)}`;
   box.innerHTML = `${star}
-    <p>${cancelled ? 'The spot has been released for another student. You’re welcome to book again anytime.' : 'Here are your details. Bring homework, worksheets, or questions.'}</p>
+    <p>${cancelled ? 'The spot has been released for another student. You’re welcome to book again anytime.' : b.closed ? `The session on ${fmtDay(b.sessionDate)} is closed, so please don’t travel to the library that day.` : 'Here are your details. Bring homework, worksheets, or questions.'}</p>
     <div class="confirmation-ticket">
       <dl>
         <dt>Student</dt><dd>${escapeHtml(b.childName)}${b.grade ? ` · Grade ${escapeHtml(b.grade)}` : ''}</dd>
@@ -155,7 +186,7 @@ function render(b) {
         ${b.parentName ? `<dt>Parent</dt><dd>${escapeHtml(b.parentName)}${b.parentEmail ? ` (${escapeHtml(b.parentEmail)})` : ''}</dd>` : ''}
       </dl>
     </div>
-    ${cancelled ? '' : calendarRow({ token, startsAt: b.startsAt, slots: b.slots, childName: b.childName, subject: b.subject, location: b.location })}
+    ${cancelled || b.closed ? '' : calendarRow({ token, startsAt: b.startsAt, slots: b.slots, childName: b.childName, subject: b.subject, location: b.location })}
     <div class="hero-actions" data-actions>
       ${cancelled ? '<a class="button button-gold" href="/book">Book a session</a>' : `
         ${b.canCancel ? '<button class="button button-ghost" type="button" data-cancel>Cancel booking</button>' : ''}`}
