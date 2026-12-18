@@ -18,7 +18,7 @@ const firebaseConfig = {
 let app = null;
 let auth = null;
 let db = null;
-let createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, EmailAuthProvider, reauthenticateWithCredential, updatePassword;
+let createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, EmailAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup, linkWithCredential, updatePassword;
 let doc, setDoc, getDoc, getDocs, addDoc, deleteDoc, collection, query, where, serverTimestamp;
 let firebaseLoadError = null;
 let firebaseReadyPromise = null;
@@ -32,7 +32,7 @@ function initFirebase() {
         import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-auth.js`),
         import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-firestore.js`)
       ]);
-      ({ createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, EmailAuthProvider, reauthenticateWithCredential, updatePassword } = authMod);
+      ({ createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, EmailAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup, linkWithCredential, updatePassword } = authMod);
       ({ doc, setDoc, getDoc, getDocs, addDoc, deleteDoc, collection, query, where, serverTimestamp } = fsMod);
       app = appMod.initializeApp(firebaseConfig);
       auth = authMod.getAuth(app);
@@ -2401,6 +2401,14 @@ function renderAdminSatRequests() {
 }
 
 // ---------- Settings: Profile, Saved Students, Change Password & Accessibility ----------
+function setSwitchState(btn, checked) {
+  if (!btn) return;
+  const on = Boolean(checked);
+  btn.setAttribute("aria-checked", String(on));
+  const label = btn.querySelector(".a11y-switch-label");
+  if (label) label.textContent = on ? "On" : "Off";
+}
+
 function syncA11yControlsUI() {
   const prefs = getA11yPrefs();
   document.querySelectorAll("[data-a11y-size]").forEach((btn) => {
@@ -2408,10 +2416,10 @@ function syncA11yControlsUI() {
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-pressed", String(active));
   });
-  if ($("a11y-reduce-motion")) $("a11y-reduce-motion").checked = Boolean(prefs.reduceMotion);
-  if ($("a11y-high-contrast")) $("a11y-high-contrast").checked = Boolean(prefs.highContrast);
-  if ($("a11y-reading-spacing")) $("a11y-reading-spacing").checked = Boolean(prefs.readingSpacing);
-  if ($("a11y-underline-links")) $("a11y-underline-links").checked = Boolean(prefs.underlineLinks);
+  setSwitchState($("a11y-reduce-motion"), prefs.reduceMotion);
+  setSwitchState($("a11y-high-contrast"), prefs.highContrast);
+  setSwitchState($("a11y-reading-spacing"), prefs.readingSpacing);
+  setSwitchState($("a11y-underline-links"), prefs.underlineLinks);
 }
 
 function renderSettingsStudents() {
@@ -2449,21 +2457,23 @@ function renderSettingsStudents() {
   });
 }
 
-function renderSettingsPanel() {
+function renderSettingsPanel({ preservePasswordMsg = false } = {}) {
   if ($("set-name")) $("set-name").value = userProfile?.name || "";
   if ($("set-email-readonly")) $("set-email-readonly").value = currentUser?.email || "";
-  if ($("set-mailing-list")) $("set-mailing-list").checked = Boolean(userProfile?.onMailingList);
+  setSwitchState($("set-mailing-list"), Boolean(userProfile?.onMailingList));
   renderSettingsStudents();
   syncA11yControlsUI();
 
-  // Show Change Password form for email/password accounts; show helpful note for Google-only accounts
-  const providers = Array.isArray(currentUser?.providerData)
-    ? currentUser.providerData.map((p) => p.providerId)
+  // Show Change Password form if the account has an email/password provider;
+  // show direct "Set Account Password" + reset link option for Google-only accounts.
+  const activeUser = auth?.currentUser || currentUser;
+  const providers = Array.isArray(activeUser?.providerData)
+    ? activeUser.providerData.map((p) => p.providerId)
     : [];
   const isGoogleOnly = providers.length > 0 && !providers.includes("password");
   $("google-password-note")?.classList.toggle("hidden", !isGoogleOnly);
   $("change-password-form")?.classList.toggle("hidden", isGoogleOnly);
-  setMsg("change-password-status", "");
+  if (!preservePasswordMsg) setMsg("change-password-status", "");
 }
 
 $("settings-profile-form").onsubmit = async (e) => {
@@ -2489,9 +2499,12 @@ $("settings-profile-form").onsubmit = async (e) => {
   }
 };
 
-$("set-mailing-list").onchange = async (e) => {
+$("set-mailing-list").onclick = async () => {
   if (!currentUser) return;
-  const optedIn = Boolean(e.target.checked);
+  const btn = $("set-mailing-list");
+  const prev = btn.getAttribute("aria-checked") === "true";
+  const optedIn = !prev;
+  setSwitchState(btn, optedIn);
   userProfile = { ...(userProfile || {}), onMailingList: optedIn };
   try {
     if (!previewMode && db) {
@@ -2499,6 +2512,8 @@ $("set-mailing-list").onchange = async (e) => {
     }
     setMsg("settings-profile-status", optedIn ? "Email updates enabled." : "Email updates turned off.");
   } catch (err) {
+    setSwitchState(btn, prev);
+    userProfile = { ...(userProfile || {}), onMailingList: prev };
     setMsg("settings-profile-status", "Could not save email preference: " + err.message, true);
   }
 };
@@ -2520,7 +2535,12 @@ $("change-password-form").onsubmit = async (e) => {
   const currentPw = $("pw-current").value;
   const newPw = $("pw-new").value;
   const confirmPw = $("pw-confirm").value;
+  const submitBtn = $("pw-submit-btn");
 
+  if (!currentPw) {
+    setMsg("change-password-status", "Please enter your current password.", true);
+    return;
+  }
   if (newPw.length < 6) {
     setMsg("change-password-status", "New password must be at least 6 characters.", true);
     return;
@@ -2539,44 +2559,147 @@ $("change-password-form").onsubmit = async (e) => {
     return;
   }
 
-  setMsg("change-password-status", "Updating password...");
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Updating...";
+  }
+  setMsg("change-password-status", "Verifying current password and updating...");
   try {
     await ensureFirebase();
     if (!auth?.currentUser?.email) {
       throw new Error("Please sign in again to change your password.");
     }
+    if (
+      typeof EmailAuthProvider?.credential !== "function" ||
+      typeof reauthenticateWithCredential !== "function" ||
+      typeof updatePassword !== "function"
+    ) {
+      throw new Error("Firebase password service did not load properly. Please refresh the page and try again.");
+    }
     const credential = EmailAuthProvider.credential(auth.currentUser.email, currentPw);
     await reauthenticateWithCredential(auth.currentUser, credential);
     await updatePassword(auth.currentUser, newPw);
     $("change-password-form").reset();
-    setMsg("change-password-status", "Your password has been updated successfully!");
+    setMsg("change-password-status", "Your password has been updated! Use your new password the next time you sign in.");
   } catch (err) {
     const code = err?.code || "";
     if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
-      setMsg("change-password-status", "Your current password is incorrect. Please try again.", true);
+      setMsg("change-password-status", "Your current password is incorrect. Please check it and try again.", true);
     } else if (code === "auth/weak-password") {
       setMsg("change-password-status", "Please choose a stronger password (at least 6 characters).", true);
     } else if (code === "auth/requires-recent-login") {
       setMsg("change-password-status", "For security, please sign out and sign back in, then try changing your password again.", true);
+    } else if (code === "auth/too-many-requests") {
+      setMsg("change-password-status", "Too many attempts. Please wait a few minutes and try again.", true);
+    } else if (code === "auth/network-request-failed") {
+      setMsg("change-password-status", "Network error while updating password. Please check your connection and try again.", true);
     } else {
       setMsg("change-password-status", (err?.message || "Could not update password.").replace("Firebase: ", ""), true);
+    }
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Update Password";
+    }
+  }
+};
+
+$("set-google-password-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const newPw = $("gpw-new").value;
+  const confirmPw = $("gpw-confirm").value;
+  const submitBtn = $("gpw-submit-btn");
+
+  if (newPw.length < 6) {
+    setMsg("change-password-status", "New password must be at least 6 characters.", true);
+    return;
+  }
+  if (newPw !== confirmPw) {
+    setMsg("change-password-status", "New password and confirmation do not match.", true);
+    return;
+  }
+  if (previewMode) {
+    $("set-google-password-form").reset();
+    setMsg("change-password-status", "Preview Mode: password setup activates when signed into live Firebase Auth.");
+    return;
+  }
+
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Setting Password...";
+  }
+  setMsg("change-password-status", "Setting your account password...");
+  try {
+    await ensureFirebase();
+    if (!auth?.currentUser?.email) {
+      throw new Error("Please sign in again to set a password.");
+    }
+    if (
+      typeof EmailAuthProvider?.credential !== "function" ||
+      typeof linkWithCredential !== "function"
+    ) {
+      throw new Error("Firebase password service did not load properly. Please refresh the page and try again.");
+    }
+    const credential = EmailAuthProvider.credential(auth.currentUser.email, newPw);
+    try {
+      await linkWithCredential(auth.currentUser, credential);
+    } catch (linkErr) {
+      if (linkErr?.code === "auth/requires-recent-login" && typeof reauthenticateWithPopup === "function") {
+        setMsg("change-password-status", "Confirming your Google sign-in for security...");
+        await reauthenticateWithPopup(auth.currentUser, new GoogleAuthProvider());
+        await linkWithCredential(auth.currentUser, credential);
+      } else {
+        throw linkErr;
+      }
+    }
+    try { await auth.currentUser.reload(); } catch { /* ignore */ }
+    currentUser = auth.currentUser;
+    $("set-google-password-form").reset();
+    renderSettingsPanel({ preservePasswordMsg: true });
+    setMsg("change-password-status", "Password added to your account! You can now sign in with either Google or your email & password.");
+  } catch (err) {
+    const code = err?.code || "";
+    if (code === "auth/provider-already-linked") {
+      try { await auth.currentUser?.reload(); } catch { /* ignore */ }
+      currentUser = auth?.currentUser || currentUser;
+      renderSettingsPanel({ preservePasswordMsg: true });
+      setMsg("change-password-status", "This account already has a password. Use the Change Password form above to update it.");
+    } else if (code === "auth/weak-password") {
+      setMsg("change-password-status", "Please choose a stronger password (at least 6 characters).", true);
+    } else if (code === "auth/requires-recent-login") {
+      setMsg("change-password-status", "For security, please sign out, sign back in with Google, and set your password again.", true);
+    } else if (code === "auth/popup-closed-by-user") {
+      setMsg("change-password-status", "Google confirmation was cancelled. Please try again to finish setting your password.", true);
+    } else if (code === "auth/operation-not-allowed") {
+      setMsg("change-password-status", "Email/Password sign-in must be enabled in Firebase Authentication settings first.", true);
+    } else {
+      setMsg("change-password-status", (err?.message || "Could not set account password.").replace("Firebase: ", ""), true);
+    }
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Set Account Password";
     }
   }
 };
 
 $("send-pw-reset-btn").onclick = async () => {
-  const email = currentUser?.email;
+  const email = auth?.currentUser?.email || currentUser?.email;
   if (!email) return;
   if (previewMode) {
     setMsg("change-password-status", "Preview Mode: password setup email sends when signed into live Firebase Auth.");
     return;
   }
+  const btn = $("send-pw-reset-btn");
+  if (btn) btn.disabled = true;
   try {
     await ensureFirebase();
     await sendPasswordResetEmail(auth, email);
-    setMsg("change-password-status", `Password setup link sent to ${email}! Check your inbox.`);
+    setMsg("change-password-status", `Password reset link sent to ${email}! Check your inbox (and spam folder).`);
   } catch (err) {
     setMsg("change-password-status", (err?.message || "Could not send link.").replace("Firebase: ", ""), true);
+  } finally {
+    if (btn) btn.disabled = false;
   }
 };
 
@@ -2588,25 +2711,21 @@ document.querySelectorAll("[data-a11y-size]").forEach((btn) => {
   });
 });
 
-$("a11y-reduce-motion").onchange = (e) => {
-  saveA11yPrefs({ reduceMotion: e.target.checked });
-  setMsg("a11y-status", e.target.checked ? "Calm sky & reduced motion enabled." : "Animations restored.");
-};
+function wireA11ySwitch(id, key, onMsg, offMsg) {
+  const btn = $(id);
+  if (!btn) return;
+  btn.onclick = () => {
+    const next = btn.getAttribute("aria-checked") !== "true";
+    saveA11yPrefs({ [key]: next });
+    syncA11yControlsUI();
+    setMsg("a11y-status", next ? onMsg : offMsg);
+  };
+}
 
-$("a11y-high-contrast").onchange = (e) => {
-  saveA11yPrefs({ highContrast: e.target.checked });
-  setMsg("a11y-status", e.target.checked ? "High contrast mode enabled." : "Standard contrast restored.");
-};
-
-$("a11y-reading-spacing").onchange = (e) => {
-  saveA11yPrefs({ readingSpacing: e.target.checked });
-  setMsg("a11y-status", e.target.checked ? "Dyslexia-friendly reading spacing enabled." : "Standard text spacing restored.");
-};
-
-$("a11y-underline-links").onchange = (e) => {
-  saveA11yPrefs({ underlineLinks: e.target.checked });
-  setMsg("a11y-status", e.target.checked ? "All links underlined." : "Default link styling restored.");
-};
+wireA11ySwitch("a11y-reduce-motion", "reduceMotion", "Calm sky & reduced motion enabled.", "Animations restored.");
+wireA11ySwitch("a11y-high-contrast", "highContrast", "High contrast mode enabled.", "Standard contrast restored.");
+wireA11ySwitch("a11y-reading-spacing", "readingSpacing", "Dyslexia-friendly reading spacing enabled.", "Standard text spacing restored.");
+wireA11ySwitch("a11y-underline-links", "underlineLinks", "All links underlined.", "Default link styling restored.");
 
 $("a11y-reset-btn").onclick = () => {
   resetA11yPrefs();

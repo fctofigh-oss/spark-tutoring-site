@@ -345,10 +345,10 @@
               <strong>Session &amp; Workshop Email Updates</strong>
               <span>Get notified when new workshops or extra Saturday tutoring spots open up.</span>
             </div>
-            <label class="toggle-switch" aria-label="Toggle session and workshop email updates">
-              <input id="set-mailing-list" type="checkbox">
-              <span class="toggle-track" aria-hidden="true"></span>
-            </label>
+            <button id="set-mailing-list" class="a11y-switch" type="button" role="switch" aria-checked="false" aria-label="Session and workshop email updates">
+              <span class="a11y-switch-track" aria-hidden="true"><span class="a11y-switch-thumb"></span></span>
+              <span class="a11y-switch-label">Off</span>
+            </button>
           </div>
 
           <div style="margin-top:20px;padding-top:18px;border-top:1px solid var(--line);">
@@ -393,11 +393,34 @@
         <!-- Change Password & Security -->
         <div class="portal-card">
           <h3>Password &amp; Security</h3>
-          <p class="admin-help">Update your account password anytime.</p>
+          <p class="admin-help">Change your password anytime. For security, changing an existing password requires your current password.</p>
 
-          <div id="google-password-note" class="settings-note-box hidden">
-            <p style="margin:0 0 12px;">You signed in with <strong>Google</strong>, so your password is managed through your Google Account. If you’d also like to set up an email/password login for this address, we can send a password setup link to your inbox.</p>
-            <button id="send-pw-reset-btn" class="btn btn-outline btn-sm" type="button">Email Password Setup Link</button>
+          <div id="google-password-note" class="hidden">
+            <div class="settings-note-box" style="margin-bottom:16px;">
+              You signed in with <strong>Google</strong>. You can keep using Google Sign-In, or set a password below if you’d also like to sign in with your email and password.
+            </div>
+            <form id="set-google-password-form">
+              <div class="portal-row">
+                <div>
+                  <label for="gpw-new">New Password</label>
+                  <div class="password-wrap">
+                    <input id="gpw-new" type="password" autocomplete="new-password" minlength="6" placeholder="At least 6 characters" required>
+                    <button class="password-toggle" type="button" data-toggle-password="gpw-new" aria-label="Show new password">Show</button>
+                  </div>
+                </div>
+                <div>
+                  <label for="gpw-confirm">Confirm New Password</label>
+                  <div class="password-wrap">
+                    <input id="gpw-confirm" type="password" autocomplete="new-password" minlength="6" placeholder="Re-enter new password" required>
+                    <button class="password-toggle" type="button" data-toggle-password="gpw-confirm" aria-label="Show confirm password">Show</button>
+                  </div>
+                </div>
+              </div>
+              <div class="inline-actions" style="margin-top:16px;">
+                <button id="gpw-submit-btn" class="btn" type="submit">Set Account Password</button>
+                <button id="send-pw-reset-btn" class="btn btn-outline btn-sm" type="button">Email Reset Link Instead</button>
+              </div>
+            </form>
           </div>
 
           <form id="change-password-form">
@@ -425,7 +448,7 @@
               </div>
             </div>
             <div style="margin-top:16px;">
-              <button class="btn" type="submit">Update Password</button>
+              <button id="pw-submit-btn" class="btn" type="submit">Update Password</button>
             </div>
           </form>
           <div id="change-password-status" class="msg" role="status" aria-live="polite"></div>
@@ -437,7 +460,7 @@
             <h3>Accessibility &amp; Display</h3>
             <button id="a11y-reset-btn" class="btn btn-outline btn-sm" type="button">Reset Defaults</button>
           </div>
-          <p class="admin-help">Personalize how Spark Tutoring looks and moves on this device. Your preferences apply immediately across every page.</p>
+          <p class="admin-help">Personalize how Spark Tutoring looks and moves on this device. Your preferences save automatically across every page.</p>
 
           <div class="setting-row">
             <div class="setting-row-info">
@@ -454,12 +477,12 @@
           <div class="setting-row">
             <div class="setting-row-info">
               <strong>Reduce Motion &amp; Calm Sky</strong>
-              <span>Turn off the 3D animated star, galaxy movement, and transitions for a still background.</span>
+              <span>Pause the 3D animated star, galaxy movement, and transitions for a still background.</span>
             </div>
-            <label class="toggle-switch" aria-label="Reduce motion and animations">
-              <input id="a11y-reduce-motion" type="checkbox">
-              <span class="toggle-track" aria-hidden="true"></span>
-            </label>
+            <button id="a11y-reduce-motion" class="a11y-switch" type="button" role="switch" aria-checked="false" aria-label="Reduce motion and calm sky">
+              <span class="a11y-switch-track" aria-hidden="true"><span class="a11y-switch-thumb"></span></span>
+              <span class="a11y-switch-label">Off</span>
+            </button>
           </div>
 
           <div class="setting-row">
@@ -467,10 +490,10 @@
               <strong>High Contrast Mode</strong>
               <span>Boost text brightness, card borders, and keyboard focus outlines for maximum readability.</span>
             </div>
-            <label class="toggle-switch" aria-label="Enable high contrast mode">
-              <input id="a11y-high-contrast" type="checkbox">
-              <span class="toggle-track" aria-hidden="true"></span>
-            </label>
+            <button id="a11y-high-contrast" class="a11y-switch" type="button" role="switch" aria-checked="false" aria-label="High contrast mode">
+              <span class="a11y-switch-track" aria-hidden="true"><span class="a11y-switch-thumb"></span></span>
+              <span class="a11y-switch-label">Off</span>
+            </button>
           </div>
 
           <div class="setting-row">
@@ -478,10 +501,10 @@
               <strong>Dyslexia-Friendly Reading Spacing</strong>
               <span>Increase letter spacing, word spacing, and line height to make paragraphs easier to scan.</span>
             </div>
-            <label class="toggle-switch" aria-label="Enable dyslexia-friendly reading spacing">
-              <input id="a11y-reading-spacing" type="checkbox">
-              <span class="toggle-track" aria-hidden="true"></span>
-            </label>
+            <button id="a11y-reading-spacing" class="a11y-switch" type="button" role="switch" aria-checked="false" aria-label="Dyslexia-friendly reading spacing">
+              <span class="a11y-switch-track" aria-hidden="true"><span class="a11y-switch-thumb"></span></span>
+              <span class="a11y-switch-label">Off</span>
+            </button>
           </div>
 
           <div class="setting-row">
@@ -489,10 +512,10 @@
               <strong>Always Underline Links</strong>
               <span>Underline every link on the site so links never rely on color alone.</span>
             </div>
-            <label class="toggle-switch" aria-label="Always underline links">
-              <input id="a11y-underline-links" type="checkbox">
-              <span class="toggle-track" aria-hidden="true"></span>
-            </label>
+            <button id="a11y-underline-links" class="a11y-switch" type="button" role="switch" aria-checked="false" aria-label="Always underline links">
+              <span class="a11y-switch-track" aria-hidden="true"><span class="a11y-switch-thumb"></span></span>
+              <span class="a11y-switch-label">Off</span>
+            </button>
           </div>
 
           <div id="a11y-status" class="msg" role="status" aria-live="polite"></div>
