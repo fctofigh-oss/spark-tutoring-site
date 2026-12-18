@@ -168,7 +168,7 @@ export function renderPortalHeader(user) {
       window.dispatchEvent(new CustomEvent('spark:signout'));
     } else {
       setPortalUser(null);
-      window.location.href = '/account#login';
+      window.location.href = '/account#signout';
     }
   }, { signal });
 }

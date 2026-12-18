@@ -771,16 +771,30 @@ window.addEventListener("spark:open-tab", (e) => {
   }
 });
 
-window.addEventListener("spark:signout", async () => {
+async function performSignOut() {
   if (previewMode) {
     showPreviewSignInView();
     return;
   }
-  if (auth && signOut) {
-    await signOut(auth);
-  }
+  currentUser = null;
+  userProfile = null;
+  savedStudents = [];
   setPortalUser(null);
-});
+  $("dashboard-view").classList.add("hidden");
+  $("auth-view").classList.remove("hidden");
+  try {
+    await ensureFirebase();
+    if (auth && signOut) {
+      await signOut(auth);
+    }
+  } catch { /* ignore */ }
+  if (window.location.hash === "#signout") {
+    history.replaceState(null, "", window.location.pathname);
+  }
+  setMsg("auth-status", "You have been signed out.");
+}
+
+window.addEventListener("spark:signout", performSignOut);
 
 // ---------- Google Sign-In ----------
 $("google-signin-btn").onclick = async () => {
@@ -889,14 +903,7 @@ $("reset-btn").onclick = async () => {
   } catch (err) { setMsg("auth-status", err.message.replace("Firebase: ", ""), true); }
 };
 
-$("logout-btn").onclick = async () => {
-  if (previewMode) {
-    showPreviewSignInView();
-    return;
-  }
-  if (auth && signOut) await signOut(auth);
-  setPortalUser(null);
-};
+$("logout-btn").onclick = performSignOut;
 
 // ---------- Load site config, weekly Saturdays, workshops, team & photos ----------
 async function loadPublicConfig() {
@@ -2401,8 +2408,14 @@ if (PAUSE_AUTH_FOR_PREVIEW) {
   // Live Firebase Auth mode
   $("auth-preview-banner")?.classList.add("hidden");
   $("preview-banner")?.classList.add("hidden");
-  initFirebase().then((ok) => {
+  initFirebase().then(async (ok) => {
     if (!ok || !auth) return;
+    if (window.location.hash === "#signout") {
+      try { await signOut(auth); } catch { /* ignore */ }
+      setPortalUser(null);
+      history.replaceState(null, "", window.location.pathname);
+      setMsg("auth-status", "You have been signed out.");
+    }
     loadPublicConfig();
 
     onAuthStateChanged(auth, async (user) => {
