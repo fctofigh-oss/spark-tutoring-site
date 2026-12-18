@@ -15,7 +15,12 @@ function avatarHtml(user, cls) {
 
 export function getPortalUser() {
   try {
-    return JSON.parse(localStorage.getItem(PORTAL_USER_KEY) || 'null');
+    const parsed = JSON.parse(localStorage.getItem(PORTAL_USER_KEY) || 'null');
+    if (parsed && parsed.preview) {
+      localStorage.removeItem(PORTAL_USER_KEY);
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }

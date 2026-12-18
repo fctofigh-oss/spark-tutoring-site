@@ -1,7 +1,7 @@
 import { setPortalUser } from './_portal-header.js';
 
-// Toggle this flag to false when ready to require live Firebase Auth sign-in again
-const PAUSE_AUTH_FOR_PREVIEW = true;
+// Toggle this flag to true only when previewing the dashboard without Firebase Auth
+const PAUSE_AUTH_FOR_PREVIEW = false;
 
 const FIREBASE_VER = "13.5.1";
 const firebaseConfig = {
@@ -2399,6 +2399,8 @@ if (PAUSE_AUTH_FOR_PREVIEW) {
   }
 } else {
   // Live Firebase Auth mode
+  $("auth-preview-banner")?.classList.add("hidden");
+  $("preview-banner")?.classList.add("hidden");
   initFirebase().then((ok) => {
     if (!ok || !auth) return;
     loadPublicConfig();
@@ -2416,6 +2418,8 @@ if (PAUSE_AUTH_FOR_PREVIEW) {
           ? snap.data()
           : (userProfile || { name: user.displayName || "Parent", email: user.email || "", photoURL: user.photoURL || "", role: "parent" });
         const displayName = userProfile.name || user.displayName || "Parent";
+        const isAdmin = userProfile.role === "admin" || (user.email || "").toLowerCase() === "fctofigh@gmail.com";
+        if (isAdmin) userProfile.role = "admin";
         $("user-name").textContent = displayName;
 
         setPortalUser({
@@ -2429,7 +2433,6 @@ if (PAUSE_AUTH_FOR_PREVIEW) {
         hydrateSavedStudentsFromProfile();
         await seedSavedStudentsFromPastBookings();
 
-        const isAdmin = userProfile.role === "admin";
         $("admin-badge").classList.toggle("hidden", !isAdmin);
         $("nav-admin").classList.toggle("hidden", !isAdmin);
         await loadScheduleAndWorkshops();
