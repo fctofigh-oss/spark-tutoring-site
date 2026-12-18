@@ -105,7 +105,7 @@ let allWorkshops = [];
 let allTeamMembers = [];
 let allGalleryPhotos = [];
 let allSatRequests = [];
-let pendingBooking = null; // { mode: 'tutoring', date, time } | { mode: 'workshop', workshop }
+let pendingBooking = null; // { mode: 'workshop', workshop }
 let latestMailingList = [];
 let activeEmailFilter = "all"; // 'all' | 'signed_up' | 'waitlist'
 let currentDayMyCount = 0;
@@ -626,20 +626,6 @@ document.querySelectorAll("[data-switch-tab]").forEach((btn) => {
   btn.addEventListener("click", () => setAuthMode(btn.dataset.switchTab));
 });
 
-// If already on /account, clicking the header CTA switches to Sign Up (when logged out) or Weekly Sessions (when signed in)
-document.querySelectorAll(".header-cta, .nav-cta-mobile").forEach((link) => {
-  link.addEventListener("click", (e) => {
-    if (window.location.pathname.replace(/\/+$/, "") === "/account" || window.location.pathname.endsWith("/account.html")) {
-      e.preventDefault();
-      if (!$("auth-view").classList.contains("hidden")) {
-        setAuthMode("signup");
-        $("signup-name")?.focus();
-      } else {
-        showTab("book");
-      }
-    }
-  });
-});
 if (window.location.hash === "#signup" || new URLSearchParams(window.location.search).get("tab") === "signup") {
   setAuthMode("signup");
 }
@@ -655,20 +641,33 @@ document.querySelectorAll("[data-toggle-password]").forEach((btn) => {
   });
 });
 
-// ---------- Dashboard tabs ----------
-function showTab(name) {
-  ["book", "workshops", "sat", "mine", "settings", "admin"].forEach((t) => {
-    const isActive = t === name;
-    $("nav-" + t).classList.toggle("active", isActive);
-    $("nav-" + t).setAttribute("aria-selected", String(isActive));
-    $("panel-" + t).classList.toggle("hidden", !isActive);
+// ---------- Dashboard: every family section on one page, plus the admin view ----------
+const FAMILY_SECTIONS = ["mine", "book", "workshops", "students", "sat", "settings"];
+let spyPausedUntil = 0;
+
+function setActiveNav(name) {
+  [...FAMILY_SECTIONS, "admin"].forEach((t) => {
+    const on = t === name;
+    $("nav-" + t).classList.toggle("active", on);
+    if (on) $("nav-" + t).setAttribute("aria-current", "true");
+    else $("nav-" + t).removeAttribute("aria-current");
   });
-  if (name !== "book") clearSelectedSlots();
-  if (name === "workshops") renderWorkshops();
-  if (name === "sat") renderMySatRequests();
-  if (name === "mine") loadMyBookings();
-  if (name === "settings") renderSettingsPanel();
-  if (name === "admin") {
+  // keep the active pill in view when the menu scrolls sideways on phones
+  const nav = document.querySelector(".fam-nav");
+  const btn = $("nav-" + name);
+  if (nav && btn && nav.scrollWidth > nav.clientWidth) {
+    nav.scrollTo({ left: btn.offsetLeft - (nav.clientWidth - btn.offsetWidth) / 2 });
+  }
+}
+
+function showTab(name, { scroll = true } = {}) {
+  const admin = name === "admin";
+  if (admin && userProfile?.role !== "admin") return;
+  $("family-view").classList.toggle("hidden", admin);
+  $("panel-admin").classList.toggle("hidden", !admin);
+  setActiveNav(name);
+  if (admin) {
+    clearSelectedSlots();
     renderAdminLockControls();
     loadAdminRoster();
     renderAdminWorkshops();
@@ -677,14 +676,69 @@ function showTab(name) {
     renderAdminTeamList();
     renderAdminPhotosList();
   }
+  if (!scroll) return;
+  spyPausedUntil = Date.now() + 900;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("a11y-reduce-motion");
+  const target = name === "mine" || admin ? $("dashboard-view") : $("panel-" + name);
+  target.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
 }
-$("nav-book").onclick = () => showTab("book");
-$("nav-workshops").onclick = () => showTab("workshops");
-$("nav-sat").onclick = () => showTab("sat");
-$("nav-mine").onclick = () => showTab("mine");
-$("nav-settings").onclick = () => showTab("settings");
-$("nav-admin").onclick = () => showTab("admin");
-$("view-workshops-btn").onclick = () => showTab("workshops");
+[...FAMILY_SECTIONS, "admin"].forEach((t) => {
+  $("nav-" + t).onclick = () => {
+    history.replaceState(null, "", "#" + t);
+    showTab(t);
+  };
+});
+
+// Highlight the section being read
+let spyQueued = false;
+window.addEventListener("scroll", () => {
+  if (spyQueued) return;
+  spyQueued = true;
+  requestAnimationFrame(() => {
+    spyQueued = false;
+    if (Date.now() < spyPausedUntil || $("dashboard-view").classList.contains("hidden") || $("family-view").classList.contains("hidden")) return;
+    const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+    let current = FAMILY_SECTIONS[0];
+    FAMILY_SECTIONS.forEach((t) => {
+      if ($("panel-" + t).getBoundingClientRect().top < window.innerHeight * 0.4) current = t;
+    });
+    if (atEnd) current = FAMILY_SECTIONS[FAMILY_SECTIONS.length - 1];
+    if (!$("nav-" + current).classList.contains("active")) setActiveNav(current);
+  });
+}, { passive: true });
+
+// First click asks, second click acts
+function confirmTwice(btn, question, action) {
+  btn.onclick = async () => {
+    const label = btn.dataset.label || btn.textContent;
+    btn.dataset.label = label;
+    if (btn.dataset.armed !== "1") {
+      btn.dataset.armed = "1";
+      btn.textContent = question;
+      setTimeout(() => {
+        if (btn.isConnected && btn.dataset.armed === "1" && !btn.disabled) {
+          btn.dataset.armed = "";
+          btn.textContent = label;
+        }
+      }, 4500);
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = "Cancelling…";
+    try {
+      await action();
+    } catch {
+      btn.disabled = false;
+      btn.dataset.armed = "";
+      btn.textContent = label;
+      showCancelError(btn);
+    }
+  };
+}
+function showCancelError(btn) {
+  const box = btn.closest("#my-sat-list") ? "portal-sat-status" : "mine-status";
+  setMsg(box, "That couldn’t be cancelled right now. Please try again, or email Fctofigh@gmail.com.", true);
+}
 
 // Admin sub-tabs (Sessions, Workshops, SAT Requests, Mailing List & Emails, Team, Photos)
 function showAdminTab(name) {
@@ -766,9 +820,7 @@ async function enterPreviewDashboard(role = previewRole) {
   $("admin-badge").classList.toggle("hidden", !isAdmin);
   $("nav-admin").classList.toggle("hidden", !isAdmin);
   $("toggle-preview-role-btn").textContent = isAdmin ? "Switch to Parent View" : "Switch to Admin View";
-  if (!isAdmin && !$("panel-admin").classList.contains("hidden")) {
-    showTab("book");
-  }
+  if (!isAdmin && !$("panel-admin").classList.contains("hidden")) showTab("mine");
 
   syncPortalHeaderUser();
 
@@ -796,11 +848,7 @@ $("back-to-preview-btn").onclick = () => enterPreviewDashboard(previewRole);
 
 function openRequestedHashTab() {
   const h = window.location.hash.replace(/^#/, "");
-  if (h === "book" || h === "workshops" || h === "sat" || h === "mine" || h === "settings") {
-    showTab(h);
-  } else if (h === "admin" && userProfile?.role === "admin") {
-    showTab("admin");
-  }
+  if (FAMILY_SECTIONS.includes(h) || h === "admin") showTab(h);
 }
 
 window.addEventListener("hashchange", () => {
@@ -1061,7 +1109,6 @@ async function loadScheduleAndWorkshops() {
 
   const upcomingSats = allSaturdays.filter((s) => s.date >= closestSat);
 
-  const prevDate = $("date-select").value;
   const prevAdminDate = $("admin-date-select").value;
   const prevCustomizeDate = $("admin-date").value;
 
@@ -1076,11 +1123,10 @@ async function loadScheduleAndWorkshops() {
       return `<option value="${esc(s.date)}">${esc(formatDateLabel(s.date))}${tag}${suffix}</option>`;
     }).join("");
   };
-  fillSelect($("date-select"), upcomingSats, false);
+  fillSelect($("date-select"), upcomingSats.slice(0, 1), false); // families book this Saturday only
   fillSelect($("admin-date"), upcomingSats, true);
   fillSelect($("admin-date-select"), allSaturdays, true);
 
-  $("date-select").value = (prevDate && upcomingSats.some((s) => s.date === prevDate)) ? prevDate : closestSat;
   $("admin-date").value = (prevCustomizeDate && upcomingSats.some((s) => s.date === prevCustomizeDate)) ? prevCustomizeDate : closestSat;
   $("admin-date-select").value = (prevAdminDate && allSaturdays.some((s) => s.date === prevAdminDate)) ? prevAdminDate : closestSat;
   loadAdminDayFormForDate($("admin-date").value);
@@ -1092,9 +1138,9 @@ async function loadScheduleAndWorkshops() {
   allWorkshops = workshops;
   updateOpenWorkshopsIndicators();
 
-  await renderSlots();
-  await renderWorkshops();
+  await Promise.all([renderSlots(), renderWorkshops(), loadMyBookings()]);
   renderMySatRequests();
+  renderSettingsPanel();
   if (userProfile?.role === "admin") {
     renderAdminLockControls();
     await loadAdminRoster();
@@ -1295,7 +1341,7 @@ if ($("unlock-code-form")) {
     $("unlock-code-input").value = "";
     setMsg("unlock-code-status", "");
     await renderSlots();
-    setMsg("book-status", "Early access unlocked! You can now reserve a session below.");
+    setMsg("book-status", "Early access unlocked! You can now pick a time below.");
   };
 }
 
@@ -1303,18 +1349,8 @@ function updateOpenWorkshopsIndicators() {
   const today = toYMD(new Date());
   const openList = allWorkshops.filter((w) => w.open !== false && (!w.date || w.date >= today));
   const countEl = $("workshops-count");
-  const banner = $("open-workshops-banner");
-  if (openList.length > 0) {
-    countEl.textContent = String(openList.length);
-    countEl.classList.remove("hidden");
-    banner.classList.remove("hidden");
-    $("open-workshops-summary").textContent = openList.length === 1
-      ? `${openList[0].title} (${formatDateLabel(openList[0].date)} · ${openList[0].time})`
-      : `${openList.length} workshops are currently open for registration.`;
-  } else {
-    countEl.classList.add("hidden");
-    banner.classList.add("hidden");
-  }
+  countEl.textContent = String(openList.length);
+  countEl.classList.toggle("hidden", openList.length === 0);
 }
 
 // Active tutoring bookings for a given Saturday (includes weekly recurring bookings)
@@ -1339,6 +1375,18 @@ async function getActiveTutoringBookingsForDate(date) {
     }
     return b.date === date;
   });
+}
+
+// "1:30 PM" -> "13:30"
+function to24h(label) {
+  const [h, m] = label.replace(" PM", "").split(":");
+  return `${Number(h) + 12}:${m}`;
+}
+
+function slotHasStarted(date, label) {
+  const dt = parseYMD(date);
+  const [h, m] = to24h(label).split(":").map(Number);
+  return Boolean(dt) && Date.now() >= new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), h, m).getTime();
 }
 
 let selectedSlots = new Set();
@@ -1427,11 +1475,7 @@ if ($("book-selected-btn")) {
       setMsg("book-status", `You can book up to ${MAX_PER_DAY} slots for ${formatDateLabel(date)}.`, true);
       return;
     }
-    try {
-      sessionStorage.setItem("spark_pending_reserve", JSON.stringify({ date, times }));
-    } catch { /* ignore */ }
-    const url = `/reserve?date=${encodeURIComponent(date)}&times=${encodeURIComponent(times.join(","))}`;
-    window.location.href = url;
+    window.location.href = `/book?times=${times.map(to24h).join(",")}`;
   };
 }
 
@@ -1459,10 +1503,12 @@ async function renderSlots() {
     return;
   }
 
+  saturdaySpots = null;
   $("book-location-display").textContent = formatLocationLine(session.location);
+  $("book-date-line").textContent = `${longDate(date)}, 1:00–5:00 PM. Pick up to ${MAX_PER_DAY} half-hour blocks.`;
 
   if (session.closed) {
-    container.innerHTML = "<p style='color:var(--muted);'>No tutoring session is scheduled for this Saturday. Please choose another Saturday above.</p>";
+    container.innerHTML = "<p style='color:var(--muted);'>There’s no tutoring session this Saturday. Please check back next week.</p>";
     return;
   }
 
@@ -1501,12 +1547,13 @@ async function renderSlots() {
     const cap = Number(session.slots?.[time] ?? siteConfig.defaultCapacity ?? 4);
     const slotBookings = bookings.filter((b) => b.time === time);
     const taken = slotBookings.length;
-    const left = Math.max(0, cap - taken);
+    const started = slotHasStarted(date, time);
+    const left = started ? 0 : Math.max(0, cap - taken);
     totalLeft += left;
 
     const mySlotBooking = slotBookings.find((b) => b.userId === currentUser.uid);
     const parentNames = [...new Set(slotBookings.map((b) => (b.parentName || "").trim()).filter(Boolean))];
-    const parentsHtml = parentNames.length
+    const parentsHtml = isAdmin && parentNames.length
       ? `<div class="slot-parents"><strong>${parentNames.length === 1 ? "Parent" : "Parents"}:</strong> ${esc(parentNames.join(", "))}</div>`
       : "";
 
@@ -1516,14 +1563,15 @@ async function renderSlots() {
     card.innerHTML = `
       <div>
         <div class="slot-time">${esc(time)}</div>
-        <div class="slot-spots">${left} of ${cap} spots left${mySlotBooking ? " · You're booked" : ""}</div>
+        <div class="slot-spots">${started ? "Already started" : left === 0 ? "No spots left" : `${left} of ${cap} spots left`}</div>
+        ${mySlotBooking ? `<div class="slot-mine">You’re booked</div>` : ""}
         ${parentsHtml}
       </div>
     `;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = left === 0 ? "btn btn-sm slot-select-btn" : "btn btn-outline btn-sm slot-select-btn";
-    btn.textContent = left === 0 ? "Full" : "Select";
+    btn.textContent = started ? "Started" : left === 0 ? "Full" : "Select";
     btn.disabled = left === 0;
 
     if (left > 0) {
@@ -1579,7 +1627,9 @@ async function renderSlots() {
     container.appendChild(card);
   });
 
-  if (totalLeft === 0) {
+  saturdaySpots = totalLeft;
+  renderOverview();
+  if (totalLeft === 0 && !slotHasStarted(date, TIME_SLOTS[TIME_SLOTS.length - 1])) {
     waitlistBox.classList.remove("hidden");
     $("wl-name").value = userProfile?.name || "";
     $("wl-email").value = currentUser?.email || "";
@@ -1633,7 +1683,7 @@ async function renderWorkshops() {
   const openWorkshops = allWorkshops.filter((w) => w.open !== false && (!w.date || w.date >= today));
 
   if (!openWorkshops.length) {
-    container.innerHTML = "<p style='color:var(--muted);'>No open workshops right now. Check back soon or reserve a weekly Saturday tutoring session!</p>";
+    container.innerHTML = "<p class='fam-empty'>No workshops are open right now. New ones show up here as soon as they’re announced.</p>";
     return;
   }
 
@@ -1695,42 +1745,12 @@ function prefillStudentFields() {
   }
 }
 
-function openTutoringModal(date, timeOrTimes) {
-  const session = allSaturdays.find((s) => s.date === date);
-  if (isSessionLockedForCurrentUser(session)) {
-    renderSlots();
-    return;
-  }
-  const times = (Array.isArray(timeOrTimes) ? timeOrTimes : [timeOrTimes])
-    .filter(Boolean)
-    .sort((a, b) => TIME_SLOTS.indexOf(a) - TIME_SLOTS.indexOf(b));
-  if (!times.length) return;
-
-  pendingBooking = { mode: "tutoring", date, times };
-  const label = times.length === 1
-    ? `${formatDateLabel(date)} at ${times[0]}`
-    : `${formatDateLabel(date)} · ${times.join(", ")}`;
-  $("modal-title").innerHTML = `Book <span id="modal-slot-label">${esc(label)}</span>`;
-  $("modal-sub").textContent = `Location: ${formatLocationLine(session?.location || "")}`;
-  $("b-subject-wrap").classList.remove("hidden");
-  $("b-subject").required = true;
-  $("b-recurring-wrap").classList.remove("hidden");
-  $("modal-submit-btn").textContent = times.length === 1 ? "Confirm Booking" : `Confirm Booking (${times.length} Spots)`;
-  $("book-form").reset();
-  $("b-recurring").checked = true;
-  prefillStudentFields();
-  setMsg("modal-error", "");
-  $("book-modal").classList.remove("hidden");
-  ($("b-student").value ? $("b-note") : $("b-student")).focus();
-}
-
 function openWorkshopModal(workshop) {
   pendingBooking = { mode: "workshop", workshop };
   $("modal-title").innerHTML = `Register: <span id="modal-slot-label">${esc(workshop.title)}</span>`;
   $("modal-sub").textContent = `${formatDateLabel(workshop.date)} · ${workshop.time} · ${workshop.location || siteConfig.locationName}`;
   $("b-subject-wrap").classList.add("hidden");
   $("b-subject").required = false;
-  $("b-recurring-wrap").classList.add("hidden");
   $("modal-submit-btn").textContent = "Confirm Registration";
   $("book-form").reset();
   prefillStudentFields();
@@ -1756,67 +1776,10 @@ $("book-form").onsubmit = async (e) => {
   if (!pendingBooking) return;
   const studentName = $("b-student").value.trim();
   const grade = $("b-grade").value;
-  const subject = $("b-subject").value;
   const note = $("b-note").value.trim();
   if (!studentName) return;
 
-  if (pendingBooking.mode === "tutoring") {
-    const { date, times } = pendingBooking;
-    const slotList = Array.isArray(times) ? times : [pendingBooking.time].filter(Boolean);
-    const recurring = $("b-recurring").checked;
-    try {
-      const session = allSaturdays.find((s) => s.date === date);
-      if (isSessionLockedForCurrentUser(session)) {
-        setMsg("modal-error", "This session requires a 4-digit early access code to book.", true);
-        return;
-      }
-      const active = await getActiveTutoringBookingsForDate(date);
-      const myCount = active.filter((b) => b.userId === currentUser.uid).length;
-      if (myCount + slotList.length > MAX_PER_DAY) {
-        setMsg("modal-error", `You've reached the maximum of ${MAX_PER_DAY} slots for this Saturday.`, true);
-        return;
-      }
-      for (const time of slotList) {
-        const cap = Number(session?.slots?.[time] ?? siteConfig.defaultCapacity ?? 4);
-        const taken = active.filter((b) => b.time === time).length;
-        if (taken >= cap) {
-          setMsg("modal-error", `Sorry, the ${time} slot just filled up. Please pick another time.`, true);
-          return;
-        }
-      }
-
-      await Promise.all(slotList.map((time) => dbAddBookingDoc({
-        type: "tutoring",
-        userId: currentUser.uid,
-        parentName: userProfile.name,
-        parentEmail: currentUser.email,
-        date,
-        startDate: date,
-        time,
-        recurring,
-        studentName,
-        grade,
-        subject,
-        note
-      })));
-      await saveStudentPreference({ name: studentName, grade, subject });
-      await syncWaitlistTagForEmail(currentUser.email);
-      closeModal();
-      const timeSummary = slotList.join(", ");
-      await renderSlots();
-      setMsg("book-status", recurring
-        ? `Booked ${studentName} for every Saturday at ${timeSummary} (starting ${formatDateLabel(date)})!`
-        : `Booked ${studentName} for ${formatDateLabel(date)} at ${timeSummary}!`
-      );
-      await refreshMyBookingStatus();
-      if (userProfile?.role === "admin") {
-        await loadAdminRoster();
-        await loadAdminMailingList();
-      }
-    } catch (err) {
-      setMsg("modal-error", "Could not book: " + err.message, true);
-    }
-  } else if (pendingBooking.mode === "workshop") {
+  if (pendingBooking.mode === "workshop") {
     const { workshop } = pendingBooking;
     try {
       const allWs = await dbGetBookingsByField("type", "workshop");
@@ -1843,6 +1806,7 @@ $("book-form").onsubmit = async (e) => {
       await saveStudentPreference({ name: studentName, grade, subject: savedStudents[0]?.subject || "Math" });
       await syncWaitlistTagForEmail(currentUser.email);
       closeModal();
+      await loadMyBookings();
       setMsg("workshop-status", `Registered ${studentName} for "${workshop.title}"!`);
       await renderWorkshops();
       await refreshMyBookingStatus();
@@ -1883,71 +1847,162 @@ async function syncWaitlistTagForEmail(rawEmail) {
   } catch { /* non-blocking if user lacks collection-wide read */ }
 }
 
-// ---------- My Bookings ----------
-async function loadMyBookings() {
-  const list = (await dbGetBookingsByField("userId", currentUser.uid))
-    .filter((b) => b.type !== "mailing_list" && b.type !== "sat_request");
-  list.sort((a, b) => (a.date || "").localeCompare(b.date || "") || TIME_SLOTS.indexOf(a.time) - TIME_SLOTS.indexOf(b.time));
+// ---------- Overview: next session, numbers at a glance, and the bookings list ----------
+let myBookings = [];
+let bookingsFailed = false;
+let saturdaySpots = null; // open spots this Saturday, or null when closed/locked
 
-  const today = toYMD(new Date());
-  currentUserHasBookings = list.some((b) => b.recurring || !b.date || b.date >= today);
-  syncPortalHeaderUser();
-
-  if (!list.length) {
-    $("mine-container").innerHTML = `
-      <p style="color:var(--muted);margin-bottom:14px;">You don't have any sessions booked yet.</p>
-      <a class="btn btn-sm" href="/book">Book a Session</a>
-    `;
-    return;
-  }
-  $("mine-container").innerHTML = `
-    <table>
-      <thead><tr><th>Schedule</th><th>Time</th><th>Parent</th><th>Student</th><th>Details</th><th></th></tr></thead>
-      <tbody>
-        ${list.map((b) => {
-          const isWorkshop = b.type === "workshop";
-          const schedCell = isWorkshop
-            ? `${esc(formatDateLabel(b.date))}<br><span class="badge-workshop">Workshop</span>`
-            : b.recurring
-              ? `<span class="badge-soft">Every Saturday</span><br><span style="font-size:12px;color:var(--muted);">From ${esc(formatDateLabel(b.startDate || b.date))}</span>`
-              : `${esc(formatDateLabel(b.date))}`;
-          const detailsCell = isWorkshop
-            ? `<strong>${esc(b.workshopTitle || "Workshop")}</strong><br><span style="font-size:12px;color:var(--muted);">${esc(b.location || "")}</span>`
-            : `${esc(b.subject || "STEM+")}${b.note ? ` — ${esc(b.note)}` : ""}`;
-          return `
-            <tr>
-              <td>${schedCell}</td>
-              <td><strong>${esc(b.time)}</strong></td>
-              <td><strong>${esc(b.parentName || userProfile?.name || "Parent")}</strong></td>
-              <td>${esc(b.studentName)} (Gr. ${esc(b.grade)})</td>
-              <td>${detailsCell}</td>
-              <td><button class="btn btn-danger btn-sm" data-cancel="${esc(b.id)}" data-recurring="${b.recurring ? "1" : "0"}">${b.recurring ? "Cancel Weekly" : "Cancel"}</button></td>
-            </tr>
-          `;
-        }).join("")}
-      </tbody>
-    </table>
-  `;
-  $("mine-container").querySelectorAll("[data-cancel]").forEach((btn) => {
-    btn.onclick = async () => {
-      const msg = btn.dataset.recurring === "1"
-        ? "Cancel your weekly recurring tutoring spot?"
-        : "Cancel this booking?";
-      if (!confirm(msg)) return;
-      await dbDeleteBookingDoc(btn.dataset.cancel);
-      await syncWaitlistTagForEmail(currentUser.email);
-      await loadMyBookings();
-      await renderSlots();
-      await renderWorkshops();
-      if (userProfile?.role === "admin") {
-        await loadAdminRoster();
-        await loadAdminMailingList();
-      }
-    };
-  });
+function longDate(ymd) {
+  const dt = parseYMD(ymd);
+  return dt ? dt.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) : ymd || "";
 }
 
-// ---------- ADMIN: Open & Manage Workshops ----------
+// Older "every Saturday" bookings count toward the coming Saturday until they're cancelled
+const nextDateOf = (b) => {
+  const sat = toYMD(getClosestUpcomingSaturday());
+  return b.recurring ? ((b.startDate || b.date || "") > sat ? b.startDate || b.date : sat) : b.date || "";
+};
+const isUpcoming = (b) => b.recurring || !b.date || b.date >= toYMD(new Date());
+const byWhen = (a, b) => nextDateOf(a).localeCompare(nextDateOf(b)) || TIME_SLOTS.indexOf(a.time) - TIME_SLOTS.indexOf(b.time);
+
+function dateTile(ymd) {
+  const dt = parseYMD(ymd);
+  if (!dt) return "";
+  return `<div class="date-tile" aria-hidden="true"><span>${dt.toLocaleDateString("en-US", { month: "short" })}</span><b>${dt.getDate()}</b></div>`;
+}
+
+// ["1:30 PM", "2:00 PM", "4:00 PM"] -> "1:30–2:30 and 4:00–4:30 PM"
+function timeRanges(labels) {
+  const at = [...new Set(labels.map((t) => TIME_SLOTS.indexOf(t)).filter((i) => i >= 0))].sort((a, b) => a - b);
+  if (!at.length) return labels.join(", ");
+  const clock = (i) => (i < TIME_SLOTS.length ? TIME_SLOTS[i].replace(" PM", "") : "5:00");
+  const runs = [];
+  at.forEach((i) => {
+    const last = runs[runs.length - 1];
+    if (last && last[1] === i) last[1] = i + 1;
+    else runs.push([i, i + 1]);
+  });
+  return `${runs.map(([a, b]) => `${clock(a)}–${clock(b)}`).join(" and ")} PM`;
+}
+
+function whenLabel(ymd) {
+  const days = Math.round((parseYMD(ymd) - parseYMD(toYMD(new Date()))) / 864e5);
+  return days <= 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`;
+}
+
+function renderOverview() {
+  if (!currentUser) return;
+  const hour = new Date().getHours();
+  $("fam-greeting").textContent = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+
+  const upcoming = myBookings.filter(isUpcoming).sort(byWhen);
+  const sat = toYMD(getClosestUpcomingSaturday());
+  const session = allSaturdays.find((s) => s.date === sat);
+  const box = $("fam-next");
+  const next = upcoming.find((b) => parseYMD(nextDateOf(b)));
+  if (bookingsFailed) {
+    box.innerHTML = `<div class="fam-next-body"><h2>We couldn’t load your bookings</h2><p>Check your connection and refresh the page.</p></div>`;
+  } else if (next) {
+    const date = nextDateOf(next);
+    const same = upcoming.filter((b) => nextDateOf(b) === date && b.type === next.type && b.workshopId === next.workshopId);
+    const students = [...new Set(same.map((b) => b.studentName).filter(Boolean))].join(" and ");
+    const labels = [...new Set(same.map((b) => b.time).filter(Boolean))];
+    const times = next.type === "workshop" ? labels.join(", ") : timeRanges(labels);
+    const where = next.type === "workshop" ? next.location || siteConfig.locationName : next.location || formatLocationLine(allSaturdays.find((s) => s.date === date)?.location || "");
+    box.innerHTML = `${dateTile(date)}
+      <div class="fam-next-body">
+        <p class="fam-next-when">${esc(whenLabel(date))}</p>
+        <h2>${esc(next.type === "workshop" ? next.workshopTitle || "Workshop" : `${students || "Your student"}’s tutoring session`)}</h2>
+        <p>${esc(longDate(date))}, ${esc(times)}</p>
+        <p class="fam-next-where">${esc(where)}</p>
+      </div>
+      <div class="fam-next-actions">
+        ${next.manageToken ? `<a class="btn" href="/booking?t=${encodeURIComponent(next.manageToken)}">View details</a>` : ""}
+        <a class="btn btn-outline" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}" target="_blank" rel="noopener">Directions</a>
+      </div>`;
+  } else {
+    const line = session?.closed
+      ? "There’s no tutoring this Saturday. Please check back next week."
+      : saturdaySpots === 0
+        ? "This Saturday is full. Join the mailing list below to hear when spots open."
+        : saturdaySpots
+          ? `${saturdaySpots} half-hour spots are open between 1:00 and 5:00 PM.`
+          : "Free one-on-one tutoring, 1:00–5:00 PM.";
+    box.innerHTML = `${dateTile(sat)}
+      <div class="fam-next-body"><p class="fam-next-when">Nothing booked yet</p><h2>${esc(longDate(sat))}</h2><p>${esc(line)}</p></div>
+      ${session?.closed ? "" : `<div class="fam-next-actions"><a class="btn" href="/book">Book a Session</a></div>`}`;
+  }
+
+  const today = toYMD(new Date());
+  const openWorkshops = allWorkshops.filter((w) => w.open !== false && (!w.date || w.date >= today)).length;
+  const past = myBookings.filter((b) => !isUpcoming(b) && b.type !== "workshop").length;
+  const stat = (n, label, to) => `<button type="button" data-go="${to}"><b>${n}</b><span>${label}</span></button>`;
+  $("fam-stats").innerHTML =
+    stat(bookingsFailed ? "–" : upcoming.length, upcoming.length === 1 ? "upcoming booking" : "upcoming bookings", "mine")
+    + stat(saturdaySpots ?? "–", "spots open this Saturday", "book")
+    + stat(openWorkshops, openWorkshops === 1 ? "workshop open" : "workshops open", "workshops")
+    + stat(bookingsFailed ? "–" : past, past === 1 ? "past session" : "past sessions", "mine");
+  $("fam-stats").querySelectorAll("[data-go]").forEach((b) => { b.onclick = () => showTab(b.dataset.go); });
+}
+
+function bookingRow(b, past) {
+  const isWorkshop = b.type === "workshop";
+  const date = past ? b.date : nextDateOf(b);
+  const title = isWorkshop ? b.workshopTitle || "Workshop" : b.studentName || "Student";
+  const about = isWorkshop
+    ? `${b.studentName || ""}${b.grade ? `, grade ${b.grade}` : ""}`
+    : [b.grade ? `Grade ${b.grade}` : "", b.subject || "STEM+", b.note || b.topic || ""].filter(Boolean).join(" · ");
+  return `<li class="booking-row${past ? " is-past" : ""}">
+    ${dateTile(date)}
+    <div class="booking-main">
+      <strong>${esc(title)}</strong>
+      ${isWorkshop ? `<span class="badge-workshop">Workshop</span>` : ""}${b.recurring ? `<span class="badge-soft">Every Saturday</span>` : ""}
+      <p>${esc(longDate(date))}, ${esc(isWorkshop ? b.time || "" : timeRanges([b.time || ""]))}</p>
+      <p class="booking-about">${esc(about)}</p>
+    </div>
+    ${past ? "" : `<button class="btn btn-danger btn-sm" type="button" data-cancel="${esc(b.id)}">${b.recurring ? "Cancel every week" : "Cancel"}</button>`}
+  </li>`;
+}
+
+async function loadMyBookings() {
+  try {
+    myBookings = (await dbGetBookingsByField("userId", currentUser.uid))
+      .filter((b) => b.type !== "mailing_list" && b.type !== "sat_request");
+    bookingsFailed = false;
+  } catch {
+    bookingsFailed = true;
+  }
+  if (!currentUser) return; // signed out while loading
+  const upcoming = myBookings.filter(isUpcoming).sort(byWhen);
+  const past = myBookings.filter((b) => !isUpcoming(b)).sort((a, b) => byWhen(b, a));
+  currentUserHasBookings = upcoming.length > 0;
+  syncPortalHeaderUser();
+  renderOverview();
+
+  const box = $("mine-container");
+  if (bookingsFailed) {
+    box.innerHTML = `<p class="fam-empty">Your bookings didn’t load. Refresh the page to try again.</p>`;
+    return;
+  }
+  box.innerHTML = (upcoming.length
+    ? `<ul class="booking-list">${upcoming.map((b) => bookingRow(b, false)).join("")}</ul>`
+    : `<p class="fam-empty">Nothing coming up. Sessions you book while signed in show up here.</p>`)
+    + (past.length
+      ? `<details class="fam-more"><summary>Past bookings (${past.length})</summary><ul class="booking-list">${past.map((b) => bookingRow(b, true)).join("")}</ul></details>`
+      : "");
+  box.querySelectorAll("[data-cancel]").forEach((btn) => confirmTwice(btn, "Tap again to cancel", async () => {
+    await dbDeleteBookingDoc(btn.dataset.cancel);
+    await syncWaitlistTagForEmail(currentUser.email);
+    await Promise.all([loadMyBookings(), renderSlots(), renderWorkshops()]);
+    setMsg("mine-status", "Booking cancelled. The spot is open for another student.");
+    if (userProfile?.role === "admin") {
+      await loadAdminRoster();
+      await loadAdminMailingList();
+    }
+  }));
+}
+
+// ADMIN: workshops
 $("workshop-form").onsubmit = async (e) => {
   e.preventDefault();
   const title = $("ws-title").value.trim();
@@ -2173,6 +2228,15 @@ async function loadAdminRoster() {
   }
   const list = await getActiveTutoringBookingsForDate(date);
   list.sort((a, b) => TIME_SLOTS.indexOf(a.time) - TIME_SLOTS.indexOf(b.time));
+
+  const open = sat && !sat.closed ? TIME_SLOTS.reduce((n, t) => n + Number(sat.slots[t] || 0), 0) : 0;
+  const count = (pick) => new Set(list.map(pick).filter(Boolean)).size;
+  $("admin-stats").innerHTML = [
+    [list.length, list.length === 1 ? "block booked" : "blocks booked"],
+    [Math.max(0, open - list.length), "spots still open"],
+    [count((b) => `${b.parentEmail}|${(b.studentName || "").toLowerCase()}`), "students"],
+    [count((b) => b.parentEmail), "families"],
+  ].map(([n, label]) => `<div><b>${n}</b><span>${label}</span></div>`).join("");
 
   if (!list.length) {
     $("admin-roster").innerHTML = `<p style="color:var(--muted);">No bookings yet for ${esc(formatDateLabel(date))}.</p>`;
@@ -2747,47 +2811,28 @@ function renderMySatRequests() {
   list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
   if (!list.length) {
-    container.innerHTML = "<p style='color:var(--muted);'>No SAT tutoring requests yet. Use the form above to request an in-person 1-on-1 session ($25/hour, 1500+ tutors).</p>";
+    container.innerHTML = `<p class="fam-empty">No requests yet.</p>`;
     return;
   }
 
-  container.innerHTML = `
-    <table>
-      <thead><tr><th>Student</th><th>Focus &amp; Library</th><th>Session</th><th>Availability</th><th>Status</th><th></th></tr></thead>
-      <tbody>
-        ${list.map((r) => {
-          const isConfirmed = r.status === "confirmed";
-          const statusTag = isConfirmed
-            ? `<span class="tag-signed-up">Confirmed</span>`
-            : `<span class="tag-waitlist">Pending Match</span>`;
-          const locLabel = r.location || r.format || "Central Branch Library";
-          return `
-            <tr>
-              <td><strong>${esc(r.studentName)}</strong> (Gr. ${esc(r.grade)})</td>
-              <td>${esc(r.focus)}<br><span style="font-size:12px;color:var(--muted);">${esc(locLabel)}</span></td>
-              <td>${esc(r.duration || "1 hour ($25)")}</td>
-              <td>${esc(r.availability)}${r.scores ? `<br><span style="font-size:12px;color:var(--muted);">${esc(r.scores)}</span>` : ""}</td>
-              <td>${statusTag}</td>
-              <td><button class="btn btn-danger btn-sm" type="button" data-sat-cancel="${esc(r.id)}">Cancel</button></td>
-            </tr>
-          `;
-        }).join("")}
-      </tbody>
-    </table>
-  `;
-  container.querySelectorAll("[data-sat-cancel]").forEach((btn) => {
-    btn.onclick = async () => {
-      if (!confirm("Cancel this SAT tutoring request?")) return;
-      const id = btn.dataset.satCancel;
-      allSatRequests = allSatRequests.filter((r) => r.id !== id);
-      writeLS(STORAGE_KEYS.satRequests, allSatRequests);
-      if (!previewMode && db) {
-        try { await dbDeleteBookingDoc(id); } catch { /* ignore */ }
-      }
-      renderMySatRequests();
-      if (userProfile?.role === "admin") renderAdminSatRequests();
-    };
-  });
+  container.innerHTML = `<ul class="booking-list">${list.map((r) => `
+    <li class="booking-row">
+      <div class="booking-main">
+        <strong>${esc(r.studentName)}</strong>
+        ${r.status === "confirmed" ? `<span class="tag-signed-up">Confirmed</span>` : `<span class="tag-waitlist">Finding a tutor</span>`}
+        <p>${esc([r.focus, r.duration || "1 hour ($25)"].join(" · "))}</p>
+        <p class="booking-about">${esc([r.location || r.format || "Central Branch Library", r.availability, r.scores].filter(Boolean).join(" · "))}</p>
+      </div>
+      <button class="btn btn-danger btn-sm" type="button" data-sat-cancel="${esc(r.id)}">Cancel</button>
+    </li>`).join("")}</ul>`;
+  container.querySelectorAll("[data-sat-cancel]").forEach((btn) => confirmTwice(btn, "Tap again to cancel", async () => {
+    const id = btn.dataset.satCancel;
+    if (!previewMode && db) await dbDeleteBookingDoc(id);
+    allSatRequests = allSatRequests.filter((r) => r.id !== id);
+    writeLS(STORAGE_KEYS.satRequests, allSatRequests);
+    renderMySatRequests();
+    if (userProfile?.role === "admin") renderAdminSatRequests();
+  }));
 }
 
 function renderAdminSatRequests() {
@@ -3223,8 +3268,9 @@ if (PAUSE_AUTH_FOR_PREVIEW) {
         $("dashboard-view").classList.remove("hidden");
         $("preview-banner").classList.add("hidden");
         $("user-email").textContent = user.email;
-        const snap = await getDoc(doc(db, "users", user.uid));
-        userProfile = snap.exists()
+        const snap = await getDoc(doc(db, "users", user.uid)).catch(() => null);
+        if (currentUser !== user) return;
+        userProfile = snap?.exists()
           ? snap.data()
           : (userProfile || { name: user.displayName || "Parent", email: user.email || "", photoURL: user.photoURL || "", role: "parent" });
         const displayName = userProfile.name || user.displayName || "Parent";
@@ -3239,8 +3285,16 @@ if (PAUSE_AUTH_FOR_PREVIEW) {
 
         $("admin-badge").classList.toggle("hidden", !isAdmin);
         $("nav-admin").classList.toggle("hidden", !isAdmin);
-        await loadScheduleAndWorkshops();
-        await refreshMyBookingStatus();
+        showTab("mine", { scroll: false });
+        renderOverview();
+        renderSettingsPanel();
+        try {
+          await loadScheduleAndWorkshops();
+        } catch {
+          if (currentUser !== user) return;
+          await loadMyBookings();
+          setMsg("book-status", "This Saturday’s times didn’t load. Refresh the page to try again.", true);
+        }
         openRequestedHashTab();
       } else {
         savedStudents = [];

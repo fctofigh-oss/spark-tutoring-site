@@ -55,12 +55,8 @@
         <legend>Choose times</legend>
 
         <div class="book-date-bar">
-          <div>
-            <label for="book-date-select">Saturday</label>
-            <select id="book-date-select" data-date-select></select>
-          </div>
           <div class="book-loc-pill">
-            <strong>Location:</strong> <span data-location-line>Central Branch Library · 10375 Little Patuxent Pkwy, Columbia, MD 21044</span>
+            <strong>Where</strong> <span data-location-line>Central Branch Library · 10375 Little Patuxent Pkwy, Columbia, MD 21044</span>
           </div>
         </div>
 
@@ -150,7 +146,6 @@
           <label class="label" for="topic">What are they working on? <span class="opt">optional</span></label>
           <input class="input" id="topic" name="topic" maxlength="200" placeholder="e.g. dividing fractions, essay draft, robotics">
         </div>
-        <label class="check"><input type="checkbox" name="recurring" checked><span>Reserve every Saturday automatically (sign up once — cancel anytime)</span></label>
         <label class="check"><input type="checkbox" name="firstTime"><span>This is their first time at Spark</span></label>
       </fieldset>
 
@@ -213,7 +208,7 @@
     <details class="cancel-box" id="cancel">
       <summary>Need to cancel a booking?</summary>
       <div class="cancel-body">
-        <p>Enter the parent or guardian name or email you booked with. This cancels your booking for the selected Saturday.</p>
+        <p>Enter the parent or guardian name or email you booked with. This cancels your booking for this Saturday.</p>
         <form class="cancel-form" data-cancel-form novalidate>
           <label class="sr-only" for="cancelName">Parent name or email</label>
           <input class="input" id="cancelName" name="parentName" autocomplete="name" maxlength="160" placeholder="Parent full name or email" required>

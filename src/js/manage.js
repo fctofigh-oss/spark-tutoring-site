@@ -182,16 +182,19 @@ function render(b) {
     const status = box.querySelector('[data-status]');
     try {
       const ok = await initFirestore();
-      if (ok && db && fbFs && b.docIds.length) {
-        await Promise.all(b.docIds.map((id) => fbFs.deleteDoc(fbFs.doc(db, 'bookings', id)).catch(() => {})));
+      const live = b.docIds.filter((id) => !String(id).startsWith('local_'));
+      if (live.length) {
+        // only say "cancelled" if the live booking was really removed
+        if (!ok || !db) throw new Error('offline');
+        await Promise.all(live.map((id) => fbFs.deleteDoc(fbFs.doc(db, 'bookings', id))));
       }
       const nextLocal = readLocalGuestBookings().filter((item) => item.manageToken !== token);
       writeLocalGuestBookings(nextLocal);
       forgetBooking(token);
       render({ ...b, status: 'cancelled', slots: [] });
-    } catch (err) {
+    } catch {
       status.dataset.state = 'error';
-      status.textContent = err?.message || 'We couldn’t cancel that. Please try again or email Fctofigh@gmail.com.';
+      status.textContent = 'We couldn’t cancel that online. Please email Fctofigh@gmail.com and we’ll take care of it.';
       cancel.disabled = false;
       cancel.textContent = 'Cancel booking';
       cancel.dataset.armed = '';

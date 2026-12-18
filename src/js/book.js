@@ -24,7 +24,6 @@ const SLOTS_META = [
   { key: '16:30', label: '4:30 PM', start: '4:30', end: '5:00' },
 ];
 const MAX_BLOCKS = 3;
-const WEEKLY_WEEKS_AHEAD = 8;
 const CONFIG_DOC_ID = 'site_config';
 const STORAGE_KEYS = {
   unlockedCodes: 'spark_unlocked_codes_v1',
@@ -106,16 +105,6 @@ function getClosestUpcomingSaturday(now = new Date()) {
   return toYMD(start);
 }
 
-function getUpcomingSaturdays(count = WEEKLY_WEEKS_AHEAD) {
-  const first = parseYMD(getClosestUpcomingSaturday());
-  const list = [];
-  for (let i = 0; i < count; i++) {
-    const dt = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i * 7);
-    list.push(toYMD(dt));
-  }
-  return list;
-}
-
 function formatDateShort(ymd) {
   const dt = parseYMD(ymd);
   if (!dt) return ymd;
@@ -136,6 +125,12 @@ function sessionStartsAtMs(ymd) {
   return new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), 13, 0, 0).getTime();
 }
 
+function slotHasStarted(ymd, key) {
+  const dt = parseYMD(ymd);
+  const [h, m] = key.split(':').map(Number);
+  return Boolean(dt) && Date.now() >= new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), h, m).getTime();
+}
+
 function makeToken() {
   const bytes = new Uint8Array(10);
   if (crypto?.getRandomValues) crypto.getRandomValues(bytes);
@@ -153,11 +148,10 @@ const form = states.form;
 const slotWrap = $('[data-slots]');
 const submitBtn = $('[data-submit]');
 const backBtn = $('[data-back]');
-const dateSelect = $('[data-date-select]');
 
 let siteConfig = { ...DEFAULT_CONFIG };
 let sessionDocsByDate = new Map();
-let allSaturdays = [];
+let thisSaturday = null; // only the upcoming Saturday can be booked
 let currentDate = getClosestUpcomingSaturday();
 let currentSession = null;
 let selected = new Set(); // stores SLOTS_META keys e.g. '13:00'
@@ -287,40 +281,19 @@ function withTimeout(promise, ms = 4000) {
   ]);
 }
 
-function rebuildSaturdaysList() {
-  const upcoming = getUpcomingSaturdays(WEEKLY_WEEKS_AHEAD);
-  const closestSat = upcoming[0];
-  const dateSet = new Set(upcoming);
-  sessionDocsByDate.forEach((_, dateKey) => {
-    const dt = parseYMD(dateKey);
-    if (dt && dt.getDay() === 6 && dateKey >= closestSat) dateSet.add(dateKey);
-  });
-  const sorted = [...dateSet].sort((a, b) => a.localeCompare(b));
-  allSaturdays = sorted.map((date) => {
-    const ov = sessionDocsByDate.get(date);
-    const cap = Number(siteConfig.defaultCapacity) || 4;
-    const defaultSlots = {};
-    SLOTS_META.forEach((s) => { defaultSlots[s.label] = cap; });
-    return {
-      date,
-      slotsCap: ov?.slots ? { ...defaultSlots, ...ov.slots } : defaultSlots,
-      location: ov?.location || '',
-      closed: Boolean(ov?.closed),
-      accessCode: /^\d{4}$/.test(ov?.accessCode || '') ? ov.accessCode : '',
-    };
-  });
-
-  const today = toYMD(new Date());
-  if (!allSaturdays.some((s) => s.date === currentDate)) currentDate = closestSat;
-
-  if (dateSelect) {
-    dateSelect.innerHTML = allSaturdays.map((s) => {
-      const tag = s.date === closestSat ? (s.date === today ? ' · Today' : ' · Next Saturday') : '';
-      const suffix = s.closed ? ' (Closed)' : '';
-      return `<option value="${escapeHtml(s.date)}">${escapeHtml(formatDateShort(s.date))}${tag}${suffix}</option>`;
-    }).join('');
-    dateSelect.value = currentDate;
-  }
+function rebuildSaturday() {
+  currentDate = getClosestUpcomingSaturday();
+  const ov = sessionDocsByDate.get(currentDate);
+  const cap = Number(siteConfig.defaultCapacity) || 4;
+  const defaultSlots = {};
+  SLOTS_META.forEach((s) => { defaultSlots[s.label] = cap; });
+  thisSaturday = {
+    date: currentDate,
+    slotsCap: ov?.slots ? { ...defaultSlots, ...ov.slots } : defaultSlots,
+    location: ov?.location || '',
+    closed: Boolean(ov?.closed),
+    accessCode: /^\d{4}$/.test(ov?.accessCode || '') ? ov.accessCode : '',
+  };
 }
 
 async function fetchScheduleFromFirestore() {
@@ -341,7 +314,7 @@ async function fetchScheduleFromFirestore() {
       });
       siteConfig = cfg;
       sessionDocsByDate = nextDocs;
-      rebuildSaturdaysList();
+      rebuildSaturday();
     }
   } catch { /* keep defaults / local state when offline or blocked */ }
 }
@@ -349,6 +322,7 @@ async function fetchScheduleFromFirestore() {
 async function fetchBookingsForDate(date, { skipRemote = false } = {}) {
   const local = readLS(STORAGE_KEYS.localBookings, []);
   let remote = [];
+  let remoteOk = false;
   if (!skipRemote) {
     try {
       const ok = await withTimeout(initFirebase(), 3500);
@@ -361,12 +335,14 @@ async function fetchBookingsForDate(date, { skipRemote = false } = {}) {
         dateSnap.docs.forEach((d) => byId.set(d.id, { id: d.id, ...d.data() }));
         recSnap.docs.forEach((d) => byId.set(d.id, { id: d.id, ...d.data() }));
         remote = [...byId.values()];
+        remoteOk = true;
       }
     } catch { /* fallback to local if Firestore rules restrict guest reads or offline */ }
   }
 
   const combined = new Map();
-  local.forEach((b) => { if (b?.id) combined.set(b.id, b); });
+  // when the live list loaded, a device copy only counts if it never reached the database
+  local.forEach((b) => { if (b?.id && (!remoteOk || String(b.id).startsWith('local_'))) combined.set(b.id, b); });
   remote.forEach((b) => { if (b?.id) combined.set(b.id, b); });
 
   return [...combined.values()].filter((b) => {
@@ -425,7 +401,7 @@ function renderSlots() {
   }
 
   if (currentSession.sat.closed) {
-    slotWrap.innerHTML = '<p class="hint">No tutoring session is scheduled for this Saturday. Choose another Saturday above.</p>';
+    slotWrap.innerHTML = '<p class="hint">There’s no tutoring session this Saturday. Please check back next week.</p>';
     submitBtn.disabled = true;
     return;
   }
@@ -458,11 +434,13 @@ function renderSlots() {
       });
       slotWrap.append(b);
     }
+    const past = slotHasStarted(currentSession.sat.date, s.time);
+    if (past) selected.delete(s.time);
     const full = s.remaining <= 0 && !selected.has(s.time);
-    b.disabled = full;
+    b.disabled = full || past;
     b.setAttribute('aria-pressed', String(selected.has(s.time)));
-    $('.slot-left', b).textContent = full ? 'Full' : `${s.remaining} ${s.remaining === 1 ? 'spot' : 'spots'} left`;
-    b.setAttribute('aria-label', `${s.start} to ${s.end} PM, ${full ? 'full' : `${s.remaining} spot${s.remaining === 1 ? '' : 's'} left`}${selected.has(s.time) ? ', selected' : ''}`);
+    $('.slot-left', b).textContent = past ? 'Already started' : full ? 'Full' : `${s.remaining} ${s.remaining === 1 ? 'spot' : 'spots'} left`;
+    b.setAttribute('aria-label', `${s.start} to ${s.end} PM, ${past ? 'already started' : full ? 'full' : `${s.remaining} spot${s.remaining === 1 ? '' : 's'} left`}${selected.has(s.time) ? ', selected' : ''}`);
   });
 
   if (totalRemaining === 0 && wlBox) {
@@ -526,7 +504,6 @@ function collect() {
     subject: fd.get('subject') || '',
     topic: (fd.get('topic') || '').trim(),
     school: (fd.get('school') || '').trim(),
-    recurring: fd.get('recurring') === 'on',
     firstTime: fd.get('firstTime') === 'on',
     parentName: (fd.get('parentName') || '').trim(),
     parentEmail: (fd.get('parentEmail') || '').trim().toLowerCase(),
@@ -609,7 +586,17 @@ form.addEventListener('submit', async (e) => {
     const activeBookings = await fetchBookingsForDate(d.sessionDate);
     const chosenSlotMeta = d.slots.map((k) => SLOTS_META.find((m) => m.key === k)).filter(Boolean);
 
+    // the same student can't hold a block twice, or more than the limit for one Saturday
+    const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
+    const mine = activeBookings.filter((b) => same(b.parentEmail, d.parentEmail) && same(b.studentName, d.childName));
+    const repeat = chosenSlotMeta.find((m) => mine.some((b) => b.time === m.label));
+    if (repeat) throw new Error(`${d.childName} is already booked for ${repeat.start}–${repeat.end} PM this Saturday.`);
+    if (mine.length + chosenSlotMeta.length > MAX_BLOCKS) {
+      throw new Error(`${d.childName} already has ${mine.length} block${mine.length === 1 ? '' : 's'} this Saturday. The limit is ${MAX_BLOCKS} per student.`);
+    }
+
     for (const sMeta of chosenSlotMeta) {
+      if (slotHasStarted(d.sessionDate, sMeta.key)) throw new Error(`The ${sMeta.start}–${sMeta.end} PM block has already started. Please pick another time.`);
       const cap = Number(currentSession.sat.slotsCap?.[sMeta.label] ?? siteConfig.defaultCapacity ?? 4);
       const taken = activeBookings.filter((b) => b.time === sMeta.label).length;
       if (taken >= cap) {
@@ -634,7 +621,7 @@ form.addEventListener('submit', async (e) => {
       startDate: d.sessionDate,
       time: sMeta.label,
       timeKey: sMeta.key,
-      recurring: d.recurring,
+      recurring: false,
       studentName: d.childName,
       grade: d.grade,
       subject: d.subject,
@@ -671,7 +658,7 @@ form.addEventListener('submit', async (e) => {
     writeLS(STORAGE_KEYS.localBookings, localList);
 
     // If signed in, save student for future auto-fill and update header CTA to "My Bookings"
-    if (signedInUser && ok && db && fbFs) {
+    if (signedInUser && db && fbFs) {
       try {
         const cleanKid = { name: d.childName, grade: d.grade, subject: d.subject, school: d.school };
         const nextKids = [cleanKid, ...savedKids.filter((k) => k.name.toLowerCase() !== d.childName.toLowerCase())].slice(0, 6);
@@ -703,7 +690,7 @@ form.addEventListener('submit', async (e) => {
           subject: `New Guest Tutoring Booking: ${d.childName} (${d.sessionDate})`,
           from_name: d.parentName,
           email: d.parentEmail,
-          message: `Parent: ${d.parentName} (${d.parentEmail}${d.parentPhone ? `, ${d.parentPhone}` : ''})\nStudent: ${d.childName} (Grade ${d.grade})\nSubject: ${d.subject}\nSaturday: ${d.sessionDate}${d.recurring ? ' (Every Saturday)' : ''}\nTimes: ${chosenSlotMeta.map((s) => `${s.start}–${s.end} PM`).join(', ')}\nLocation: ${locationLine}${noteCombined ? `\nNotes: ${noteCombined}` : ''}`,
+          message: `Parent: ${d.parentName} (${d.parentEmail}${d.parentPhone ? `, ${d.parentPhone}` : ''})\nStudent: ${d.childName} (Grade ${d.grade})\nSubject: ${d.subject}\nSaturday: ${d.sessionDate}\nTimes: ${chosenSlotMeta.map((s) => `${s.start}–${s.end} PM`).join(', ')}\nLocation: ${locationLine}${noteCombined ? `\nNotes: ${noteCombined}` : ''}`,
         }),
       }).catch(() => {});
     }
@@ -721,7 +708,6 @@ form.addEventListener('submit', async (e) => {
       topic: d.topic,
       parentName: d.parentName,
       parentEmail: d.parentEmail,
-      recurring: d.recurring,
       location: locationLine,
     };
 
@@ -736,7 +722,6 @@ form.addEventListener('submit', async (e) => {
       topic: d.topic,
       parentName: d.parentName,
       parentEmail: d.parentEmail,
-      recurring: d.recurring,
       location: locationLine,
     });
 
@@ -756,13 +741,11 @@ function showSuccess(b) {
   const rs = ranges(b.slots);
   const timeText = rs.map((r) => `${r.from}–${r.to} PM`).join(', ');
   $('[data-success-title]').textContent = `See you ${fmtDay(b.sessionDate)}, ${firstName(b.childName)}!`;
-  $('[data-success-body]').textContent = b.recurring
-    ? `Your weekly Saturday spot is reserved (${timeText}). Bring homework, worksheets, or questions.`
-    : `Your spot is reserved for ${fmtDay(b.sessionDate)} (${timeText}). Bring homework, worksheets, or questions.`;
+  $('[data-success-body]').textContent = `Your spot is reserved for ${fmtDay(b.sessionDate)} (${timeText}). Bring homework, worksheets, or questions.`;
 
   $('[data-ticket]').innerHTML = `
     <div><dt>Student</dt><dd>${escapeHtml(b.childName)} · Grade ${escapeHtml(b.grade)}</dd></div>
-    <div><dt>Schedule</dt><dd>${b.recurring ? `Every Saturday (from ${fmtDay(b.sessionDate, true)})` : fmtDay(b.sessionDate)}</dd></div>
+    <div><dt>Schedule</dt><dd>${fmtDay(b.sessionDate)}</dd></div>
     <div><dt>Time</dt><dd>${escapeHtml(timeText)}</dd></div>
     <div><dt>Subject</dt><dd>${escapeHtml(b.subject)}${b.topic ? ` · ${escapeHtml(b.topic)}` : ''}</dd></div>
     <div><dt>Location</dt><dd>${escapeHtml(b.location)}</dd></div>
@@ -880,7 +863,7 @@ async function loadDate(date, { preserveSelected = false, skipRemote = false } =
     selected.clear();
     hoveredSlotKey = null;
   }
-  const sat = allSaturdays.find((s) => s.date === date) || allSaturdays[0];
+  const sat = thisSaturday;
   if (!sat) return;
 
   const bookings = await fetchBookingsForDate(sat.date, { skipRemote });
@@ -904,8 +887,6 @@ async function loadDate(date, { preserveSelected = false, skipRemote = false } =
   renderSummary();
   if (states.success.hidden) show('form');
 }
-
-dateSelect?.addEventListener('change', () => loadDate(dateSelect.value));
 
 /* ---------------- Cancel by parent name or email (no account needed!) ---------------- */
 function openCancel() {
@@ -973,12 +954,12 @@ cancelForm?.addEventListener('submit', async (e) => {
       cancelStatus.dataset.state = 'error';
       cancelStatus.innerHTML = `No booking found under that name or email for ${fmtDay(currentDate)}. Need help? Email <a href="mailto:Fctofigh@gmail.com">Fctofigh@gmail.com</a>.`;
     } else {
-      try {
-        const ok = await withTimeout(initFirebase(), 3000);
-        if (ok && db && fbFs) {
-          await withTimeout(Promise.all(matches.map((m) => fbFs.deleteDoc(fbFs.doc(db, 'bookings', m.id)).catch(() => {}))), 4000);
-        }
-      } catch { /* ignore */ }
+      // only say "cancelled" if the live booking was really removed
+      const live = matches.filter((m) => !String(m.id).startsWith('local_'));
+      if (live.length) {
+        if (!(await withTimeout(initFirebase(), 4000)) || !db) throw new Error('offline');
+        await withTimeout(Promise.all(live.map((m) => fbFs.deleteDoc(fbFs.doc(db, 'bookings', m.id)))), 6000);
+      }
       const matchIds = new Set(matches.map((m) => m.id));
       const localList = readLS(STORAGE_KEYS.localBookings, []).filter((b) => !matchIds.has(b.id));
       writeLS(STORAGE_KEYS.localBookings, localList);
@@ -1036,14 +1017,19 @@ function applySignedInPrefill() {
 
   const hint = $('[data-account-hint]');
   if (hint) {
-    hint.innerHTML = `Signed in as <b>${escapeHtml(signedInUser.email)}</b>. This booking will be saved to <a href="/account#mine">My Bookings</a>.`;
+    hint.innerHTML = `Signed in as <b>${escapeHtml(signedInUser.email)}</b>. This booking will be saved to <a href="/account">your dashboard</a>.`;
   }
 }
 
 /* ---------------- Boot (instant render, then live Firestore sync) ---------------- */
 (async () => {
-  rebuildSaturdaysList();
+  rebuildSaturday();
   await loadDate(currentDate, { skipRemote: true });
+  // times picked on the dashboard arrive as /book?times=13:00,13:30
+  const picked = (new URLSearchParams(location.search).get('times') || '').split(',');
+  currentSession?.slots.filter((s) => picked.includes(s.time) && s.remaining > 0).slice(0, MAX_BLOCKS).forEach((s) => selected.add(s.time));
+  renderSlots();
+  renderSummary();
 
   // Sync live Firestore schedule, lock state, and seat counts in the background
   await fetchScheduleFromFirestore();

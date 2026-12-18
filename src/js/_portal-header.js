@@ -67,47 +67,22 @@ export function renderPortalHeader(user) {
   }
 
   const cta = header.querySelector('.header-cta');
-  const mobileCta = header.querySelector('.nav-cta-mobile');
   const signInLink = header.querySelector('.header-signin');
   const mobileSignIn = header.querySelector('.nav-signin-mobile');
   header.querySelector('[data-profile]')?.remove();
 
   const onAccount = location.pathname.replace(/\/+$/, '') === '/account' || location.pathname.endsWith('/account.html');
 
+  cta?.classList.toggle('is-sessions', Boolean(user)); // stays beside the profile picture on phones
+
   if (!user) {
     if (signInLink) signInLink.hidden = false;
     if (mobileSignIn) mobileSignIn.hidden = false;
-    if (cta) {
-      cta.hidden = false;
-      cta.classList.remove('is-sessions');
-      cta.textContent = 'Book a Session';
-      cta.setAttribute('href', '/book');
-    }
-    if (mobileCta) {
-      mobileCta.textContent = 'Book a Session';
-      mobileCta.setAttribute('href', '/book');
-    }
     return;
   }
 
   if (signInLink) signInLink.hidden = true;
   if (mobileSignIn) mobileSignIn.hidden = true;
-
-  // Signed in: show "My Bookings" (-> /account#mine) if they have active sessions, otherwise "Book a Session" (-> /book)
-  const hasBookings = Boolean(user.hasBookings);
-  const ctaLabel = hasBookings ? 'My Bookings' : 'Book a Session';
-  const ctaHref = hasBookings ? '/account#mine' : '/book';
-
-  if (cta) {
-    cta.hidden = false;
-    cta.classList.add('is-sessions');
-    cta.textContent = ctaLabel;
-    cta.setAttribute('href', ctaHref);
-  }
-  if (mobileCta) {
-    mobileCta.textContent = ctaLabel;
-    mobileCta.setAttribute('href', ctaHref);
-  }
 
   const isAdmin = user.role === 'admin';
   const displayName = user.name || (user.email ? user.email.split('@')[0] : 'Account');
@@ -127,11 +102,8 @@ export function renderPortalHeader(user) {
           <small>${esc(user.email || (user.preview ? 'Preview Mode' : ''))}</small>
         </div>
       </div>
+      <a role="menuitem" href="/account" data-portal-tab="mine">Dashboard</a>
       <a role="menuitem" href="/book">Book a Session</a>
-      <a role="menuitem" href="/account#workshops" data-portal-tab="workshops">Workshops</a>
-      <a role="menuitem" href="/account#sat" data-portal-tab="sat">SAT Tutoring ($25/hr)</a>
-      <a role="menuitem" href="/account#mine" data-portal-tab="mine">My Bookings</a>
-      <a role="menuitem" href="/account#settings" data-portal-tab="settings">Settings &amp; Accessibility</a>
       ${isAdmin ? '<a role="menuitem" href="/account#admin" data-portal-tab="admin" class="profile-menu-admin">Admin Panel</a>' : ''}
       <button role="menuitem" type="button" data-profile-signout>Sign Out</button>
     </div>
@@ -152,17 +124,6 @@ export function renderPortalHeader(user) {
     menu.hidden = !open;
     btn.setAttribute('aria-expanded', String(open));
   };
-
-  if (onAccount && hasBookings) {
-    [cta, mobileCta].forEach((el) => {
-      el?.addEventListener('click', (e) => {
-        e.preventDefault();
-        setOpen(false);
-        window.dispatchEvent(new CustomEvent('spark:close-menu'));
-        window.dispatchEvent(new CustomEvent('spark:open-tab', { detail: { tab: 'mine' } }));
-      }, { signal });
-    });
-  }
 
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
