@@ -774,4 +774,40 @@ fieldset.field > legend { padding: 0; }
 .photo-preview-box img { width: 72px; height: 72px; border-radius: 10px; object-fit: cover; border: 1px solid rgba(255, 214, 102, 0.35); }
 .photo-preview-box span { font-size: 13.5px; color: var(--muted); }
 
+/* ---------- Header signed-in profile icon & portal menu ---------- */
+.header-cta[hidden] { display: none; }
+.profile { position: relative; flex: none; }
+.profile-btn { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border-radius: 50%; border: 2px solid rgba(255, 192, 0, 0.6); background: rgba(255, 192, 0, 0.08); cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s; }
+.profile-btn:hover, .profile-btn[aria-expanded="true"] { border-color: var(--gold); box-shadow: 0 0 0 4px rgba(255, 192, 0, 0.16); transform: translateY(-1px); }
+.profile-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.profile-pic { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; }
+.avatar-initial { background: var(--gold); color: #1a1300; font-weight: 800; font-size: 15px; font-family: var(--font-display); }
+.profile-pic-lg { width: 40px; height: 40px; font-size: 17px; flex: none; }
+.profile-menu { position: absolute; right: 0; top: calc(100% + 10px); width: 264px; padding: 8px; border: 1px solid rgba(255, 214, 102, 0.25); border-radius: 16px; background: rgba(6, 14, 40, 0.97); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55); z-index: 70; }
+.profile-menu[hidden] { display: none; }
+.profile-who { display: flex; gap: 12px; align-items: center; padding: 10px 10px 14px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+.profile-who b { display: block; font-size: 15px; color: var(--ink); line-height: 1.25; }
+.profile-who small { display: block; font-size: 12.5px; color: var(--muted); word-break: break-all; margin-top: 2px; }
+.profile-menu a, .profile-menu button { display: block; width: 100%; text-align: left; padding: 10px 12px; border: 0; border-radius: 10px; background: none; color: var(--ink); font-family: inherit; font-weight: 500; font-size: 14.5px; line-height: 1.25; text-decoration: none; cursor: pointer; }
+.profile-menu a:hover, .profile-menu button:hover, .profile-menu a:focus-visible, .profile-menu button:focus-visible { background: rgba(255, 255, 255, 0.08); outline: none; }
+.profile-menu .profile-menu-admin { color: var(--gold-2); font-weight: 600; }
+.profile-menu [data-profile-signout] { color: #ff7a70; margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; padding-top: 12px; }
+.profile-menu [data-profile-signout]:hover { background: rgba(255, 90, 80, 0.14); border-radius: 10px; }
+@media (max-width: 920px) {
+  .profile { margin-left: auto; }
+  .profile-btn { width: 44px; height: 44px; }
+}
+
+/* ---------- Google Sign-In button & divider ---------- */
+.btn-google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 12px 18px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.96); color: #161b26; font: 600 15px/1.2 var(--font-body); cursor: pointer; transition: transform 0.15s, background 0.15s, box-shadow 0.15s; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28); }
+.btn-google:hover { background: #ffffff; transform: translateY(-1px); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35); }
+.btn-google:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.auth-divider { display: flex; align-items: center; gap: 12px; margin: 18px 0; color: var(--muted); font-size: 13px; }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+/* ---------- Booked parent names on session cards ---------- */
+.slot-parents { margin-top: 6px; font-size: 13px; color: var(--gold-2); line-height: 1.45; }
+.slot-parents strong { color: var(--ink); font-weight: 600; }
+
+
 

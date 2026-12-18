@@ -1,3 +1,5 @@
+import { setPortalUser } from './_portal-header.js';
+
 // Toggle this flag to false when ready to require live Firebase Auth sign-in again
 const PAUSE_AUTH_FOR_PREVIEW = true;
 
@@ -15,7 +17,7 @@ const firebaseConfig = {
 let app = null;
 let auth = null;
 let db = null;
-let createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged;
+let createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup;
 let doc, setDoc, getDoc, getDocs, addDoc, deleteDoc, collection, query, where, serverTimestamp;
 let firebaseLoadError = null;
 let firebaseReadyPromise = null;
@@ -29,7 +31,7 @@ function initFirebase() {
         import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-auth.js`),
         import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-firestore.js`)
       ]);
-      ({ createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged } = authMod);
+      ({ createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup } = authMod);
       ({ doc, setDoc, getDoc, getDocs, addDoc, deleteDoc, collection, query, where, serverTimestamp } = fsMod);
       app = appMod.initializeApp(firebaseConfig);
       auth = authMod.getAuth(app);
@@ -688,7 +690,7 @@ $("admin-tab-photos").onclick = () => showAdminTab("photos");
 async function enterPreviewDashboard(role = previewRole) {
   previewMode = true;
   previewRole = role;
-  currentUser = { uid: "preview-admin", email: "Fctofigh@gmail.com" };
+  currentUser = { uid: "preview-admin", email: "Fctofigh@gmail.com", photoURL: "" };
   userProfile = {
     name: role === "admin" ? "Finn (Preview)" : "Parent (Preview)",
     email: "Fctofigh@gmail.com",
@@ -709,6 +711,14 @@ async function enterPreviewDashboard(role = previewRole) {
     showTab("book");
   }
 
+  setPortalUser({
+    name: userProfile.name,
+    email: currentUser.email,
+    photoURL: currentUser.photoURL || "",
+    role: userProfile.role,
+    preview: true
+  });
+
   hydrateSavedStudentsFromProfile();
   await seedSavedStudentsFromPastBookings();
   await loadScheduleAndWorkshops();
@@ -720,6 +730,7 @@ function showPreviewSignInView() {
   if (PAUSE_AUTH_FOR_PREVIEW) {
     $("auth-preview-banner").classList.remove("hidden");
   }
+  setPortalUser(null);
 }
 
 $("toggle-preview-role-btn").onclick = () => {
@@ -727,6 +738,83 @@ $("toggle-preview-role-btn").onclick = () => {
 };
 $("view-signin-btn").onclick = showPreviewSignInView;
 $("back-to-preview-btn").onclick = () => enterPreviewDashboard(previewRole);
+
+function openRequestedHashTab() {
+  const h = window.location.hash.replace(/^#/, "");
+  if (h === "book" || h === "workshops" || h === "mine") {
+    showTab(h);
+  } else if (h === "admin" && userProfile?.role === "admin") {
+    showTab("admin");
+  }
+}
+
+window.addEventListener("spark:open-tab", (e) => {
+  const tab = e.detail?.tab;
+  if (!tab) return;
+  if (!$("dashboard-view").classList.contains("hidden")) {
+    if (tab === "admin" && userProfile?.role !== "admin") return;
+    showTab(tab);
+  } else if (PAUSE_AUTH_FOR_PREVIEW) {
+    enterPreviewDashboard(previewRole).then(() => {
+      if (tab === "admin" && userProfile?.role !== "admin") return;
+      showTab(tab);
+    });
+  }
+});
+
+window.addEventListener("spark:signout", async () => {
+  if (previewMode) {
+    showPreviewSignInView();
+    return;
+  }
+  if (auth && signOut) {
+    await signOut(auth);
+  }
+  setPortalUser(null);
+});
+
+// ---------- Google Sign-In ----------
+$("google-signin-btn").onclick = async () => {
+  if (PAUSE_AUTH_FOR_PREVIEW) {
+    await enterPreviewDashboard("admin");
+    setMsg("book-status", "Signed in to dashboard preview (live Google Sign-In activates automatically once sign-in is unpaused).");
+    return;
+  }
+  setMsg("auth-status", "Signing in with Google...");
+  try {
+    await ensureFirebase();
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    const cred = await signInWithPopup(auth, provider);
+    const user = cred.user;
+    const ref = doc(db, "users", user.uid);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      const profileData = {
+        name: user.displayName || user.email?.split("@")[0] || "Parent",
+        email: user.email || "",
+        photoURL: user.photoURL || "",
+        role: "parent",
+        createdAt: serverTimestamp()
+      };
+      await setDoc(ref, profileData);
+      userProfile = { ...profileData };
+    } else {
+      const existing = snap.data();
+      if (user.photoURL && existing.photoURL !== user.photoURL) {
+        await setDoc(ref, { photoURL: user.photoURL }, { merge: true }).catch(() => {});
+      }
+      userProfile = { ...existing, photoURL: user.photoURL || existing.photoURL || "" };
+    }
+    setMsg("auth-status", "");
+  } catch (err) {
+    if (err?.code === "auth/popup-closed-by-user") {
+      setMsg("auth-status", "");
+      return;
+    }
+    setMsg("auth-status", (err?.message || "Could not sign in with Google.").replace("Firebase: ", ""), true);
+  }
+};
 
 // ---------- Sign Up / Log In / Reset / Log Out ----------
 $("signup-form").onsubmit = async (e) => {
@@ -740,6 +828,7 @@ $("signup-form").onsubmit = async (e) => {
     }
     await enterPreviewDashboard("admin");
     $("user-name").textContent = name;
+    setPortalUser({ name, email: currentUser.email, photoURL: "", role: userProfile.role, preview: true });
     setMsg("book-status", "Entered dashboard preview (sign-in is currently paused for testing).");
     return;
   }
@@ -797,6 +886,7 @@ $("logout-btn").onclick = async () => {
     return;
   }
   if (auth && signOut) await signOut(auth);
+  setPortalUser(null);
 };
 
 // ---------- Load site config, weekly Saturdays, workshops, team & photos ----------
@@ -991,17 +1081,24 @@ async function renderSlots() {
   container.innerHTML = "";
   TIME_SLOTS.forEach((time) => {
     const cap = Number(session.slots?.[time] ?? siteConfig.defaultCapacity ?? 4);
-    const taken = bookings.filter((b) => b.time === time).length;
+    const slotBookings = bookings.filter((b) => b.time === time);
+    const taken = slotBookings.length;
     const left = Math.max(0, cap - taken);
     totalLeft += left;
 
-    const mySlotBooking = bookings.find((b) => b.time === time && b.userId === currentUser.uid);
+    const mySlotBooking = slotBookings.find((b) => b.userId === currentUser.uid);
+    const parentNames = [...new Set(slotBookings.map((b) => (b.parentName || "").trim()).filter(Boolean))];
+    const parentsHtml = parentNames.length
+      ? `<div class="slot-parents"><strong>${parentNames.length === 1 ? "Parent" : "Parents"}:</strong> ${esc(parentNames.join(", "))}</div>`
+      : "";
+
     const card = document.createElement("div");
     card.className = "slot-card" + (left === 0 ? " full" : "");
     card.innerHTML = `
       <div>
         <div class="slot-time">${esc(time)}</div>
         <div class="slot-spots">${left} of ${cap} spots left${mySlotBooking ? " · You're booked" : ""}</div>
+        ${parentsHtml}
       </div>
     `;
     const btn = document.createElement("button");
@@ -1312,7 +1409,7 @@ async function loadMyBookings() {
   }
   $("mine-container").innerHTML = `
     <table>
-      <thead><tr><th>Schedule</th><th>Time</th><th>Student</th><th>Details</th><th></th></tr></thead>
+      <thead><tr><th>Schedule</th><th>Time</th><th>Parent</th><th>Student</th><th>Details</th><th></th></tr></thead>
       <tbody>
         ${list.map((b) => {
           const isWorkshop = b.type === "workshop";
@@ -1328,6 +1425,7 @@ async function loadMyBookings() {
             <tr>
               <td>${schedCell}</td>
               <td><strong>${esc(b.time)}</strong></td>
+              <td><strong>${esc(b.parentName || userProfile?.name || "Parent")}</strong></td>
               <td>${esc(b.studentName)} (Gr. ${esc(b.grade)})</td>
               <td>${detailsCell}</td>
               <td><button class="btn btn-danger btn-sm" data-cancel="${esc(b.id)}" data-recurring="${b.recurring ? "1" : "0"}">${b.recurring ? "Cancel Weekly" : "Cancel"}</button></td>
@@ -1582,14 +1680,14 @@ async function loadAdminRoster() {
   }
   $("admin-roster").innerHTML = `
     <table>
-      <thead><tr><th>Time</th><th>Student</th><th>Subject / Notes</th><th>Parent</th><th></th></tr></thead>
+      <thead><tr><th>Time</th><th>Parent</th><th>Student</th><th>Subject / Notes</th><th></th></tr></thead>
       <tbody>
         ${list.map((b) => `
           <tr>
             <td><strong>${esc(b.time)}</strong>${b.recurring ? `<br><span class="badge-soft">Weekly</span>` : ""}</td>
+            <td><strong>${esc(b.parentName || "Parent")}</strong><br><span style="font-size:12px;color:var(--muted);">${esc(b.parentEmail)}</span></td>
             <td>${esc(b.studentName)} (Gr. ${esc(b.grade)})</td>
             <td>${esc(b.subject || "STEM+")}${b.note ? " — " + esc(b.note) : ""}</td>
-            <td>${esc(b.parentName)}<br><span style="font-size:12px;color:var(--muted);">${esc(b.parentEmail)}</span></td>
             <td><button class="btn btn-danger btn-sm" data-del="${esc(b.id)}" data-del-email="${esc(b.parentEmail || "")}">Remove</button></td>
           </tr>
         `).join("")}
@@ -2081,7 +2179,11 @@ function renderAdminPhotosList() {
 
 // ---------- Startup ----------
 if (PAUSE_AUTH_FOR_PREVIEW) {
-  enterPreviewDashboard("admin");
+  if (window.location.hash === "#login") {
+    showPreviewSignInView();
+  } else {
+    enterPreviewDashboard("admin").then(openRequestedHashTab);
+  }
 } else {
   // Live Firebase Auth mode
   initFirebase().then((ok) => {
@@ -2097,8 +2199,19 @@ if (PAUSE_AUTH_FOR_PREVIEW) {
         $("preview-banner").classList.add("hidden");
         $("user-email").textContent = user.email;
         const snap = await getDoc(doc(db, "users", user.uid));
-        userProfile = snap.exists() ? snap.data() : (userProfile || { name: "Parent", role: "parent" });
-        $("user-name").textContent = userProfile.name || "Parent";
+        userProfile = snap.exists()
+          ? snap.data()
+          : (userProfile || { name: user.displayName || "Parent", email: user.email || "", photoURL: user.photoURL || "", role: "parent" });
+        const displayName = userProfile.name || user.displayName || "Parent";
+        $("user-name").textContent = displayName;
+
+        setPortalUser({
+          name: displayName,
+          email: user.email || "",
+          photoURL: user.photoURL || userProfile.photoURL || "",
+          role: userProfile.role || "parent",
+          preview: false
+        });
 
         hydrateSavedStudentsFromProfile();
         await seedSavedStudentsFromPastBookings();
@@ -2107,8 +2220,10 @@ if (PAUSE_AUTH_FOR_PREVIEW) {
         $("admin-badge").classList.toggle("hidden", !isAdmin);
         $("nav-admin").classList.toggle("hidden", !isAdmin);
         await loadScheduleAndWorkshops();
+        openRequestedHashTab();
       } else {
         savedStudents = [];
+        setPortalUser(null);
         $("dashboard-view").classList.add("hidden");
         $("auth-view").classList.remove("hidden");
       }

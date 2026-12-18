@@ -1,4 +1,5 @@
 import { getSession, fmtDay, fmtTime } from './_session.js';
+import { initPortalHeader } from './_portal-header.js';
 
 document.documentElement.classList.remove('no-js');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -7,6 +8,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const header = document.querySelector('[data-header]');
 const toggle = header?.querySelector('.menu-toggle');
 const nav = header?.querySelector('#site-nav');
+initPortalHeader();
 const onScroll = () => header?.classList.toggle('is-scrolled', scrollY > 12);
 addEventListener('scroll', onScroll, { passive: true });
 onScroll();

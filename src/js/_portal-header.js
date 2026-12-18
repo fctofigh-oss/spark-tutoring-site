@@ -1,0 +1,160 @@
+// Shared header profile icon & portal menu across every page.
+// Syncs with account.js via localStorage key `spark_portal_user` and custom event `spark:auth-change`.
+const PORTAL_USER_KEY = 'spark_portal_user';
+
+const esc = (v) =>
+  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function avatarHtml(user, cls) {
+  const initial = esc((user.name || user.email || '?').trim().charAt(0).toUpperCase());
+  if (user.photoURL) {
+    return `<img class="${cls}" src="${esc(user.photoURL)}" alt="" referrerpolicy="no-referrer">`;
+  }
+  return `<span class="${cls} avatar-initial">${initial}</span>`;
+}
+
+export function getPortalUser() {
+  try {
+    return JSON.parse(localStorage.getItem(PORTAL_USER_KEY) || 'null');
+  } catch {
+    return null;
+  }
+}
+
+export function setPortalUser(user) {
+  try {
+    if (user) {
+      localStorage.setItem(
+        PORTAL_USER_KEY,
+        JSON.stringify({
+          name: user.name || '',
+          email: user.email || '',
+          photoURL: user.photoURL || '',
+          role: user.role || 'parent',
+          preview: Boolean(user.preview),
+        }),
+      );
+    } else {
+      localStorage.removeItem(PORTAL_USER_KEY);
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+  renderPortalHeader(user);
+}
+
+export function renderPortalHeader(user) {
+  const header = document.querySelector('[data-header]');
+  if (!header) return;
+
+  const cta = header.querySelector('.header-cta');
+  const mobileCta = header.querySelector('.nav-cta-mobile');
+  header.querySelector('[data-profile]')?.remove();
+
+  const onAccount = location.pathname.replace(/\/+$/, '') === '/account' || location.pathname.endsWith('/account.html');
+
+  if (!user) {
+    if (cta) {
+      cta.hidden = false;
+      cta.textContent = 'Sign Up / Login';
+      cta.setAttribute('href', '/account');
+    }
+    if (mobileCta) {
+      mobileCta.textContent = 'Sign Up / Login';
+      mobileCta.setAttribute('href', '/account');
+    }
+    return;
+  }
+
+  // Signed in: keep mobile CTA pointing to portal, hide desktop CTA pill in favor of the profile avatar menu
+  if (cta) cta.hidden = true;
+  if (mobileCta) {
+    mobileCta.textContent = 'Open My Portal';
+    mobileCta.setAttribute('href', '/account');
+  }
+
+  const isAdmin = user.role === 'admin';
+  const displayName = user.name || (user.email ? user.email.split('@')[0] : 'Account');
+
+  const wrap = document.createElement('div');
+  wrap.className = 'profile';
+  wrap.dataset.profile = '';
+  wrap.innerHTML = `
+    <button class="profile-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Open portal menu for ${esc(displayName)}" title="${esc(displayName)} · Open Portal">
+      ${avatarHtml(user, 'profile-pic')}
+    </button>
+    <div class="profile-menu" role="menu" hidden>
+      <div class="profile-who">
+        ${avatarHtml(user, 'profile-pic profile-pic-lg')}
+        <div>
+          <b>${esc(displayName)}</b>
+          <small>${esc(user.email || (user.preview ? 'Preview Mode' : ''))}</small>
+        </div>
+      </div>
+      <a role="menuitem" href="/account#book" data-portal-tab="book">My Portal · Weekly Sessions</a>
+      <a role="menuitem" href="/account#workshops" data-portal-tab="workshops">Workshops</a>
+      <a role="menuitem" href="/account#mine" data-portal-tab="mine">My Bookings</a>
+      ${isAdmin ? '<a role="menuitem" href="/account#admin" data-portal-tab="admin" class="profile-menu-admin">Admin Panel</a>' : ''}
+      <button role="menuitem" type="button" data-profile-signout>Sign Out</button>
+    </div>
+  `;
+
+  if (cta) {
+    cta.after(wrap);
+  } else {
+    header.querySelector('.header-inner')?.appendChild(wrap);
+  }
+
+  const btn = wrap.querySelector('.profile-btn');
+  const menu = wrap.querySelector('.profile-menu');
+  const setOpen = (open) => {
+    menu.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+  };
+
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setOpen(menu.hidden);
+    if (!menu.hidden) menu.querySelector('a')?.focus();
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!wrap.contains(e.target)) setOpen(false);
+  });
+
+  wrap.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      setOpen(false);
+      btn.focus();
+    }
+  });
+
+  menu.querySelectorAll('[data-portal-tab]').forEach((link) => {
+    link.addEventListener('click', (e) => {
+      setOpen(false);
+      if (onAccount) {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent('spark:open-tab', { detail: { tab: link.dataset.portalTab } }));
+      }
+    });
+  });
+
+  wrap.querySelector('[data-profile-signout]').addEventListener('click', () => {
+    setOpen(false);
+    if (onAccount) {
+      window.dispatchEvent(new CustomEvent('spark:signout'));
+    } else {
+      setPortalUser(null);
+      window.location.href = '/account#login';
+    }
+  });
+}
+
+export function initPortalHeader() {
+  renderPortalHeader(getPortalUser());
+  window.addEventListener('storage', (e) => {
+    if (e.key === PORTAL_USER_KEY) {
+      renderPortalHeader(getPortalUser());
+    }
+  });
+}
