@@ -91,7 +91,7 @@ export default async function start(host, mode = 'plain', starModules = null) {
       }
       // each octave is rotated so no grid direction lines up
       float fbm(vec2 p){ float v=0.0, a=0.5; mat2 r = mat2(0.8, 0.6, -0.6, 0.8);
-        for(int i=0;i<5;i++){ v += a * (0.5 + 0.5 * snoise(p)); p = r * p * 2.03; a *= 0.5; } return v; }
+        for(int i=0;i<4;i++){ v += a * (0.5 + 0.5 * snoise(p)); p = r * p * 2.03; a *= 0.5; } return v; }
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
       void main(){
         vec2 uv = vUv; vec2 p = vec2((uv.x-0.5)*uAspect, uv.y-0.5);
@@ -171,19 +171,18 @@ export default async function start(host, mode = 'plain', starModules = null) {
 
   galaxy.position.set(1.5, -0.4, -3);
 
-  const halo = glowTexture();
-
   // --- the spark and its constellation (home page only) ---
   let star, starGroup, glow, composer, bloom, trail, nodes = [], branches = [];
-  const dot = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const g = c.getContext('2d'); const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grd.addColorStop(0, 'rgba(255,250,230,1)'); grd.addColorStop(0.18, 'rgba(255,220,140,0.85)');
-    grd.addColorStop(0.45, 'rgba(255,190,80,0.18)'); grd.addColorStop(1, 'rgba(255,190,80,0)');
-    g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
-    const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
-  })();
   if (withStar) {
+    const halo = glowTexture();
+    const dot = (() => {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      const g = c.getContext('2d'); const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grd.addColorStop(0, 'rgba(255,250,230,1)'); grd.addColorStop(0.18, 'rgba(255,220,140,0.85)');
+      grd.addColorStop(0.45, 'rgba(255,190,80,0.18)'); grd.addColorStop(1, 'rgba(255,190,80,0)');
+      g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+      const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
+    })();
     const mods = await (starModules || (useComposer ? loadStarModules() : Promise.all([import('three/examples/jsm/environments/RoomEnvironment.js')])));
     const [{ RoomEnvironment }] = mods;
     const pmrem = new PMREMGenerator(renderer);
@@ -192,7 +191,7 @@ export default async function start(host, mode = 'plain', starModules = null) {
     starGroup = new Group();
     scene.add(starGroup);
     const geo = new ExtrudeGeometry(starShape(1.1, 0.13), {
-      depth: 0.24, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.05, bevelSegments: 6, curveSegments: 40,
+      depth: 0.24, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.05, bevelSegments: 4, curveSegments: 24,
     });
     geo.center();
     star = new Mesh(geo, new MeshPhysicalMaterial({

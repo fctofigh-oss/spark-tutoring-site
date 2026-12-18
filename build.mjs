@@ -68,8 +68,16 @@ function renderPages(version) {
     const title = meta.title ? `${meta.title} · Spark Tutoring` : 'Spark Tutoring · Free K–8 STEM+ tutoring in Columbia, MD';
     const nav = NAV.map(([key, href, label]) =>
       `<a href="${href}"${meta.nav === key ? ' aria-current="page"' : ''}>${label}</a>`).join('');
-    const scripts = ['main', ...(meta.scripts || [])]
+    const pageScripts = ['main', ...(meta.scripts || [])];
+    const scripts = pageScripts
       .map((s) => `<script type="module" src="/js/${s}.js?v=${version}"></script>`).join('');
+    const preloads = pageScripts
+      .map((s) => `<link rel="modulepreload" href="/js/${s}.js?v=${version}">`).join('\n');
+    const usesFirebase = (meta.scripts || []).some((s) => ['account', 'book', 'manage', 'team', 'photos', 'sat'].includes(s));
+    const preconnects = usesFirebase
+      ? '<link rel="preconnect" href="https://www.gstatic.com" crossorigin>\n<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>'
+      : '';
+    const specRules = `<script type="speculationrules">{"prerender":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/api/*","/booking*","/account*"]}},{"not":{"selector_matches":"[target=_blank]"}}]},"eagerness":"moderate"}],"prefetch":[{"where":{"href_matches":"/account*"},"eagerness":"moderate"}]}</script>`;
     const html = `<!doctype html>
 <html lang="en" class="no-js">
 <head>
@@ -92,10 +100,13 @@ ${urlPath ? `<meta property="og:url" content="${SITE}${urlPath}">` : ''}
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="preload" href="/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+${preconnects}
 <link rel="stylesheet" href="/css/styles.css?v=${version}">
+${preloads}
 ${meta.head || ''}
 ${urlPath === '/' ? JSONLD : ''}
 ${scripts}
+${specRules}
 </head>
 <body class="page-${name}"${meta.sky ? ` data-sky-mode="${meta.sky}"` : ''}>
 <a class="skip-link" href="#main">Skip to content</a>

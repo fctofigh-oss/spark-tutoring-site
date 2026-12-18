@@ -1,13 +1,30 @@
 // Shared helpers for the Saturday session API.
 export const TZ = 'America/New_York';
 
+const SESSION_CACHE_KEY = 'spark_session_cache_v1';
+const SESSION_TTL_MS = 60_000;
+
 let cached;
 export function getSession(force = false) {
+  const q = new URLSearchParams(location.search).get('now');
+  if (!force && !q && !cached) {
+    try {
+      const raw = JSON.parse(sessionStorage.getItem(SESSION_CACHE_KEY) || 'null');
+      if (raw && raw.ts && Date.now() - raw.ts < SESSION_TTL_MS && raw.data) {
+        cached = Promise.resolve(raw.data);
+        return cached;
+      }
+    } catch { /* ignore */ }
+  }
   if (!cached || force) {
-    const q = new URLSearchParams(location.search).get('now');
     cached = fetch(`/api/session${q ? `?now=${encodeURIComponent(q)}` : ''}`, { cache: 'no-store' }).then((r) => {
       if (!r.ok) throw new Error('session unavailable');
       return r.json();
+    }).then((data) => {
+      if (!q) {
+        try { sessionStorage.setItem(SESSION_CACHE_KEY, JSON.stringify({ ts: Date.now(), data })); } catch { /* ignore */ }
+      }
+      return data;
     });
   }
   return cached;

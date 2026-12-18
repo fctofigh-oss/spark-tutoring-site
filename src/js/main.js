@@ -48,14 +48,11 @@ if ('IntersectionObserver' in window && !reduceMotion) {
 // The WebGL sky (three.js) runs on both desktop and mobile (star + galaxy).
 // On phones/touch devices we skip heavy multi-pass bloom FBOs so scrolling never flashes.
 const sky = document.querySelector('[data-sky]');
-const webglOK = () => {
-  try { return !!(window.WebGL2RenderingContext && document.createElement('canvas').getContext('webgl2')); } catch { return false; }
-};
 const skyMode = document.body.dataset.skyMode;
 const isMobile = matchMedia('(max-width: 900px)').matches || matchMedia('(pointer: coarse)').matches;
 let skyStarted = false;
 const startSky = () => {
-  if (skyStarted || !sky || navigator.connection?.saveData || !webglOK()) return;
+  if (skyStarted || !sky || navigator.connection?.saveData || !window.WebGL2RenderingContext) return;
   skyStarted = true;
   document.documentElement.classList.add('sky-3d');
   // Desktop home loads full PBR + bloom; mobile home loads lightweight RoomEnvironment only (zero bloom FBO flicker)
@@ -78,7 +75,8 @@ const startSky = () => {
 };
 
 if (!reduceMotion) {
-  startSky();
+  // Let the initial HTML, fonts, and hero paint first before downloading Three.js and compiling shaders
+  requestAnimationFrame(() => setTimeout(startSky, 0));
 } else {
   // Fallback: CSS night sky + static star stay visible immediately
   document.documentElement.classList.remove('sky-3d');
@@ -89,6 +87,25 @@ window.addEventListener('spark:a11y-change', (e) => {
     startSky();
   }
 });
+
+/* ---------- hover/touch prefetch fallback for browsers without Speculation Rules ---------- */
+if (!HTMLScriptElement.supports?.('speculationrules') && !navigator.connection?.saveData) {
+  const prefetched = new Set();
+  const warm = (e) => {
+    const a = e.target?.closest?.('a[href]');
+    if (!a || a.target === '_blank' || a.origin !== location.origin) return;
+    const path = a.pathname;
+    if (path === location.pathname || path.startsWith('/api/') || path.startsWith('/booking') || prefetched.has(path)) return;
+    prefetched.add(path);
+    const link = document.createElement('link');
+    link.rel = 'prefetch';
+    link.as = 'document';
+    link.href = path;
+    document.head.appendChild(link);
+  };
+  document.addEventListener('pointerenter', warm, true);
+  document.addEventListener('touchstart', warm, { passive: true, capture: true });
+}
 
 /* ---------- live "next session" chips ---------- */
 const chips = document.querySelectorAll('[data-next-session]');
