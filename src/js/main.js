@@ -1,8 +1,10 @@
 import { getSession, fmtDay, fmtTime } from './_session.js';
 import { initPortalHeader } from './_portal-header.js';
+import { initA11y, getA11yPrefs } from './_a11y.js';
 
 document.documentElement.classList.remove('no-js');
-const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+initA11y();
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches || Boolean(getA11yPrefs().reduceMotion);
 
 /* ---------- header + menu ---------- */
 const header = document.querySelector('[data-header]');

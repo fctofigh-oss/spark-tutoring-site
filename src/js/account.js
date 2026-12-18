@@ -1,4 +1,5 @@
 import { setPortalUser } from './_portal-header.js';
+import { getA11yPrefs, saveA11yPrefs, resetA11yPrefs } from './_a11y.js';
 
 // Toggle this flag to true only when previewing the dashboard without Firebase Auth
 const PAUSE_AUTH_FOR_PREVIEW = false;
@@ -17,7 +18,7 @@ const firebaseConfig = {
 let app = null;
 let auth = null;
 let db = null;
-let createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup;
+let createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, EmailAuthProvider, reauthenticateWithCredential, updatePassword;
 let doc, setDoc, getDoc, getDocs, addDoc, deleteDoc, collection, query, where, serverTimestamp;
 let firebaseLoadError = null;
 let firebaseReadyPromise = null;
@@ -31,7 +32,7 @@ function initFirebase() {
         import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-auth.js`),
         import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-firestore.js`)
       ]);
-      ({ createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup } = authMod);
+      ({ createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, EmailAuthProvider, reauthenticateWithCredential, updatePassword } = authMod);
       ({ doc, setDoc, getDoc, getDocs, addDoc, deleteDoc, collection, query, where, serverTimestamp } = fsMod);
       app = appMod.initializeApp(firebaseConfig);
       auth = authMod.getAuth(app);
@@ -648,7 +649,7 @@ document.querySelectorAll("[data-toggle-password]").forEach((btn) => {
 
 // ---------- Dashboard tabs ----------
 function showTab(name) {
-  ["book", "workshops", "sat", "mine", "admin"].forEach((t) => {
+  ["book", "workshops", "sat", "mine", "settings", "admin"].forEach((t) => {
     const isActive = t === name;
     $("nav-" + t).classList.toggle("active", isActive);
     $("nav-" + t).setAttribute("aria-selected", String(isActive));
@@ -657,6 +658,7 @@ function showTab(name) {
   if (name === "workshops") renderWorkshops();
   if (name === "sat") renderMySatRequests();
   if (name === "mine") loadMyBookings();
+  if (name === "settings") renderSettingsPanel();
   if (name === "admin") {
     loadAdminRoster();
     renderAdminWorkshops();
@@ -670,6 +672,7 @@ $("nav-book").onclick = () => showTab("book");
 $("nav-workshops").onclick = () => showTab("workshops");
 $("nav-sat").onclick = () => showTab("sat");
 $("nav-mine").onclick = () => showTab("mine");
+$("nav-settings").onclick = () => showTab("settings");
 $("nav-admin").onclick = () => showTab("admin");
 $("view-workshops-btn").onclick = () => showTab("workshops");
 
@@ -750,7 +753,7 @@ $("back-to-preview-btn").onclick = () => enterPreviewDashboard(previewRole);
 
 function openRequestedHashTab() {
   const h = window.location.hash.replace(/^#/, "");
-  if (h === "book" || h === "workshops" || h === "sat" || h === "mine") {
+  if (h === "book" || h === "workshops" || h === "sat" || h === "mine" || h === "settings") {
     showTab(h);
   } else if (h === "admin" && userProfile?.role === "admin") {
     showTab("admin");
@@ -2396,6 +2399,220 @@ function renderAdminSatRequests() {
     };
   });
 }
+
+// ---------- Settings: Profile, Saved Students, Change Password & Accessibility ----------
+function syncA11yControlsUI() {
+  const prefs = getA11yPrefs();
+  document.querySelectorAll("[data-a11y-size]").forEach((btn) => {
+    const active = btn.dataset.a11ySize === (prefs.textSize || "normal");
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
+  if ($("a11y-reduce-motion")) $("a11y-reduce-motion").checked = Boolean(prefs.reduceMotion);
+  if ($("a11y-high-contrast")) $("a11y-high-contrast").checked = Boolean(prefs.highContrast);
+  if ($("a11y-reading-spacing")) $("a11y-reading-spacing").checked = Boolean(prefs.readingSpacing);
+  if ($("a11y-underline-links")) $("a11y-underline-links").checked = Boolean(prefs.underlineLinks);
+}
+
+function renderSettingsStudents() {
+  const wrap = $("settings-students-list");
+  if (!wrap) return;
+  if (!savedStudents.length) {
+    wrap.innerHTML = `<span style="font-size:14px;color:var(--muted);">No saved students yet. Add one below for automatic booking fill.</span>`;
+    return;
+  }
+  wrap.innerHTML = savedStudents.map((s, idx) => `
+    <span class="saved-student-pill">
+      <span><strong>${esc(s.name)}</strong> · Gr. ${esc(s.grade)} · ${esc(s.subject || "Math")}</span>
+      <button type="button" data-rm-student="${idx}" aria-label="Remove ${esc(s.name)}">&times;</button>
+    </span>
+  `).join("");
+  wrap.querySelectorAll("[data-rm-student]").forEach((btn) => {
+    btn.onclick = async () => {
+      const idx = Number(btn.dataset.rmStudent);
+      const removed = savedStudents[idx];
+      savedStudents = savedStudents.filter((_, i) => i !== idx);
+      if (currentUser) persistLocalStudents(currentUser.uid, savedStudents);
+      if (!previewMode && db && currentUser) {
+        try {
+          await setDoc(doc(db, "users", currentUser.uid), {
+            savedStudents,
+            savedStudentName: savedStudents[0]?.name || "",
+            savedStudentGrade: savedStudents[0]?.grade || "",
+            savedStudentSubject: savedStudents[0]?.subject || ""
+          }, { merge: true });
+        } catch { /* ignore */ }
+      }
+      renderSettingsStudents();
+      setMsg("settings-student-status", removed ? `Removed ${removed.name} from saved students.` : "Saved student removed.");
+    };
+  });
+}
+
+function renderSettingsPanel() {
+  if ($("set-name")) $("set-name").value = userProfile?.name || "";
+  if ($("set-email-readonly")) $("set-email-readonly").value = currentUser?.email || "";
+  if ($("set-mailing-list")) $("set-mailing-list").checked = Boolean(userProfile?.onMailingList);
+  renderSettingsStudents();
+  syncA11yControlsUI();
+
+  // Show Change Password form for email/password accounts; show helpful note for Google-only accounts
+  const providers = Array.isArray(currentUser?.providerData)
+    ? currentUser.providerData.map((p) => p.providerId)
+    : [];
+  const isGoogleOnly = providers.length > 0 && !providers.includes("password");
+  $("google-password-note")?.classList.toggle("hidden", !isGoogleOnly);
+  $("change-password-form")?.classList.toggle("hidden", isGoogleOnly);
+  setMsg("change-password-status", "");
+}
+
+$("settings-profile-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const nextName = $("set-name").value.trim();
+  if (!nextName || !currentUser) return;
+  try {
+    userProfile = { ...(userProfile || {}), name: nextName };
+    $("user-name").textContent = nextName;
+    setPortalUser({
+      name: nextName,
+      email: currentUser.email || "",
+      photoURL: currentUser.photoURL || userProfile.photoURL || "",
+      role: userProfile.role || "parent",
+      preview: previewMode
+    });
+    if (!previewMode && db) {
+      await setDoc(doc(db, "users", currentUser.uid), { name: nextName }, { merge: true });
+    }
+    setMsg("settings-profile-status", "Display name updated!");
+  } catch (err) {
+    setMsg("settings-profile-status", "Could not update name: " + err.message, true);
+  }
+};
+
+$("set-mailing-list").onchange = async (e) => {
+  if (!currentUser) return;
+  const optedIn = Boolean(e.target.checked);
+  userProfile = { ...(userProfile || {}), onMailingList: optedIn };
+  try {
+    if (!previewMode && db) {
+      await setDoc(doc(db, "users", currentUser.uid), { onMailingList: optedIn }, { merge: true });
+    }
+    setMsg("settings-profile-status", optedIn ? "Email updates enabled." : "Email updates turned off.");
+  } catch (err) {
+    setMsg("settings-profile-status", "Could not save email preference: " + err.message, true);
+  }
+};
+
+$("settings-add-student-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const name = $("set-st-name").value.trim();
+  const grade = $("set-st-grade").value;
+  const subject = $("set-st-subject").value;
+  if (!name) return;
+  await saveStudentPreference({ name, grade, subject });
+  $("settings-add-student-form").reset();
+  renderSettingsStudents();
+  setMsg("settings-student-status", `Saved ${name} (Gr. ${grade}) for one-tap booking auto-fill!`);
+};
+
+$("change-password-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const currentPw = $("pw-current").value;
+  const newPw = $("pw-new").value;
+  const confirmPw = $("pw-confirm").value;
+
+  if (newPw.length < 6) {
+    setMsg("change-password-status", "New password must be at least 6 characters.", true);
+    return;
+  }
+  if (newPw !== confirmPw) {
+    setMsg("change-password-status", "New password and confirmation do not match.", true);
+    return;
+  }
+  if (currentPw === newPw) {
+    setMsg("change-password-status", "Please choose a different password from your current password.", true);
+    return;
+  }
+  if (previewMode) {
+    $("change-password-form").reset();
+    setMsg("change-password-status", "Preview Mode: live password changes activate when signed into Firebase Auth.");
+    return;
+  }
+
+  setMsg("change-password-status", "Updating password...");
+  try {
+    await ensureFirebase();
+    if (!auth?.currentUser?.email) {
+      throw new Error("Please sign in again to change your password.");
+    }
+    const credential = EmailAuthProvider.credential(auth.currentUser.email, currentPw);
+    await reauthenticateWithCredential(auth.currentUser, credential);
+    await updatePassword(auth.currentUser, newPw);
+    $("change-password-form").reset();
+    setMsg("change-password-status", "Your password has been updated successfully!");
+  } catch (err) {
+    const code = err?.code || "";
+    if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
+      setMsg("change-password-status", "Your current password is incorrect. Please try again.", true);
+    } else if (code === "auth/weak-password") {
+      setMsg("change-password-status", "Please choose a stronger password (at least 6 characters).", true);
+    } else if (code === "auth/requires-recent-login") {
+      setMsg("change-password-status", "For security, please sign out and sign back in, then try changing your password again.", true);
+    } else {
+      setMsg("change-password-status", (err?.message || "Could not update password.").replace("Firebase: ", ""), true);
+    }
+  }
+};
+
+$("send-pw-reset-btn").onclick = async () => {
+  const email = currentUser?.email;
+  if (!email) return;
+  if (previewMode) {
+    setMsg("change-password-status", "Preview Mode: password setup email sends when signed into live Firebase Auth.");
+    return;
+  }
+  try {
+    await ensureFirebase();
+    await sendPasswordResetEmail(auth, email);
+    setMsg("change-password-status", `Password setup link sent to ${email}! Check your inbox.`);
+  } catch (err) {
+    setMsg("change-password-status", (err?.message || "Could not send link.").replace("Firebase: ", ""), true);
+  }
+};
+
+document.querySelectorAll("[data-a11y-size]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    saveA11yPrefs({ textSize: btn.dataset.a11ySize });
+    syncA11yControlsUI();
+    setMsg("a11y-status", "Text size updated across the entire site.");
+  });
+});
+
+$("a11y-reduce-motion").onchange = (e) => {
+  saveA11yPrefs({ reduceMotion: e.target.checked });
+  setMsg("a11y-status", e.target.checked ? "Calm sky & reduced motion enabled." : "Animations restored.");
+};
+
+$("a11y-high-contrast").onchange = (e) => {
+  saveA11yPrefs({ highContrast: e.target.checked });
+  setMsg("a11y-status", e.target.checked ? "High contrast mode enabled." : "Standard contrast restored.");
+};
+
+$("a11y-reading-spacing").onchange = (e) => {
+  saveA11yPrefs({ readingSpacing: e.target.checked });
+  setMsg("a11y-status", e.target.checked ? "Dyslexia-friendly reading spacing enabled." : "Standard text spacing restored.");
+};
+
+$("a11y-underline-links").onchange = (e) => {
+  saveA11yPrefs({ underlineLinks: e.target.checked });
+  setMsg("a11y-status", e.target.checked ? "All links underlined." : "Default link styling restored.");
+};
+
+$("a11y-reset-btn").onclick = () => {
+  resetA11yPrefs();
+  syncA11yControlsUI();
+  setMsg("a11y-status", "Display and accessibility preferences reset to defaults.");
+};
 
 // ---------- Startup ----------
 if (PAUSE_AUTH_FOR_PREVIEW) {

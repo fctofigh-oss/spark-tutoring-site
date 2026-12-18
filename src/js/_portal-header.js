@@ -113,6 +113,7 @@ export function renderPortalHeader(user) {
       <a role="menuitem" href="/account#workshops" data-portal-tab="workshops">Workshops</a>
       <a role="menuitem" href="/account#sat" data-portal-tab="sat">SAT Tutoring ($25/hr)</a>
       <a role="menuitem" href="/account#mine" data-portal-tab="mine">My Bookings</a>
+      <a role="menuitem" href="/account#settings" data-portal-tab="settings">Settings &amp; Accessibility</a>
       ${isAdmin ? '<a role="menuitem" href="/account#admin" data-portal-tab="admin" class="profile-menu-admin">Admin Panel</a>' : ''}
       <button role="menuitem" type="button" data-profile-signout>Sign Out</button>
     </div>

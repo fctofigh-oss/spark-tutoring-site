@@ -848,6 +848,81 @@ fieldset.field > legend { padding: 0; }
   .sat-grid { grid-template-columns: 1fr; }
 }
 
+/* ---------- Settings UI & Accessibility Preferences ---------- */
+.settings-grid { display: grid; gap: 22px; }
+.setting-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.setting-row:last-of-type { border-bottom: 0; }
+.setting-row-info strong { display: block; font-size: 15.5px; color: var(--ink); }
+.setting-row-info span { display: block; font-size: 13.5px; color: var(--muted); margin-top: 2px; line-height: 1.5; }
+.toggle-switch { position: relative; display: inline-flex; align-items: center; flex: none; cursor: pointer; }
+.toggle-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.toggle-track { width: 48px; height: 28px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); border: 1px solid var(--line-2); transition: background 0.2s, border-color 0.2s; position: relative; }
+.toggle-track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); transition: transform 0.2s, background 0.2s; }
+.toggle-switch input:checked + .toggle-track { background: var(--gold); border-color: var(--gold); }
+.toggle-switch input:checked + .toggle-track::after { transform: translateX(20px); background: var(--navy); }
+.toggle-switch input:focus-visible + .toggle-track { outline: 2px solid var(--gold); outline-offset: 3px; }
+.seg-control { display: inline-flex; gap: 6px; padding: 4px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); flex-wrap: wrap; }
+.seg-control button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: 600 13.5px/1 var(--font-body); cursor: pointer; transition: background 0.15s, color 0.15s; }
+.seg-control button:hover { color: #fff; }
+.seg-control button.active { background: var(--gold); color: var(--navy); }
+.saved-student-list { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.saved-student-pill { display: inline-flex; align-items: center; gap: 10px; padding: 8px 12px 8px 14px; border-radius: 999px; background: rgba(255, 192, 0, 0.1); border: 1px solid rgba(255, 214, 102, 0.34); font-size: 14px; color: var(--ink); }
+.saved-student-pill button { border: 0; background: rgba(255, 110, 96, 0.18); color: #ffb3a7; width: 24px; height: 24px; border-radius: 50%; font-size: 15px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.saved-student-pill button:hover { background: rgba(255, 110, 96, 0.36); color: #fff; }
+.settings-note-box { padding: 14px 16px; border-radius: 12px; background: rgba(120, 170, 255, 0.1); border: 1px solid rgba(120, 170, 255, 0.3); font-size: 14.5px; color: var(--text); line-height: 1.6; }
+
+/* Site-wide accessibility classes */
+html.a11y-text-lg { font-size: 112.5%; }
+html.a11y-text-lg body { font-size: 19px; }
+html.a11y-text-xl { font-size: 125%; }
+html.a11y-text-xl body { font-size: 21px; }
+
+html.a11y-reduce-motion *,
+html.a11y-reduce-motion *::before,
+html.a11y-reduce-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+html.a11y-reduce-motion .sky canvas { display: none !important; }
+html.a11y-reduce-motion .hero-fallback-star { display: block !important; opacity: 1 !important; scale: 1 !important; }
+html.a11y-reduce-motion .hero-ember { display: none !important; }
+
+html.a11y-high-contrast {
+  --bg: #020612;
+  --ink: #ffffff;
+  --text: #f4f7ff;
+  --muted: #d6e0f5;
+  --faint: #b6c5e6;
+  --line: rgba(255, 255, 255, 0.28);
+  --line-2: rgba(255, 255, 255, 0.48);
+  --surface: rgba(8, 18, 44, 0.94);
+  --gold: #ffd000;
+  --gold-2: #ffe36e;
+}
+html.a11y-high-contrast .portal-card,
+html.a11y-high-contrast .slot-card,
+html.a11y-high-contrast .workshop-card { background: #07122e; border-color: rgba(255, 255, 255, 0.45); }
+html.a11y-high-contrast :focus-visible { outline: 3px solid #ffe36e; outline-offset: 3px; }
+
+html.a11y-reading-spacing body,
+html.a11y-reading-spacing p,
+html.a11y-reading-spacing li,
+html.a11y-reading-spacing td,
+html.a11y-reading-spacing label {
+  letter-spacing: 0.035em;
+  word-spacing: 0.14em;
+  line-height: 1.85;
+}
+
+html.a11y-underline-links a {
+  text-decoration: underline !important;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1.5px;
+}
+
+
 
 
 

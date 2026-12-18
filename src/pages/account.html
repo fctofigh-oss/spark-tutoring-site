@@ -156,11 +156,12 @@
       <button id="logout-btn" class="btn btn-outline btn-sm" type="button">Log Out</button>
     </div>
 
-    <div class="portal-tabs dashboard-tabs" role="tablist" aria-label="Dashboard sections" style="max-width:780px;">
+    <div class="portal-tabs dashboard-tabs" role="tablist" aria-label="Dashboard sections" style="max-width:880px;">
       <button id="nav-book" class="active" type="button" role="tab" aria-selected="true">Weekly Sessions</button>
       <button id="nav-workshops" type="button" role="tab" aria-selected="false">Workshops<span id="workshops-count" class="tab-count hidden">0</span></button>
       <button id="nav-sat" type="button" role="tab" aria-selected="false">SAT Tutoring</button>
       <button id="nav-mine" type="button" role="tab" aria-selected="false">My Bookings</button>
+      <button id="nav-settings" type="button" role="tab" aria-selected="false">Settings</button>
       <button id="nav-admin" class="hidden" type="button" role="tab" aria-selected="false">Admin Panel</button>
     </div>
 
@@ -312,6 +313,191 @@
       <h3>My Bookings</h3>
       <p class="admin-help">Weekly tutoring spots stay reserved for your student every Saturday until you cancel them.</p>
       <div id="mine-container" class="portal-table-wrap"></div>
+    </div>
+
+    <!-- SETTINGS & ACCESSIBILITY TAB -->
+    <div id="panel-settings" class="hidden">
+      <div class="settings-grid">
+        <!-- Profile & Saved Students -->
+        <div class="portal-card">
+          <h3>Profile &amp; Saved Students</h3>
+          <p class="admin-help">Update your display name, manage saved students for one-tap booking auto-fill, and control email updates.</p>
+
+          <form id="settings-profile-form">
+            <div class="portal-row" style="align-items:end;">
+              <div>
+                <label for="set-name">Parent / Guardian Name</label>
+                <input id="set-name" type="text" placeholder="Your full name" required>
+              </div>
+              <div>
+                <label for="set-email-readonly">Account Email</label>
+                <input id="set-email-readonly" type="email" disabled>
+              </div>
+              <div>
+                <button class="btn" type="submit" style="width:100%;">Save Name</button>
+              </div>
+            </div>
+          </form>
+          <div id="settings-profile-status" class="msg" role="status" aria-live="polite"></div>
+
+          <div class="setting-row" style="margin-top:14px;">
+            <div class="setting-row-info">
+              <strong>Session &amp; Workshop Email Updates</strong>
+              <span>Get notified when new workshops or extra Saturday tutoring spots open up.</span>
+            </div>
+            <label class="toggle-switch" aria-label="Toggle session and workshop email updates">
+              <input id="set-mailing-list" type="checkbox">
+              <span class="toggle-track" aria-hidden="true"></span>
+            </label>
+          </div>
+
+          <div style="margin-top:20px;padding-top:18px;border-top:1px solid var(--line);">
+            <h4 style="margin:0 0 8px;font-family:var(--font-display);font-size:18px;">Saved Students (Auto-Fill)</h4>
+            <p class="admin-help" style="margin-bottom:12px;">Add your student(s) once so their name, grade, and favorite subject auto-fill whenever you book a session or workshop.</p>
+            <div id="settings-students-list" class="saved-student-list"></div>
+            <form id="settings-add-student-form" class="portal-row" style="align-items:end;">
+              <div>
+                <label for="set-st-name">Student First Name</label>
+                <input id="set-st-name" type="text" placeholder="e.g., Maya" required>
+              </div>
+              <div>
+                <label for="set-st-grade">Grade</label>
+                <select id="set-st-grade" required>
+                  <option value="K">Kindergarten</option>
+                  <option value="1">1st</option><option value="2">2nd</option>
+                  <option value="3">3rd</option><option value="4">4th</option>
+                  <option value="5">5th</option><option value="6">6th</option>
+                  <option value="7">7th</option><option value="8">8th</option>
+                </select>
+              </div>
+              <div>
+                <label for="set-st-subject">Default Subject</label>
+                <select id="set-st-subject" required>
+                  <option value="Math">Math</option>
+                  <option value="Science">Science</option>
+                  <option value="Technology">Technology</option>
+                  <option value="Engineering">Engineering</option>
+                  <option value="English / Reading & Writing">English / Reading &amp; Writing</option>
+                  <option value="World Languages">World Languages</option>
+                  <option value="General STEM+">General STEM+</option>
+                </select>
+              </div>
+              <div>
+                <button class="btn btn-outline" type="submit" style="width:100%;">Add Student</button>
+              </div>
+            </form>
+            <div id="settings-student-status" class="msg" role="status" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <!-- Change Password & Security -->
+        <div class="portal-card">
+          <h3>Password &amp; Security</h3>
+          <p class="admin-help">Update your account password anytime.</p>
+
+          <div id="google-password-note" class="settings-note-box hidden">
+            <p style="margin:0 0 12px;">You signed in with <strong>Google</strong>, so your password is managed through your Google Account. If you’d also like to set up an email/password login for this address, we can send a password setup link to your inbox.</p>
+            <button id="send-pw-reset-btn" class="btn btn-outline btn-sm" type="button">Email Password Setup Link</button>
+          </div>
+
+          <form id="change-password-form">
+            <div class="portal-row">
+              <div>
+                <label for="pw-current">Current Password</label>
+                <div class="password-wrap">
+                  <input id="pw-current" type="password" autocomplete="current-password" placeholder="Enter current password" required>
+                  <button class="password-toggle" type="button" data-toggle-password="pw-current" aria-label="Show current password">Show</button>
+                </div>
+              </div>
+              <div>
+                <label for="pw-new">New Password</label>
+                <div class="password-wrap">
+                  <input id="pw-new" type="password" autocomplete="new-password" minlength="6" placeholder="At least 6 characters" required>
+                  <button class="password-toggle" type="button" data-toggle-password="pw-new" aria-label="Show new password">Show</button>
+                </div>
+              </div>
+              <div>
+                <label for="pw-confirm">Confirm New Password</label>
+                <div class="password-wrap">
+                  <input id="pw-confirm" type="password" autocomplete="new-password" minlength="6" placeholder="Re-enter new password" required>
+                  <button class="password-toggle" type="button" data-toggle-password="pw-confirm" aria-label="Show confirm password">Show</button>
+                </div>
+              </div>
+            </div>
+            <div style="margin-top:16px;">
+              <button class="btn" type="submit">Update Password</button>
+            </div>
+          </form>
+          <div id="change-password-status" class="msg" role="status" aria-live="polite"></div>
+        </div>
+
+        <!-- Accessibility & Display Preferences -->
+        <div class="portal-card">
+          <div class="admin-card-head">
+            <h3>Accessibility &amp; Display</h3>
+            <button id="a11y-reset-btn" class="btn btn-outline btn-sm" type="button">Reset Defaults</button>
+          </div>
+          <p class="admin-help">Personalize how Spark Tutoring looks and moves on this device. Your preferences apply immediately across every page.</p>
+
+          <div class="setting-row">
+            <div class="setting-row-info">
+              <strong>Text Size</strong>
+              <span>Make text larger and easier to read across the entire site.</span>
+            </div>
+            <div class="seg-control" role="group" aria-label="Text size">
+              <button id="a11y-size-normal" type="button" data-a11y-size="normal" class="active">Normal</button>
+              <button id="a11y-size-lg" type="button" data-a11y-size="lg">Large</button>
+              <button id="a11y-size-xl" type="button" data-a11y-size="xl">Extra Large</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-row-info">
+              <strong>Reduce Motion &amp; Calm Sky</strong>
+              <span>Turn off the 3D animated star, galaxy movement, and transitions for a still background.</span>
+            </div>
+            <label class="toggle-switch" aria-label="Reduce motion and animations">
+              <input id="a11y-reduce-motion" type="checkbox">
+              <span class="toggle-track" aria-hidden="true"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-row-info">
+              <strong>High Contrast Mode</strong>
+              <span>Boost text brightness, card borders, and keyboard focus outlines for maximum readability.</span>
+            </div>
+            <label class="toggle-switch" aria-label="Enable high contrast mode">
+              <input id="a11y-high-contrast" type="checkbox">
+              <span class="toggle-track" aria-hidden="true"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-row-info">
+              <strong>Dyslexia-Friendly Reading Spacing</strong>
+              <span>Increase letter spacing, word spacing, and line height to make paragraphs easier to scan.</span>
+            </div>
+            <label class="toggle-switch" aria-label="Enable dyslexia-friendly reading spacing">
+              <input id="a11y-reading-spacing" type="checkbox">
+              <span class="toggle-track" aria-hidden="true"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-row-info">
+              <strong>Always Underline Links</strong>
+              <span>Underline every link on the site so links never rely on color alone.</span>
+            </div>
+            <label class="toggle-switch" aria-label="Always underline links">
+              <input id="a11y-underline-links" type="checkbox">
+              <span class="toggle-track" aria-hidden="true"></span>
+            </label>
+          </div>
+
+          <div id="a11y-status" class="msg" role="status" aria-live="polite"></div>
+        </div>
+      </div>
     </div>
 
     <!-- ADMIN TAB -->
