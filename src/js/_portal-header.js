@@ -29,6 +29,10 @@ export function getPortalUser() {
 export function setPortalUser(user) {
   try {
     if (user) {
+      const prev = getPortalUser();
+      const hasBookings = user.hasBookings !== undefined
+        ? Boolean(user.hasBookings)
+        : Boolean(prev && prev.email === user.email && prev.hasBookings);
       localStorage.setItem(
         PORTAL_USER_KEY,
         JSON.stringify({
@@ -36,9 +40,12 @@ export function setPortalUser(user) {
           email: user.email || '',
           photoURL: user.photoURL || '',
           role: user.role || 'parent',
+          hasBookings,
           preview: Boolean(user.preview),
         }),
       );
+      renderPortalHeader({ ...user, hasBookings });
+      return;
     } else {
       localStorage.removeItem(PORTAL_USER_KEY);
     }
@@ -69,26 +76,31 @@ export function renderPortalHeader(user) {
     if (cta) {
       cta.hidden = false;
       cta.classList.remove('is-sessions');
-      cta.textContent = 'Sign Up / Login';
+      cta.textContent = 'Log In / Make Account';
       cta.setAttribute('href', '/account');
     }
     if (mobileCta) {
-      mobileCta.textContent = 'Sign Up / Login';
+      mobileCta.textContent = 'Log In / Make Account';
       mobileCta.setAttribute('href', '/account');
     }
     return;
   }
 
-  // Signed in: show "Your Sessions" button in the header right beside the profile avatar icon
+  // Signed in: show "My Bookings" (-> #mine) if they have active sessions, otherwise "Book a Session" (-> #book)
+  const hasBookings = Boolean(user.hasBookings);
+  const ctaLabel = hasBookings ? 'My Bookings' : 'Book a Session';
+  const ctaTab = hasBookings ? 'mine' : 'book';
+  const ctaHref = `/account#${ctaTab}`;
+
   if (cta) {
     cta.hidden = false;
     cta.classList.add('is-sessions');
-    cta.textContent = 'Your Sessions';
-    cta.setAttribute('href', '/account#book');
+    cta.textContent = ctaLabel;
+    cta.setAttribute('href', ctaHref);
   }
   if (mobileCta) {
-    mobileCta.textContent = 'Your Sessions';
-    mobileCta.setAttribute('href', '/account#book');
+    mobileCta.textContent = ctaLabel;
+    mobileCta.setAttribute('href', ctaHref);
   }
 
   const isAdmin = user.role === 'admin';
@@ -109,7 +121,7 @@ export function renderPortalHeader(user) {
           <small>${esc(user.email || (user.preview ? 'Preview Mode' : ''))}</small>
         </div>
       </div>
-      <a role="menuitem" href="/account#book" data-portal-tab="book">Your Sessions · Weekly</a>
+      <a role="menuitem" href="/account#book" data-portal-tab="book">Book a Session</a>
       <a role="menuitem" href="/account#workshops" data-portal-tab="workshops">Workshops</a>
       <a role="menuitem" href="/account#sat" data-portal-tab="sat">SAT Tutoring ($25/hr)</a>
       <a role="menuitem" href="/account#mine" data-portal-tab="mine">My Bookings</a>
@@ -134,6 +146,17 @@ export function renderPortalHeader(user) {
     menu.hidden = !open;
     btn.setAttribute('aria-expanded', String(open));
   };
+
+  if (onAccount) {
+    [cta, mobileCta].forEach((el) => {
+      el?.addEventListener('click', (e) => {
+        e.preventDefault();
+        setOpen(false);
+        window.dispatchEvent(new CustomEvent('spark:close-menu'));
+        window.dispatchEvent(new CustomEvent('spark:open-tab', { detail: { tab: ctaTab } }));
+      }, { signal });
+    });
+  }
 
   btn.addEventListener('click', (e) => {
     e.stopPropagation();

@@ -877,10 +877,16 @@ fieldset.field > legend { padding: 0; }
 .settings-note-box { padding: 14px 16px; border-radius: 12px; background: rgba(120, 170, 255, 0.1); border: 1px solid rgba(120, 170, 255, 0.3); font-size: 14.5px; color: var(--text); line-height: 1.6; }
 
 /* Site-wide accessibility classes */
-html.a11y-text-lg { font-size: 112.5%; }
-html.a11y-text-lg body { font-size: 19px; }
-html.a11y-text-xl { font-size: 122%; }
-html.a11y-text-xl body { font-size: 20.5px; }
+html.a11y-text-lg main,
+html.a11y-text-lg .site-footer { zoom: 1.14; }
+html.a11y-text-xl main,
+html.a11y-text-xl .site-footer { zoom: 1.26; }
+@media (min-width: 921px) {
+  html.a11y-text-lg .site-header .nav a { font-size: 17px; }
+  html.a11y-text-lg .site-header .header-cta { font-size: 15.5px; }
+  html.a11y-text-xl .site-header .nav a { font-size: 18.5px; }
+  html.a11y-text-xl .site-header .header-cta { font-size: 16.5px; }
+}
 
 html.a11y-reduce-motion *,
 html.a11y-reduce-motion *::before,

@@ -53,7 +53,11 @@ const webglOK = () => {
 };
 const skyMode = document.body.dataset.skyMode;
 const isMobile = matchMedia('(max-width: 900px)').matches || matchMedia('(pointer: coarse)').matches;
-if (sky && !reduceMotion && !navigator.connection?.saveData && webglOK()) {
+let skyStarted = false;
+const startSky = () => {
+  if (skyStarted || !sky || navigator.connection?.saveData || !webglOK()) return;
+  skyStarted = true;
+  document.documentElement.classList.add('sky-3d');
   // Desktop home loads full PBR + bloom; mobile home loads lightweight RoomEnvironment only (zero bloom FBO flicker)
   const starModules = skyMode === 'star'
     ? (isMobile
@@ -67,11 +71,24 @@ if (sky && !reduceMotion && !navigator.connection?.saveData && webglOK()) {
         ]))
     : null;
   starModules?.catch(() => {});
-  import('./_sky.js').then((m) => m.default(sky, skyMode, starModules)).catch(() => document.documentElement.classList.remove('sky-3d'));
+  import('./_sky.js').then((m) => m.default(sky, skyMode, starModules)).catch(() => {
+    skyStarted = false;
+    document.documentElement.classList.remove('sky-3d');
+  });
+};
+
+if (!reduceMotion) {
+  startSky();
 } else {
   // Fallback: CSS night sky + static star stay visible immediately
   document.documentElement.classList.remove('sky-3d');
 }
+
+window.addEventListener('spark:a11y-change', (e) => {
+  if (!e.detail?.reduceMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    startSky();
+  }
+});
 
 /* ---------- live "next session" chips ---------- */
 const chips = document.querySelectorAll('[data-next-session]');

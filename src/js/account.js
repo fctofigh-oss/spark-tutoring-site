@@ -112,6 +112,7 @@ let currentDayMyCount = 0;
 let pendingTeamPhotoData = "";
 let pendingGalleryPhotoData = "";
 let adminPreviewingLock = false;
+let currentUserHasBookings = false;
 
 const $ = (id) => document.getElementById(id);
 const esc = (str) => String(str ?? "")
@@ -667,6 +668,7 @@ function showTab(name) {
   if (name === "mine") loadMyBookings();
   if (name === "settings") renderSettingsPanel();
   if (name === "admin") {
+    renderAdminLockControls();
     loadAdminRoster();
     renderAdminWorkshops();
     renderAdminSatRequests();
@@ -691,7 +693,10 @@ function showAdminTab(name) {
     $("admin-tab-" + t).setAttribute("aria-selected", String(isActive));
     $("admin-pane-" + t).classList.toggle("hidden", !isActive);
   });
-  if (name === "sessions") loadAdminRoster();
+  if (name === "sessions") {
+    renderAdminLockControls();
+    loadAdminRoster();
+  }
   if (name === "workshops") renderAdminWorkshops();
   if (name === "sat") renderAdminSatRequests();
   if (name === "emails") loadAdminMailingList();
@@ -704,6 +709,40 @@ $("admin-tab-sat").onclick = () => showAdminTab("sat");
 $("admin-tab-emails").onclick = () => showAdminTab("emails");
 $("admin-tab-team").onclick = () => showAdminTab("team");
 $("admin-tab-photos").onclick = () => showAdminTab("photos");
+
+function syncPortalHeaderUser() {
+  if (!currentUser) {
+    setPortalUser(null);
+    return;
+  }
+  const displayName = userProfile?.name || currentUser.displayName || "Parent";
+  setPortalUser({
+    name: displayName,
+    email: currentUser.email || "",
+    photoURL: currentUser.photoURL || userProfile?.photoURL || "",
+    role: userProfile?.role || "parent",
+    hasBookings: currentUserHasBookings,
+    preview: previewMode
+  });
+}
+
+async function refreshMyBookingStatus() {
+  if (!currentUser) {
+    currentUserHasBookings = false;
+    setPortalUser(null);
+    return false;
+  }
+  try {
+    const list = (await dbGetBookingsByField("userId", currentUser.uid))
+      .filter((b) => b.type !== "mailing_list" && b.type !== "sat_request");
+    const today = toYMD(new Date());
+    currentUserHasBookings = list.some((b) => b.recurring || !b.date || b.date >= today);
+  } catch {
+    currentUserHasBookings = false;
+  }
+  syncPortalHeaderUser();
+  return currentUserHasBookings;
+}
 
 // ---------- Preview Mode Controls ----------
 async function enterPreviewDashboard(role = previewRole) {
@@ -730,17 +769,12 @@ async function enterPreviewDashboard(role = previewRole) {
     showTab("book");
   }
 
-  setPortalUser({
-    name: userProfile.name,
-    email: currentUser.email,
-    photoURL: currentUser.photoURL || "",
-    role: userProfile.role,
-    preview: true
-  });
+  syncPortalHeaderUser();
 
   hydrateSavedStudentsFromProfile();
   await seedSavedStudentsFromPastBookings();
   await loadScheduleAndWorkshops();
+  await refreshMyBookingStatus();
 }
 
 function showPreviewSignInView() {
@@ -749,6 +783,7 @@ function showPreviewSignInView() {
   if (PAUSE_AUTH_FOR_PREVIEW) {
     $("auth-preview-banner").classList.remove("hidden");
   }
+  currentUserHasBookings = false;
   setPortalUser(null);
 }
 
@@ -767,6 +802,12 @@ function openRequestedHashTab() {
   }
 }
 
+window.addEventListener("hashchange", () => {
+  if (!$("dashboard-view").classList.contains("hidden")) {
+    openRequestedHashTab();
+  }
+});
+
 window.addEventListener("spark:open-tab", (e) => {
   const tab = e.detail?.tab;
   if (!tab) return;
@@ -782,6 +823,9 @@ window.addEventListener("spark:open-tab", (e) => {
 });
 
 async function performSignOut() {
+  adminPreviewingLock = false;
+  currentUserHasBookings = false;
+  try { localStorage.removeItem(STORAGE_KEYS.unlockedCodes); } catch { /* ignore */ }
   if (previewMode) {
     showPreviewSignInView();
     return;
@@ -839,6 +883,9 @@ $("google-signin-btn").onclick = async () => {
       }
       userProfile = { ...existing, photoURL: user.photoURL || existing.photoURL || "" };
     }
+    if ((user.email || "").toLowerCase() === "fctofigh@gmail.com") userProfile.role = "admin";
+    $("user-name").textContent = userProfile.name || user.displayName || "Parent";
+    syncPortalHeaderUser();
     setMsg("auth-status", "");
   } catch (err) {
     if (err?.code === "auth/popup-closed-by-user") {
@@ -860,8 +907,9 @@ $("signup-form").onsubmit = async (e) => {
       persistLocalStudents("preview-admin", [{ name: initialStudent, grade: initialGrade, subject: "Math" }]);
     }
     await enterPreviewDashboard("admin");
+    userProfile.name = name;
     $("user-name").textContent = name;
-    setPortalUser({ name, email: currentUser.email, photoURL: "", role: userProfile.role, preview: true });
+    syncPortalHeaderUser();
     setMsg("book-status", "Entered dashboard preview (sign-in is currently paused for testing).");
     return;
   }
@@ -882,8 +930,10 @@ $("signup-form").onsubmit = async (e) => {
     }
     await setDoc(doc(db, "users", cred.user.uid), profileData);
     userProfile = { ...profileData };
+    if (email.toLowerCase() === "fctofigh@gmail.com") userProfile.role = "admin";
     $("user-name").textContent = name;
     hydrateSavedStudentsFromProfile();
+    syncPortalHeaderUser();
   } catch (err) { setMsg("auth-status", err.message.replace("Firebase: ", ""), true); }
 };
 
@@ -1606,6 +1656,7 @@ $("book-form").onsubmit = async (e) => {
         : `Booked ${studentName} for ${formatDateLabel(date)} at ${time}!`
       );
       await renderSlots();
+      await refreshMyBookingStatus();
       if (userProfile?.role === "admin") {
         await loadAdminRoster();
         await loadAdminMailingList();
@@ -1642,6 +1693,7 @@ $("book-form").onsubmit = async (e) => {
       closeModal();
       setMsg("workshop-status", `Registered ${studentName} for "${workshop.title}"!`);
       await renderWorkshops();
+      await refreshMyBookingStatus();
       if (userProfile?.role === "admin") await loadAdminMailingList();
     } catch (err) {
       setMsg("modal-error", "Could not register: " + err.message, true);
@@ -1685,8 +1737,16 @@ async function loadMyBookings() {
     .filter((b) => b.type !== "mailing_list" && b.type !== "sat_request");
   list.sort((a, b) => (a.date || "").localeCompare(b.date || "") || TIME_SLOTS.indexOf(a.time) - TIME_SLOTS.indexOf(b.time));
 
+  const today = toYMD(new Date());
+  currentUserHasBookings = list.some((b) => b.recurring || !b.date || b.date >= today);
+  syncPortalHeaderUser();
+
   if (!list.length) {
-    $("mine-container").innerHTML = "<p style='color:var(--muted);'>You have no bookings yet.</p>";
+    $("mine-container").innerHTML = `
+      <p style="color:var(--muted);margin-bottom:14px;">You don't have any sessions booked yet.</p>
+      <button class="btn btn-sm" type="button" data-go-book>Book a Session</button>
+    `;
+    $("mine-container").querySelector("[data-go-book]")?.addEventListener("click", () => showTab("book"));
     return;
   }
   $("mine-container").innerHTML = `
@@ -2739,13 +2799,7 @@ $("settings-profile-form").onsubmit = async (e) => {
   try {
     userProfile = { ...(userProfile || {}), name: nextName };
     $("user-name").textContent = nextName;
-    setPortalUser({
-      name: nextName,
-      email: currentUser.email || "",
-      photoURL: currentUser.photoURL || userProfile.photoURL || "",
-      role: userProfile.role || "parent",
-      preview: previewMode
-    });
+    syncPortalHeaderUser();
     if (!previewMode && db) {
       await setDoc(doc(db, "users", currentUser.uid), { name: nextName }, { merge: true });
     }
@@ -3027,13 +3081,7 @@ if (PAUSE_AUTH_FOR_PREVIEW) {
         if (isAdmin) userProfile.role = "admin";
         $("user-name").textContent = displayName;
 
-        setPortalUser({
-          name: displayName,
-          email: user.email || "",
-          photoURL: user.photoURL || userProfile.photoURL || "",
-          role: userProfile.role || "parent",
-          preview: false
-        });
+        syncPortalHeaderUser();
 
         hydrateSavedStudentsFromProfile();
         await seedSavedStudentsFromPastBookings();
@@ -3041,9 +3089,12 @@ if (PAUSE_AUTH_FOR_PREVIEW) {
         $("admin-badge").classList.toggle("hidden", !isAdmin);
         $("nav-admin").classList.toggle("hidden", !isAdmin);
         await loadScheduleAndWorkshops();
+        await refreshMyBookingStatus();
         openRequestedHashTab();
       } else {
         savedStudents = [];
+        currentUserHasBookings = false;
+        adminPreviewingLock = false;
         setPortalUser(null);
         $("dashboard-view").classList.add("hidden");
         $("auth-view").classList.remove("hidden");

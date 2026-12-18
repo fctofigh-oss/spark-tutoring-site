@@ -63,7 +63,7 @@ async function fetchRemotePhotos() {
       .map((d) => ({ id: d.id, ...d.data() }))
       .filter((d) => d.type === "gallery_photo" || d.id.startsWith("photo_"));
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -71,9 +71,7 @@ const localPhotos = readLocalPhotos();
 renderDynamicPhotos(localPhotos);
 
 fetchRemotePhotos().then((remotePhotos) => {
-  if (!remotePhotos.length) return;
-  const byId = new Map();
-  localPhotos.forEach((p) => byId.set(p.id, p));
-  remotePhotos.forEach((p) => byId.set(p.id, p));
-  renderDynamicPhotos(Array.from(byId.values()));
+  if (remotePhotos === null) return;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(remotePhotos)); } catch { /* ignore */ }
+  renderDynamicPhotos(remotePhotos);
 });

@@ -407,7 +407,7 @@ export default async function start(host, mode = 'plain', starModules = null) {
 
   const play = () => { if (running) return; running = true; clock.getDelta(); raf = requestAnimationFrame(frame); };
   const pause = () => { running = false; cancelAnimationFrame(raf); };
-  document.addEventListener('visibilitychange', () => (document.hidden ? pause() : play()));
+  document.addEventListener('visibilitychange', () => (document.hidden || document.documentElement.classList.contains('a11y-reduce-motion') ? pause() : play()));
   window.addEventListener('spark:a11y-change', (e) => {
     if (e.detail?.reduceMotion) pause();
     else if (!document.hidden) play();

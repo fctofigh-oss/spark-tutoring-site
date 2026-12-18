@@ -85,7 +85,7 @@ async function fetchRemoteTeam() {
       .map((d) => ({ id: d.id, ...d.data() }))
       .filter((d) => d.type === "team_member" || d.id.startsWith("team_"));
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -93,9 +93,7 @@ const localMembers = readLocalTeam();
 renderDynamicTeam(localMembers);
 
 fetchRemoteTeam().then((remoteMembers) => {
-  if (!remoteMembers.length) return;
-  const byId = new Map();
-  localMembers.forEach((m) => byId.set(m.id, m));
-  remoteMembers.forEach((m) => byId.set(m.id, m));
-  renderDynamicTeam(Array.from(byId.values()));
+  if (remoteMembers === null) return;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(remoteMembers)); } catch { /* ignore */ }
+  renderDynamicTeam(remoteMembers);
 });
