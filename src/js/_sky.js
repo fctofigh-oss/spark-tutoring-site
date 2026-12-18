@@ -47,12 +47,18 @@ export const loadStarModules = () => Promise.all([
 
 export default async function start(host, mode = 'plain', starModules = null) {
   const withStar = mode === 'star';
-  const small = matchMedia('(max-width: 760px)').matches;
+  const small = matchMedia('(max-width: 900px)').matches || matchMedia('(pointer: coarse)').matches;
+  const useComposer = withStar && !small;
 
-  const renderer = new WebGLRenderer({ antialias: withStar, powerPreference: withStar ? 'high-performance' : 'low-power' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, withStar ? 1.5 : 1.25));
+  const renderer = new WebGLRenderer({
+    alpha: false,
+    antialias: withStar && !small,
+    powerPreference: small ? 'default' : (withStar ? 'high-performance' : 'low-power'),
+  });
+  renderer.setClearColor(0x071843, 1);
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small ? 1 : (withStar ? 1.5 : 1.25)));
   renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.95;
+  renderer.toneMappingExposure = useComposer ? 0.95 : 1.1;
   host.appendChild(renderer.domElement);
 
   const scene = new Scene();
@@ -62,7 +68,7 @@ export default async function start(host, mode = 'plain', starModules = null) {
   // --- background: deep navy gradient with drifting nebula ---
   const bgMat = new ShaderMaterial({
     depthWrite: false, depthTest: false,
-    uniforms: { uTime: { value: 0 }, uAspect: { value: 1 }, uGlow: { value: 0 }, uPulse: { value: 99 }, uPulseAmp: { value: 0 }, uPulsePos: { value: new Vector2() }, uLift: { value: mode === 'star' ? 0 : 1 } },
+    uniforms: { uTime: { value: 0 }, uAspect: { value: 1 }, uGlow: { value: 0 }, uPulse: { value: 99 }, uPulseAmp: { value: 0 }, uPulsePos: { value: new Vector2() }, uLift: { value: useComposer ? 0 : 1 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }',
     fragmentShader: `
       varying vec2 vUv; uniform float uTime; uniform float uAspect; uniform float uGlow; uniform float uPulse; uniform float uPulseAmp; uniform vec2 uPulsePos; uniform float uLift;
@@ -122,7 +128,7 @@ export default async function start(host, mode = 'plain', starModules = null) {
   scene.add(bg);
 
   // --- galaxy particles ---
-  const COUNT = withStar ? (small ? 1400 : 2800) : (small ? 900 : 1800);
+  const COUNT = withStar ? (small ? 1100 : 2800) : (small ? 800 : 1800);
   const pos = new Float32Array(COUNT * 3), col = new Float32Array(COUNT * 3), seed = new Float32Array(COUNT), size = new Float32Array(COUNT);
   const palette = [new Color(0xffd166), new Color(0xffffff), new Color(0x9cc8ff), new Color(0xffb300)];
   for (let i = 0; i < COUNT; i++) {
@@ -185,10 +191,11 @@ export default async function start(host, mode = 'plain', starModules = null) {
     const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
   })();
   if (withStar) {
-    // lighting and bloom are only needed for the star, so inner pages never download them
-    const [{ RoomEnvironment }, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = await (starModules || loadStarModules());
+    const mods = await (starModules || (useComposer ? loadStarModules() : Promise.all([import('three/examples/jsm/environments/RoomEnvironment.js')])));
+    const [{ RoomEnvironment }] = mods;
     const pmrem = new PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
     starGroup = new Group();
     scene.add(starGroup);
     const geo = new ExtrudeGeometry(starShape(1.1, 0.13), {
@@ -196,17 +203,17 @@ export default async function start(host, mode = 'plain', starModules = null) {
     });
     geo.center();
     star = new Mesh(geo, new MeshPhysicalMaterial({
-      color: 0xd99512, metalness: 0.68, roughness: 0.3, clearcoat: 0,
-      emissive: 0xff8a00, emissiveIntensity: 0.06, envMapIntensity: 0.9,
+      color: 0xe3a018, metalness: 0.65, roughness: 0.28, clearcoat: 0,
+      emissive: 0xff8a00, emissiveIntensity: useComposer ? 0.06 : 0.18, envMapIntensity: 1.0,
     }));
     starGroup.add(star);
-    glow = new Sprite(new SpriteMaterial({ map: halo, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.16 }));
+    glow = new Sprite(new SpriteMaterial({ map: halo, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: useComposer ? 0.16 : 0.28 }));
     glow.scale.setScalar(4.2);
     glow.position.z = -0.5;
     starGroup.add(glow);
-    const key = new DirectionalLight(0xffe7b0, 1.1); key.position.set(3, 4, 6); scene.add(key);
+    const key = new DirectionalLight(0xffe7b0, 1.25); key.position.set(3, 4, 6); scene.add(key);
     const rim = new PointLight(0x6aa8ff, 14, 20); rim.position.set(-4, -2, 3); scene.add(rim);
-    scene.add(new AmbientLight(0x3355aa, 0.5));
+    scene.add(new AmbientLight(0x3355aa, 0.6));
 
     const lineMat = () => new LineBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.5, blending: AdditiveBlending, depthWrite: false });
     trail = new Line(new BufferGeometry(), lineMat());
@@ -222,11 +229,14 @@ export default async function start(host, mode = 'plain', starModules = null) {
       l.material.opacity = 0; scene.add(l); branches.push(l);
     }
 
-    composer = new EffectComposer(renderer);
-    composer.addPass(new RenderPass(scene, camera));
-    bloom = new UnrealBloomPass(new Vector2(1, 1), small ? 0.14 : 0.18, 0.35, 0.9);
-    composer.addPass(bloom);
-    composer.addPass(new OutputPass());
+    if (useComposer && mods.length >= 5) {
+      const [, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = mods;
+      composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+      bloom = new UnrealBloomPass(new Vector2(1, 1), 0.18, 0.35, 0.9);
+      composer.addPass(bloom);
+      composer.addPass(new OutputPass());
+    }
   }
 
   // Constellation, in screen fractions (-1..1). The star travels along PATH; BRANCH lines
@@ -238,12 +248,19 @@ export default async function start(host, mode = 'plain', starModules = null) {
   const BRANCH_TALL = [[1, [0.96, 0.86]], [3, [0.95, 0.1]]];
   let path = [], branchPts = [];
 
+  const renderScene = () => {
+    if (composer) composer.render();
+    else renderer.render(scene, camera);
+  };
+
   // --- layout ---
   let W = 0, H = 0, halfH = 1;
   const footer = document.querySelector('.site-footer');
   const layout = () => {
     const nextW = Math.max(1, host.clientWidth);
     const nextH = Math.max(1, host.clientHeight);
+    // On mobile, ignore height-only resizes caused by the browser URL bar collapsing/expanding while scrolling
+    if (small && W > 0 && nextW === W) return;
     if (nextW === W && nextH === H) return;
     W = nextW; H = nextH;
     renderer.setSize(W, H, false);
@@ -251,8 +268,10 @@ export default async function start(host, mode = 'plain', starModules = null) {
     camera.updateProjectionMatrix();
     bgMat.uniforms.uAspect.value = W / H;
     if (withStar) {
-      composer.setSize(W, H);
-      bloom.resolution.set(W / 2, H / 2);
+      if (composer) {
+        composer.setSize(W, H);
+        bloom.resolution.set(W / 2, H / 2);
+      }
       const hh = Math.tan(MathUtils.degToRad(camera.fov / 2)) * camera.position.z, hw = hh * camera.aspect;
       halfH = hh;
       const tall = W / H < 0.95;
@@ -271,10 +290,8 @@ export default async function start(host, mode = 'plain', starModules = null) {
         l.geometry.attributes.position.array.set([...path[i].toArray(), ...p.toArray()]);
         l.geometry.attributes.position.needsUpdate = true;
       });
-      composer.render();
-    } else {
-      renderer.render(scene, camera);
     }
+    renderScene();
   };
   layout();
   new ResizeObserver(layout).observe(host);
@@ -383,10 +400,8 @@ export default async function start(host, mode = 'plain', starModules = null) {
         n.material.opacity = (0.12 + reached * (0.6 + Math.sin(t * 2 + i) * 0.08)) * lines;
       });
       branches.forEach((l, k2) => { l.material.opacity = 0.4 * clamp((u - branchPts[k2][0] - 0.3) * 3) * lines; });
-      composer.render();
-    } else {
-      renderer.render(scene, camera);
     }
+    renderScene();
     if (running) raf = requestAnimationFrame(frame);
   };
 
@@ -395,5 +410,5 @@ export default async function start(host, mode = 'plain', starModules = null) {
   document.addEventListener('visibilitychange', () => (document.hidden ? pause() : play()));
   play();
   document.documentElement.classList.add('has-webgl');
-  requestAnimationFrame(() => host.classList.add('is-ready'));
+  host.classList.add('is-ready');
 }

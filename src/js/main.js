@@ -43,28 +43,31 @@ if ('IntersectionObserver' in window && !reduceMotion) {
 } else reveals.forEach((el) => el.classList.add('is-in'));
 
 /* ---------- night sky ---------- */
-// The WebGL sky (three.js) runs on desktop/landscape screens only.
-// On phones and touch devices we keep the CSS gradient + stars so mobile scrolling never flashes.
+// The WebGL sky (three.js) runs on both desktop and mobile (star + galaxy).
+// On phones/touch devices we skip heavy multi-pass bloom FBOs so scrolling never flashes.
 const sky = document.querySelector('[data-sky]');
 const webglOK = () => {
   try { return !!(window.WebGL2RenderingContext && document.createElement('canvas').getContext('webgl2')); } catch { return false; }
 };
 const skyMode = document.body.dataset.skyMode;
-const isMobileOrTouch = matchMedia('(max-width: 900px)').matches || matchMedia('(pointer: coarse)').matches;
-const skyWanted = !isMobileOrTouch;
-if (sky && skyWanted && !reduceMotion && !navigator.connection?.saveData && webglOK()) {
-  // on the home page, fetch the star's extra modules alongside the sky instead of after it
-  const starModules = skyMode === 'star' ? Promise.all([
-    import('three/examples/jsm/environments/RoomEnvironment.js'),
-    import('three/examples/jsm/postprocessing/EffectComposer.js'),
-    import('three/examples/jsm/postprocessing/RenderPass.js'),
-    import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
-    import('three/examples/jsm/postprocessing/OutputPass.js'),
-  ]) : null;
+const isMobile = matchMedia('(max-width: 900px)').matches || matchMedia('(pointer: coarse)').matches;
+if (sky && !reduceMotion && !navigator.connection?.saveData && webglOK()) {
+  // Desktop home loads full PBR + bloom; mobile home loads lightweight RoomEnvironment only (zero bloom FBO flicker)
+  const starModules = skyMode === 'star'
+    ? (isMobile
+      ? Promise.all([import('three/examples/jsm/environments/RoomEnvironment.js')])
+      : Promise.all([
+          import('three/examples/jsm/environments/RoomEnvironment.js'),
+          import('three/examples/jsm/postprocessing/EffectComposer.js'),
+          import('three/examples/jsm/postprocessing/RenderPass.js'),
+          import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
+          import('three/examples/jsm/postprocessing/OutputPass.js'),
+        ]))
+    : null;
   starModules?.catch(() => {});
   import('./_sky.js').then((m) => m.default(sky, skyMode, starModules)).catch(() => document.documentElement.classList.remove('sky-3d'));
 } else {
-  // CSS night sky + static star stay visible immediately with zero flash
+  // Fallback: CSS night sky + static star stay visible immediately
   document.documentElement.classList.remove('sky-3d');
 }
 

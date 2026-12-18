@@ -74,7 +74,7 @@ function renderPages(version) {
 <html lang="en" class="no-js">
 <head>
 <meta charset="utf-8">
-<script>(function(d){var c=d.documentElement.classList;c.remove('no-js');try{var m=matchMedia,n=navigator.connection;if(!m('(prefers-reduced-motion: reduce)').matches&&!(n&&n.saveData)&&window.WebGL2RenderingContext&&!m('(max-width: 900px)').matches&&!m('(pointer: coarse)').matches){c.add('sky-3d');setTimeout(function(){if(!c.contains('has-webgl'))c.remove('sky-3d')},5000)}}catch(e){}})(document)</script>
+<script>(function(d){var c=d.documentElement.classList;c.remove('no-js');try{var m=matchMedia,n=navigator.connection;if(!m('(prefers-reduced-motion: reduce)').matches&&!(n&&n.saveData)&&window.WebGL2RenderingContext){c.add('sky-3d');setTimeout(function(){if(!c.contains('has-webgl'))c.remove('sky-3d')},5000)}}catch(e){}})(document)</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${title}</title>
 <meta name="description" content="${meta.description}">
