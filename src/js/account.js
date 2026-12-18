@@ -936,13 +936,18 @@ async function loadScheduleAndWorkshops() {
       remoteTeam.push(data);
     } else if (data.type === "gallery_photo" || id.startsWith("photo_")) {
       remotePhotos.push(data);
-    } else if (data.type === "sat_request" || id.startsWith("sat_")) {
-      remoteSat.push(data);
     } else if (data.date || /^\d{4}-\d{2}-\d{2}$/.test(id)) {
       const dateKey = data.date || id;
       sessionDocsByDate.set(dateKey, { ...data, date: dateKey });
     }
   });
+
+  if (!previewMode && db) {
+    try {
+      const satDocs = await dbGetBookingsByField("type", "sat_request");
+      remoteSat.push(...satDocs);
+    } catch { /* ignore */ }
+  }
 
   // Sync Team, Gallery Photos & SAT Requests with localStorage so /team, /photos, /sat and /account stay consistent
   const localTeam = readLS(STORAGE_KEYS.customTeam, []);
@@ -1398,6 +1403,7 @@ async function syncWaitlistTagForEmail(rawEmail) {
     allBookings.forEach((b) => {
       const bEmail = (b.parentEmail || "").trim().toLowerCase();
       if (bEmail !== targetEmail) return;
+      if (b.type === "sat_request") return;
       if (b.type === "mailing_list") {
         waitlistDocs.push(b);
       } else if (b.type === "workshop") {
@@ -1417,7 +1423,7 @@ async function syncWaitlistTagForEmail(rawEmail) {
 // ---------- My Bookings ----------
 async function loadMyBookings() {
   const list = (await dbGetBookingsByField("userId", currentUser.uid))
-    .filter((b) => b.type !== "mailing_list");
+    .filter((b) => b.type !== "mailing_list" && b.type !== "sat_request");
   list.sort((a, b) => (a.date || "").localeCompare(b.date || "") || TIME_SLOTS.indexOf(a.time) - TIME_SLOTS.indexOf(b.time));
 
   if (!list.length) {
@@ -1758,7 +1764,7 @@ async function loadAdminMailingList() {
 
     // Pass 1: active tutoring & workshop bookings -> automatically tagged "Signed Up"
     allBookings.forEach((b) => {
-      if (b.type === "mailing_list") return;
+      if (b.type === "mailing_list" || b.type === "sat_request") return;
       const email = (b.parentEmail || "").trim().toLowerCase();
       if (!email) return;
 
@@ -2229,7 +2235,7 @@ $("portal-sat-form").onsubmit = async (e) => {
   allSatRequests = [entry, ...allSatRequests];
   writeLS(STORAGE_KEYS.satRequests, allSatRequests);
   if (!previewMode && db) {
-    try { await dbSetSessionDoc(id, entry, false); } catch { /* local fallback kept */ }
+    try { await setDoc(doc(db, "bookings", id), { ...entry, createdAt: serverTimestamp() }); } catch { /* local fallback kept */ }
   }
 
   // Send non-blocking Web3Forms notification in live mode
@@ -2299,7 +2305,7 @@ function renderMySatRequests() {
       allSatRequests = allSatRequests.filter((r) => r.id !== id);
       writeLS(STORAGE_KEYS.satRequests, allSatRequests);
       if (!previewMode && db) {
-        try { await dbDeleteSessionDoc(id); } catch { /* ignore */ }
+        try { await dbDeleteBookingDoc(id); } catch { /* ignore */ }
       }
       renderMySatRequests();
       if (userProfile?.role === "admin") renderAdminSatRequests();
@@ -2360,7 +2366,7 @@ function renderAdminSatRequests() {
       target.status = target.status === "confirmed" ? "pending" : "confirmed";
       writeLS(STORAGE_KEYS.satRequests, allSatRequests);
       if (!previewMode && db) {
-        try { await dbSetSessionDoc(id, { status: target.status }, true); } catch { /* ignore */ }
+        try { await dbUpdateBookingDoc(id, { status: target.status }); } catch { /* ignore */ }
       }
       setMsg("admin-sat-status", `Updated ${target.studentName}'s SAT request to ${target.status === "confirmed" ? "Confirmed" : "Pending"}.`);
       renderAdminSatRequests();
@@ -2375,7 +2381,7 @@ function renderAdminSatRequests() {
       allSatRequests = allSatRequests.filter((r) => r.id !== id);
       writeLS(STORAGE_KEYS.satRequests, allSatRequests);
       if (!previewMode && db) {
-        try { await dbDeleteSessionDoc(id); } catch { /* ignore */ }
+        try { await dbDeleteBookingDoc(id); } catch { /* ignore */ }
       }
       setMsg("admin-sat-status", "SAT request removed.");
       renderAdminSatRequests();
