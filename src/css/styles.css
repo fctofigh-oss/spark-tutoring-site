@@ -371,7 +371,7 @@ fieldset.field > legend { padding: 0; }
 .book-section:not([hidden]) { animation: step-in 0.32s ease both; }
 @keyframes step-in { from { opacity: 0; translate: 0 10px; } }
 .book-section > legend { float: left; width: 100%; padding: 0; font-family: var(--font-display); font-size: 24px; font-weight: 600; letter-spacing: -0.01em; margin-bottom: 6px; }
-.book-section > legend + * { clear: both; }
+.book-section > legend ~ * { clear: both; }
 .book-section > .hint { margin: 0 0 18px; }
 .slot-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .slot {
