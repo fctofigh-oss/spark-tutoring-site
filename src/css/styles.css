@@ -646,12 +646,48 @@ fieldset.field > legend { padding: 0; }
 .schedule-location-bar span { color: var(--text); }
 
 .portal-slot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 14px; margin-top: 20px; }
-.slot-card { border: 1px solid var(--line-2); border-radius: 14px; padding: 16px; background: rgba(255, 255, 255, 0.03); display: flex; flex-direction: column; justify-content: space-between; gap: 14px; transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease, background-color .18s ease; }
-.slot-card:not(.full):hover { border-color: rgba(255, 214, 102, 0.55); background: rgba(255, 192, 0, 0.06); box-shadow: 0 10px 26px -14px rgba(255, 192, 0, 0.4); transform: translateY(-1px); }
-.slot-card.full { background: rgba(255, 255, 255, 0.015); border-style: dashed; border-color: var(--line); opacity: 0.6; }
+.slot-card { border: 1px solid var(--line-2); border-radius: 14px; padding: 16px; background: rgba(255, 255, 255, 0.03); display: flex; flex-direction: column; justify-content: space-between; gap: 14px; transition: border-color .22s ease, box-shadow .22s ease, transform .18s ease, background-color .22s ease; }
+.slot-card:not(.full) { cursor: pointer; }
+.slot-card:not(.full):hover { border-color: rgba(255, 214, 102, 0.65); background: rgba(255, 200, 0, 0.11); box-shadow: 0 12px 30px -12px rgba(255, 196, 0, 0.45); transform: translateY(-2px); }
+.slot-card.is-selected { border-color: var(--gold); background: rgba(255, 196, 0, 0.16); box-shadow: 0 0 0 1px rgba(255, 214, 102, 0.55), 0 14px 32px -14px rgba(255, 192, 0, 0.55); }
+.slot-card.is-selected:hover { background: rgba(255, 200, 0, 0.21); }
+.slot-card.full { background: rgba(255, 255, 255, 0.015); border-style: dashed; border-color: var(--line); opacity: 0.6; cursor: not-allowed; }
 .slot-card .slot-time { font-family: var(--font-display); font-weight: 600; font-size: 19px; color: var(--ink); }
+.slot-card.is-selected .slot-time { color: var(--gold-2); }
 .slot-card.full .slot-time { color: var(--muted); text-decoration: line-through; }
 .slot-card .slot-spots { font-size: 13.5px; color: var(--muted); margin-top: 3px; }
+.slot-card .slot-select-btn { width: 100%; }
+.slot-card.is-selected .slot-select-btn { background: var(--gold); color: var(--navy); border-color: var(--gold); }
+
+.multi-book-bar {
+  position: sticky;
+  bottom: 16px;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 18px;
+  margin-top: 22px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(22, 34, 68, 0.97), rgba(9, 18, 44, 0.98));
+  border: 1px solid rgba(255, 214, 102, 0.52);
+  box-shadow: 0 18px 42px rgba(2, 6, 18, 0.7), 0 0 28px -8px rgba(255, 192, 0, 0.32);
+}
+.multi-book-info strong { display: block; color: var(--gold-2); font-size: 16px; font-family: var(--font-display); }
+.multi-book-info span { display: block; color: var(--text); font-size: 14px; margin-top: 2px; }
+
+/* Subtle ambient warm-yellow backdrop wash when hovering or selecting tutoring spots */
+.sky::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 90% 70% at 50% 65%, rgba(255, 196, 0, 0.24), rgba(255, 180, 0, 0.08) 55%, transparent 85%);
+  opacity: var(--sky-hover-glow, 0);
+  transition: opacity 0.45s ease;
+}
 
 .portal-table-wrap { overflow-x: auto; margin-top: 12px; }
 .portal-card table { width: 100%; border-collapse: collapse; font-size: 14.5px; }

@@ -663,6 +663,7 @@ function showTab(name) {
     $("nav-" + t).setAttribute("aria-selected", String(isActive));
     $("panel-" + t).classList.toggle("hidden", !isActive);
   });
+  if (name !== "book") clearSelectedSlots();
   if (name === "workshops") renderWorkshops();
   if (name === "sat") renderMySatRequests();
   if (name === "mine") loadMyBookings();
@@ -1340,6 +1341,91 @@ async function getActiveTutoringBookingsForDate(date) {
   });
 }
 
+let selectedSlots = new Set();
+let hoveredSlot = null;
+
+function updateSkyBookingGlow({ x = null, y = null, added = false } = {}) {
+  const count = selectedSlots.size;
+  const base = Math.min(1, count / MAX_PER_DAY);
+  let level = base;
+  let subtle = false;
+  let cssGlow = base > 0 ? 0.35 + base * 0.5 : 0;
+
+  if (hoveredSlot) {
+    if (count === 0) {
+      level = 0.25;
+      subtle = true;
+      cssGlow = 0.55;
+    } else {
+      level = Math.min(1, base + 0.12);
+      cssGlow = Math.min(1, 0.45 + base * 0.5);
+    }
+  }
+
+  document.documentElement.style.setProperty("--sky-hover-glow", String(cssGlow));
+  window.dispatchEvent(new CustomEvent("spark:glow", {
+    detail: { level, subtle, x, y, added }
+  }));
+}
+
+function getSortedSelectedSlots() {
+  return [...selectedSlots].sort((a, b) => TIME_SLOTS.indexOf(a) - TIME_SLOTS.indexOf(b));
+}
+
+function syncMultiSelectUI() {
+  const times = getSortedSelectedSlots();
+  const count = times.length;
+  const bar = $("multi-book-bar");
+
+  $("slots-container")?.querySelectorAll(".slot-card[data-time]").forEach((card) => {
+    const time = card.dataset.time;
+    const isSel = selectedSlots.has(time);
+    card.classList.toggle("is-selected", isSel);
+    card.setAttribute("aria-pressed", String(isSel));
+    const btn = card.querySelector(".slot-select-btn");
+    if (btn && !btn.disabled) {
+      btn.textContent = isSel ? "Selected ✓" : "Select";
+      btn.className = isSel ? "btn btn-sm slot-select-btn" : "btn btn-outline btn-sm slot-select-btn";
+    }
+  });
+
+  if (bar) {
+    bar.classList.toggle("hidden", count === 0);
+    if (count > 0) {
+      $("multi-book-count").textContent = count === 1 ? "1 spot selected" : `${count} spots selected`;
+      $("multi-book-times").textContent = times.join(" · ");
+      $("book-selected-btn").textContent = count === 1 ? `Book ${times[0]}` : `Book ${count} Spots`;
+    }
+  }
+}
+
+function clearSelectedSlots() {
+  selectedSlots.clear();
+  hoveredSlot = null;
+  syncMultiSelectUI();
+  updateSkyBookingGlow();
+}
+
+if ($("clear-selected-slots-btn")) {
+  $("clear-selected-slots-btn").onclick = () => {
+    clearSelectedSlots();
+    setMsg("book-status", "");
+  };
+}
+
+if ($("book-selected-btn")) {
+  $("book-selected-btn").onclick = () => {
+    const date = $("date-select").value;
+    const times = getSortedSelectedSlots();
+    if (!times.length) return;
+    if (currentDayMyCount + times.length > MAX_PER_DAY) {
+      setMsg("book-status", `You can book up to ${MAX_PER_DAY} slots for ${formatDateLabel(date)}.`, true);
+      return;
+    }
+    openTutoringModal(date, times);
+  };
+}
+
 // ---------- Render 1:00–5:00 PM slots for selected Saturday ----------
 async function renderSlots() {
   const date = $("date-select").value;
@@ -1347,6 +1433,10 @@ async function renderSlots() {
   const waitlistBox = $("waitlist-box");
   const lockBox = $("session-lock-box");
   const adminLockBanner = $("admin-lock-banner");
+  selectedSlots.clear();
+  hoveredSlot = null;
+  $("multi-book-bar")?.classList.add("hidden");
+  updateSkyBookingGlow();
   setMsg("book-status", "");
   setMsg("waitlist-status", "");
   setMsg("unlock-code-status", "");
@@ -1413,6 +1503,7 @@ async function renderSlots() {
 
     const card = document.createElement("div");
     card.className = "slot-card" + (left === 0 ? " full" : "");
+    card.dataset.time = time;
     card.innerHTML = `
       <div>
         <div class="slot-time">${esc(time)}</div>
@@ -1421,20 +1512,60 @@ async function renderSlots() {
       </div>
     `;
     const btn = document.createElement("button");
-    btn.className = "btn btn-sm";
-    btn.textContent = left === 0 ? "Full" : "Book";
+    btn.type = "button";
+    btn.className = left === 0 ? "btn btn-sm slot-select-btn" : "btn btn-outline btn-sm slot-select-btn";
+    btn.textContent = left === 0 ? "Full" : "Select";
     btn.disabled = left === 0;
-    btn.onclick = () => {
-      if (isSessionLockedForCurrentUser(session)) {
-        renderSlots();
-        return;
-      }
-      if (currentDayMyCount >= MAX_PER_DAY) {
-        setMsg("book-status", `You've reached the maximum of ${MAX_PER_DAY} slots for ${formatDateLabel(date)}.`, true);
-        return;
-      }
-      openTutoringModal(date, time);
-    };
+
+    if (left > 0) {
+      const toggleSelect = (evt) => {
+        if (isSessionLockedForCurrentUser(session)) {
+          renderSlots();
+          return;
+        }
+        setMsg("book-status", "");
+        const rect = card.getBoundingClientRect();
+        const x = (rect.left + rect.width / 2) / Math.max(1, window.innerWidth);
+        const y = (rect.top + rect.height / 2) / Math.max(1, window.innerHeight);
+
+        if (selectedSlots.has(time)) {
+          selectedSlots.delete(time);
+          syncMultiSelectUI();
+          updateSkyBookingGlow({ x, y, added: false });
+        } else {
+          if (currentDayMyCount + selectedSlots.size >= MAX_PER_DAY) {
+            setMsg(
+              "book-status",
+              `You've reached the maximum of ${MAX_PER_DAY} slots for ${formatDateLabel(date)}.`,
+              true
+            );
+            return;
+          }
+          selectedSlots.add(time);
+          syncMultiSelectUI();
+          updateSkyBookingGlow({ x, y, added: true });
+        }
+        if (evt) evt.stopPropagation();
+      };
+
+      card.addEventListener("click", (e) => {
+        if (e.target === btn) return;
+        toggleSelect(e);
+      });
+      btn.addEventListener("click", toggleSelect);
+
+      card.addEventListener("mouseenter", () => {
+        hoveredSlot = time;
+        updateSkyBookingGlow();
+      });
+      card.addEventListener("mouseleave", () => {
+        if (hoveredSlot === time) {
+          hoveredSlot = null;
+          updateSkyBookingGlow();
+        }
+      });
+    }
+
     card.appendChild(btn);
     container.appendChild(card);
   });
@@ -1555,19 +1686,27 @@ function prefillStudentFields() {
   }
 }
 
-function openTutoringModal(date, time) {
+function openTutoringModal(date, timeOrTimes) {
   const session = allSaturdays.find((s) => s.date === date);
   if (isSessionLockedForCurrentUser(session)) {
     renderSlots();
     return;
   }
-  pendingBooking = { mode: "tutoring", date, time };
-  $("modal-title").innerHTML = `Book <span id="modal-slot-label">${esc(formatDateLabel(date))} at ${esc(time)}</span>`;
+  const times = (Array.isArray(timeOrTimes) ? timeOrTimes : [timeOrTimes])
+    .filter(Boolean)
+    .sort((a, b) => TIME_SLOTS.indexOf(a) - TIME_SLOTS.indexOf(b));
+  if (!times.length) return;
+
+  pendingBooking = { mode: "tutoring", date, times };
+  const label = times.length === 1
+    ? `${formatDateLabel(date)} at ${times[0]}`
+    : `${formatDateLabel(date)} · ${times.join(", ")}`;
+  $("modal-title").innerHTML = `Book <span id="modal-slot-label">${esc(label)}</span>`;
   $("modal-sub").textContent = `Location: ${formatLocationLine(session?.location || "")}`;
   $("b-subject-wrap").classList.remove("hidden");
   $("b-subject").required = true;
   $("b-recurring-wrap").classList.remove("hidden");
-  $("modal-submit-btn").textContent = "Confirm Booking";
+  $("modal-submit-btn").textContent = times.length === 1 ? "Confirm Booking" : `Confirm Booking (${times.length} Spots)`;
   $("book-form").reset();
   $("b-recurring").checked = true;
   prefillStudentFields();
@@ -1613,7 +1752,8 @@ $("book-form").onsubmit = async (e) => {
   if (!studentName) return;
 
   if (pendingBooking.mode === "tutoring") {
-    const { date, time } = pendingBooking;
+    const { date, times } = pendingBooking;
+    const slotList = Array.isArray(times) ? times : [pendingBooking.time].filter(Boolean);
     const recurring = $("b-recurring").checked;
     try {
       const session = allSaturdays.find((s) => s.date === date);
@@ -1623,18 +1763,20 @@ $("book-form").onsubmit = async (e) => {
       }
       const active = await getActiveTutoringBookingsForDate(date);
       const myCount = active.filter((b) => b.userId === currentUser.uid).length;
-      if (myCount >= MAX_PER_DAY) {
+      if (myCount + slotList.length > MAX_PER_DAY) {
         setMsg("modal-error", `You've reached the maximum of ${MAX_PER_DAY} slots for this Saturday.`, true);
         return;
       }
-      const cap = Number(session?.slots?.[time] ?? siteConfig.defaultCapacity ?? 4);
-      const taken = active.filter((b) => b.time === time).length;
-      if (taken >= cap) {
-        setMsg("modal-error", "Sorry, that time slot just filled up. Please pick another time.", true);
-        return;
+      for (const time of slotList) {
+        const cap = Number(session?.slots?.[time] ?? siteConfig.defaultCapacity ?? 4);
+        const taken = active.filter((b) => b.time === time).length;
+        if (taken >= cap) {
+          setMsg("modal-error", `Sorry, the ${time} slot just filled up. Please pick another time.`, true);
+          return;
+        }
       }
 
-      await dbAddBookingDoc({
+      await Promise.all(slotList.map((time) => dbAddBookingDoc({
         type: "tutoring",
         userId: currentUser.uid,
         parentName: userProfile.name,
@@ -1647,15 +1789,16 @@ $("book-form").onsubmit = async (e) => {
         grade,
         subject,
         note
-      });
+      })));
       await saveStudentPreference({ name: studentName, grade, subject });
       await syncWaitlistTagForEmail(currentUser.email);
       closeModal();
-      setMsg("book-status", recurring
-        ? `Booked ${studentName} for every Saturday at ${time} (starting ${formatDateLabel(date)})!`
-        : `Booked ${studentName} for ${formatDateLabel(date)} at ${time}!`
-      );
+      const timeSummary = slotList.join(", ");
       await renderSlots();
+      setMsg("book-status", recurring
+        ? `Booked ${studentName} for every Saturday at ${timeSummary} (starting ${formatDateLabel(date)})!`
+        : `Booked ${studentName} for ${formatDateLabel(date)} at ${timeSummary}!`
+      );
       await refreshMyBookingStatus();
       if (userProfile?.role === "admin") {
         await loadAdminRoster();

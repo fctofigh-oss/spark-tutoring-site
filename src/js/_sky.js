@@ -296,13 +296,13 @@ export default async function start(host, mode = 'plain', starModules = null) {
   layout();
   new ResizeObserver(layout).observe(host);
 
-  // --- booking glow (see book.js: 'spark:glow' carries { level 0..1, x, y, added }) ---
+  // --- booking glow ('spark:glow' carries { level 0..1, x, y, added, subtle }) ---
   let dawn = 0, dawnTarget = 0, pulseT = 99;
   addEventListener('spark:glow', (e) => {
-    const { level = 0, x, y, added } = e.detail || {};
+    const { level = 0, x, y, added, subtle = false } = e.detail || {};
     const lv = Math.max(0, Math.min(1, level));
-    dawnTarget = lv > 0 ? 0.6 + 0.4 * lv : 0; // one block already warms the sky clearly
-    // only a pick starts a swell; unpicking just lets the glow ease down (no sudden cut)
+    dawnTarget = subtle ? lv : (lv > 0 ? 0.45 + 0.55 * lv : 0);
+    // only a pick starts a swell; unpicking or hovering just lets the glow ease smoothly
     if (x != null && added) {
       bgMat.uniforms.uPulsePos.value.set((x - 0.5) * (W / H), 0.5 - y);
       bgMat.uniforms.uPulseAmp.value = 1;
