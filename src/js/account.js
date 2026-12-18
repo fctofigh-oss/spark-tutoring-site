@@ -1,4 +1,4 @@
-import { forgetBooking } from "./_extras.js";
+import { calendarButton, forgetBooking } from "./_extras.js";
 import { setPortalUser } from './_portal-header.js';
 import { getA11yPrefs, saveA11yPrefs, resetA11yPrefs } from './_a11y.js';
 
@@ -1326,6 +1326,16 @@ function blockLabel(label) {
   return i < 0 ? label || "" : `${clock(i)}–${clock(i + 1)}`;
 }
 
+function toCalendar(b) {
+  const [start, end] = blockLabel(b.time).split("–");
+  const i = TIME_SLOTS.indexOf(b.time);
+  return {
+    token: b.manageToken, childName: b.studentName || "Student", subject: b.subject, location: b.location,
+    startsAt: parseYMD(thisSaturdayYMD()).setHours(13, 0, 0, 0),
+    slots: i < 0 ? [] : [{ time: `${13 + Math.floor(i / 2)}:${i % 2 ? "30" : "00"}`, start, end }],
+  };
+}
+
 function whenLabel(ymd) {
   const days = Math.round((parseYMD(ymd) - parseYMD(toYMD(new Date()))) / 864e5);
   return days <= 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`;
@@ -1367,6 +1377,7 @@ function renderOverview() {
       <h2>${esc(names.length > 2 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names.join(" and "))} ${names.length > 1 ? "are" : "is"} booked</h2>
       <p>${esc(longDate(sat))} at ${esc(where)}</p>${rows}
       <div class="pass-foot">
+        ${calendarButton(booked.map(toCalendar))}
         <a class="btn btn-outline" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}" target="_blank" rel="noopener">Directions</a>
         <a class="btn btn-outline" href="/book">Add another time</a>
       </div></div>`;

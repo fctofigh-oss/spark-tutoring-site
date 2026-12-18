@@ -1,5 +1,5 @@
 import { fmtDay } from './_session.js';
-import { ranges, calendarRow, savedBookings, forgetBooking, escapeHtml } from './_extras.js';
+import { ranges, calendarButton, savedBookings, forgetBooking, escapeHtml } from './_extras.js';
 
 const FIREBASE_VER = '13.5.1';
 const firebaseConfig = {
@@ -184,7 +184,7 @@ function render(b) {
         ${b.parentName ? `<dt>Parent</dt><dd>${escapeHtml(b.parentName)}${b.parentEmail ? ` (${escapeHtml(b.parentEmail)})` : ''}</dd>` : ''}
       </dl>
     </div>
-    ${cancelled || b.closed ? '' : calendarRow({ token, startsAt: b.startsAt, slots: b.slots, childName: b.childName, subject: b.subject, location: b.location })}
+    ${cancelled || b.closed ? '' : `<div class="cal-row">${calendarButton([{ ...b, token }])}</div>`}
     <div class="hero-actions" data-actions>
       ${cancelled ? '<a class="button button-gold" href="/book">Book a session</a>' : `
         ${b.canCancel ? '<button class="button button-ghost" type="button" data-cancel>Cancel booking</button>' : ''}`}

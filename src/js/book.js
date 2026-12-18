@@ -1,5 +1,5 @@
 import { fmtDay } from './_session.js';
-import { ranges, minutesLabel, calendarRow, savedBookings, saveBooking, forgetSession, escapeHtml, firstName } from './_extras.js';
+import { ranges, minutesLabel, calendarButton, savedBookings, saveBooking, forgetSession, escapeHtml, firstName } from './_extras.js';
 import { setPortalUser } from './_portal-header.js';
 
 const FIREBASE_VER = '13.5.1';
@@ -185,6 +185,7 @@ function goStep(n, { push = true, scroll = true } = {}) {
   backBtn.hidden = step === 1;
   submitBtn.textContent = step < 3 ? 'Continue' : 'Reserve my spot';
   $('[data-form-status]').textContent = '';
+  setGlow();
   if (push) history.pushState({ bookStep: step }, '');
   if (scroll) {
     const top = $('[data-steps]').getBoundingClientRect().top;
@@ -211,6 +212,15 @@ addEventListener('popstate', (e) => {
 
 function show(name) {
   for (const [k, el] of Object.entries(states)) el.hidden = k !== name;
+  setGlow();
+}
+
+// The sky warms toward gold with each time picked, and settles back for the later steps
+function setGlow() {
+  const level = states.form.hidden ? 0 : (selected.size / MAX_BLOCKS) * (step === 1 ? 1 : 0.4);
+  document.documentElement.style.setProperty('--sky-glow', level.toFixed(3));
+  document.documentElement.classList.toggle('sky-warm', level > 0);
+  dispatchEvent(new CustomEvent('spark:glow', { detail: level }));
 }
 
 // Early Access 4-digit passcode helpers (works with Admin Panel lock)
@@ -334,9 +344,9 @@ function renderMyBookings() {
   }
   box.hidden = false;
   box.className = 'saved-bookings';
-  box.innerHTML = `Your bookings: ${upcoming.map((b) =>
+  box.innerHTML = `<p>Your bookings: ${upcoming.map((b) =>
     `<a href="/booking?t=${encodeURIComponent(b.token)}">${escapeHtml(b.childName)} · ${fmtDay(b.sessionDate, true)}</a>`
-  ).join(' · ')}`;
+  ).join(' · ')}</p>${calendarButton(upcoming)}`;
 }
 
 function renderSlots() {
@@ -419,6 +429,7 @@ function toggleSlot(timeKey) {
 }
 
 function renderSummary() {
+  setGlow();
   if (!currentSession) return;
   const chosen = currentSession.slots.filter((s) => selected.has(s.time));
   const rs = ranges(chosen);
@@ -719,14 +730,7 @@ function showSuccess(b) {
 
   const manageUrl = `/booking?t=${encodeURIComponent(b.token)}`;
   $('[data-manage]').setAttribute('href', manageUrl);
-  $('[data-cal]').innerHTML = calendarRow({
-    token: b.token,
-    startsAt: b.startsAt,
-    slots: b.slots,
-    childName: b.childName,
-    subject: b.subject,
-    location: b.location,
-  });
+  $('[data-cal]').innerHTML = calendarButton([b]);
 
   show('success');
   states.success.focus();

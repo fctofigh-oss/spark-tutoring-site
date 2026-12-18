@@ -68,10 +68,10 @@ export default async function start(host, mode = 'plain', starModules = null) {
   // --- background: deep navy gradient with drifting nebula ---
   const bgMat = new ShaderMaterial({
     depthWrite: false, depthTest: false,
-    uniforms: { uTime: { value: 0 }, uAspect: { value: 1 }, uLift: { value: useComposer ? 0 : 1 } },
+    uniforms: { uTime: { value: 0 }, uAspect: { value: 1 }, uGlow: { value: 0 }, uLift: { value: useComposer ? 0 : 1 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }',
     fragmentShader: `
-      varying vec2 vUv; uniform float uTime; uniform float uAspect; uniform float uLift;
+      varying vec2 vUv; uniform float uTime; uniform float uAspect; uniform float uGlow; uniform float uLift;
       // 2D simplex noise (Ashima Arts / Stefan Gustavson, MIT). Unlike grid value noise it has no
       // square cells, so the nebula reads as soft cloud rather than faint boxes.
       vec3 permute(vec3 x){ return mod(((x*34.0)+1.0)*x, 289.0); }
@@ -98,10 +98,18 @@ export default async function start(host, mode = 'plain', starModules = null) {
         vec3 top = vec3(0.012,0.04,0.11), bot = vec3(0.024,0.075,0.2);
         vec3 col = mix(bot, top, uv.y);
         float n = fbm(p*2.2 + vec2(uTime*0.012, -uTime*0.008));
-        col += vec3(0.10,0.18,0.55) * smoothstep(0.5, 0.95, n) * 0.13 * smoothstep(1.2, 0.0, length(p - vec2(0.45*uAspect*0.6, 0.15)));
-        col += vec3(0.5,0.32,0.05) * smoothstep(0.6, 1.0, n) * 0.05;
+        col += vec3(0.10,0.18,0.55) * smoothstep(0.5, 0.95, n) * 0.13 * (1.0 + uGlow * 1.2) * smoothstep(1.2, 0.0, length(p - vec2(0.45*uAspect*0.6, 0.15)));
+        col += vec3(0.5,0.32,0.05) * smoothstep(0.6, 1.0, n) * 0.05 * (1.0 + uGlow * 3.0);
         // pages without the star's colour pass get the same lift here, so every page matches the home sky
         col *= 1.0 + 1.4 * uLift; // brighter, same rich blue
+        // booking glow: a soft gold dawn rises from the bottom, higher with each block picked
+        float rise = mix(5.5, 2.2, uGlow);
+        float dawn = uGlow * exp(-uv.y * rise) * (0.85 + 0.15 * sin(uTime * 0.6 + p.x * 2.0));
+        col += vec3(0.56, 0.37, 0.08) * dawn * 0.62;
+        // and the whole sky turns from blue toward gold at the same brightness, so it never darkens
+        float lum = dot(col, vec3(0.3, 0.55, 0.15));
+        col = mix(col, vec3(1.45, 1.05, 0.38) * lum * mix(2.0, 1.4, uGlow), 0.78 * smoothstep(0.0, 0.5, uGlow)); // a half mix would look grey
+        col += vec3(0.085, 0.062, 0.0) * uGlow;
         // a touch of dither so the dark gradient doesn't band into steps
         col += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
         gl_FragColor = vec4(col, 1.0);
@@ -281,6 +289,12 @@ export default async function start(host, mode = 'plain', starModules = null) {
   layout();
   new ResizeObserver(layout).observe(host);
 
+  // --- booking glow (book.js sends 'spark:glow' with a level from 0 to 1) ---
+  let dawn = 0, dawnTarget = 0;
+  const setDawn = (level) => { dawnTarget = level > 0 ? 0.45 + 0.55 * Math.min(1, level) : 0; };
+  setDawn(Number(document.documentElement.style.getPropertyValue('--sky-glow')) || 0); // picked before the sky was ready
+  addEventListener('spark:glow', (e) => setDawn(e.detail));
+
   // --- input ---
   const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
   let spin = 0;
@@ -315,7 +329,9 @@ export default async function start(host, mode = 'plain', starModules = null) {
 
     galaxy.rotation.y = t * 0.02 + scrollY * 0.00035;
     pMat.uniforms.uTime.value = t;
-    pMat.uniforms.uDim.value = 1 - heroT * 0.3;
+    dawn += (dawnTarget - dawn) * Math.min(1, dt * 0.9); // slow, gentle fade
+    bgMat.uniforms.uGlow.value = dawn;
+    pMat.uniforms.uDim.value = (1 - heroT * 0.3) * (1 + dawn * 0.45); // stars brighten with it
     bgMat.uniforms.uTime.value = t;
     camera.position.x = pointer.x * 0.35;
     camera.position.y = -pointer.y * 0.25;
