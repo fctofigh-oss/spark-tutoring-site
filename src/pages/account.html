@@ -191,6 +191,29 @@
 
       <div id="book-status" class="msg" role="status" aria-live="polite"></div>
 
+      <!-- ADMIN INDICATOR WHEN EARLY ACCESS LOCK IS ACTIVE -->
+      <div id="admin-lock-banner" class="lock-admin-banner hidden">
+        <div>
+          <strong>Early Access Lock Active</strong>
+          <span id="admin-lock-banner-text">Families must enter the 4-digit access code to view and book sessions.</span>
+        </div>
+        <button id="admin-preview-lock-btn" class="btn btn-outline btn-sm" type="button">Preview Lock Screen</button>
+      </div>
+
+      <!-- 4-DIGIT EARLY ACCESS UNLOCK GATE (SHOWN WHEN SESSIONS ARE LOCKED) -->
+      <div id="session-lock-box" class="lock-gate-card hidden">
+        <div class="lock-gate-icon" aria-hidden="true">&#128274;</div>
+        <h4 id="session-lock-title">Early Access Sessions Locked</h4>
+        <p id="session-lock-desc">Sessions are currently blocked off for early access. Enter the 4-digit code from Spark Tutoring to unlock and reserve a spot.</p>
+        <form id="unlock-code-form" class="lock-code-form" autocomplete="off">
+          <label for="unlock-code-input" class="sr-only">4-digit access code</label>
+          <input id="unlock-code-input" class="code-digit-input" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="0000" aria-label="Enter 4-digit access code" required>
+          <button class="btn" type="submit">Unlock Sessions</button>
+        </form>
+        <div id="unlock-code-status" class="msg" role="status" aria-live="polite"></div>
+        <button id="admin-exit-lock-preview-btn" class="btn btn-outline btn-sm hidden" type="button" style="margin-top:12px;">Exit Lock Preview (Admin)</button>
+      </div>
+
       <!-- FULL SLOTS MAILING LIST SIGN-UP (SHOWN ONLY WHEN ALL SLOTS ARE FULL) -->
       <div id="waitlist-box" class="waitlist-card hidden">
         <h4>All slots are full for this Saturday</h4>
@@ -537,8 +560,40 @@
       <!-- ADMIN SUB-TAB 1: SESSIONS (MAIN) -->
       <div id="admin-pane-sessions">
         <div class="portal-card">
+          <div class="admin-card-head">
+            <h3>Early Access Passcode Lock</h3>
+            <span id="admin-lock-pill" class="badge-soft">Open to Everyone</span>
+          </div>
+          <p class="admin-help">Block off sessions so only people with your 4-digit code can unlock and book early. Turn it off anytime to open sessions to everyone.</p>
+          <div class="setting-row" style="padding-top:6px;">
+            <div class="setting-row-info">
+              <strong>Require 4-Digit Code for All Sessions</strong>
+              <span>When enabled, families see a lock screen until they enter the 4-digit code below.</span>
+            </div>
+            <button id="admin-lock-toggle" class="a11y-switch" type="button" role="switch" aria-checked="false" aria-label="Require 4-digit access code for all sessions">
+              <span class="a11y-switch-track" aria-hidden="true"><span class="a11y-switch-thumb"></span></span>
+              <span class="a11y-switch-label">Off</span>
+            </button>
+          </div>
+          <form id="admin-lock-form" style="margin-top:14px;">
+            <div class="portal-row" style="align-items:end;">
+              <div>
+                <label for="admin-lock-code">4-Digit Access Code</label>
+                <input id="admin-lock-code" class="code-digit-input" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="e.g., 4829" required>
+              </div>
+              <div class="inline-actions" style="padding-bottom:2px;">
+                <button id="admin-lock-random-btn" class="btn btn-outline btn-sm" type="button">Random Code</button>
+                <button id="admin-lock-copy-btn" class="btn btn-outline btn-sm" type="button">Copy Code</button>
+                <button class="btn btn-sm" type="submit">Save Lock Settings</button>
+              </div>
+            </div>
+          </form>
+          <div id="admin-lock-status" class="msg" role="status" aria-live="polite"></div>
+        </div>
+
+        <div class="portal-card">
           <h3>Customize a Specific Saturday</h3>
-          <p class="admin-help">Saturdays open automatically every week. Pick a Saturday to set its Howard County Library location (or custom address), room notes, and spots per 30-minute block.</p>
+          <p class="admin-help">Saturdays open automatically every week. Pick a Saturday to set its Howard County Library location (or custom address), room notes, spot count, or an optional Saturday-only 4-digit code.</p>
           <form id="add-day-form">
             <div class="portal-row" style="align-items:end;">
               <div>
@@ -571,6 +626,10 @@
               <div>
                 <label for="admin-day-notes">Room / Arrival Notes (optional)</label>
                 <input id="admin-day-notes" type="text" placeholder="e.g., 2nd floor study tables">
+              </div>
+              <div>
+                <label for="admin-day-access-code">Saturday-Only 4-Digit Code (optional)</label>
+                <input id="admin-day-access-code" class="code-digit-input" type="text" inputmode="numeric" maxlength="4" placeholder="Leave blank = no extra lock">
               </div>
               <div>
                 <button class="btn" type="submit" style="width:100%;">Save Saturday</button>

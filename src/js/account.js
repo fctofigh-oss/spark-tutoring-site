@@ -71,7 +71,8 @@ const STORAGE_KEYS = {
   previewBookings: "spark_preview_bookings_v1",
   customTeam: "spark_custom_team",
   customPhotos: "spark_custom_photos",
-  satRequests: "spark_sat_requests"
+  satRequests: "spark_sat_requests",
+  unlockedCodes: "spark_unlocked_codes_v1"
 };
 
 const HOCO_LIBRARIES = [
@@ -87,7 +88,9 @@ const DEFAULT_CONFIG = {
   locationName: HOCO_LIBRARIES[0].name,
   locationAddress: HOCO_LIBRARIES[0].address,
   locationNotes: "",
-  defaultCapacity: 4
+  defaultCapacity: 4,
+  accessCodeEnabled: false,
+  accessCode: ""
 };
 
 let previewMode = PAUSE_AUTH_FOR_PREVIEW;
@@ -108,6 +111,7 @@ let activeEmailFilter = "all"; // 'all' | 'signed_up' | 'waitlist'
 let currentDayMyCount = 0;
 let pendingTeamPhotoData = "";
 let pendingGalleryPhotoData = "";
+let adminPreviewingLock = false;
 
 const $ = (id) => document.getElementById(id);
 const esc = (str) => String(str ?? "")
@@ -470,6 +474,9 @@ function loadAdminDayFormForDate(date) {
     $("admin-day-loc-address").value = locAddr || "";
   }
   $("admin-day-notes").value = locNotes;
+  if ($("admin-day-access-code")) {
+    $("admin-day-access-code").value = /^\d{4}$/.test(override?.accessCode || "") ? override.accessCode : "";
+  }
   syncAdminDayLocationControls();
 }
 
@@ -996,6 +1003,7 @@ async function loadScheduleAndWorkshops() {
       slots: override?.slots ? { ...defaultSlots, ...override.slots } : defaultSlots,
       location: override?.location || "",
       closed: Boolean(override?.closed),
+      accessCode: /^\d{4}$/.test(override?.accessCode || "") ? override.accessCode : "",
       isCustom: Boolean(override)
     };
   });
@@ -1006,16 +1014,20 @@ async function loadScheduleAndWorkshops() {
   const prevAdminDate = $("admin-date-select").value;
   const prevCustomizeDate = $("admin-date").value;
 
-  const fillSelect = (sel, list) => {
+  const fillSelect = (sel, list, isAdminSelect = false) => {
     sel.innerHTML = list.map((s) => {
       const tag = s.date === closestSat ? (s.date === today ? " · Today" : " · Next Saturday") : "";
-      const suffix = s.closed ? " (Closed)" : "";
+      const lockInfo = getRequiredAccessCode(s);
+      const lockSuffix = !s.closed && lockInfo
+        ? (isAdminSelect ? ` (Code: ${lockInfo.code})` : (!isSessionUnlocked(lockInfo) ? " (Early Access)" : ""))
+        : "";
+      const suffix = s.closed ? " (Closed)" : lockSuffix;
       return `<option value="${esc(s.date)}">${esc(formatDateLabel(s.date))}${tag}${suffix}</option>`;
     }).join("");
   };
-  fillSelect($("date-select"), upcomingSats);
-  fillSelect($("admin-date"), upcomingSats);
-  fillSelect($("admin-date-select"), allSaturdays);
+  fillSelect($("date-select"), upcomingSats, false);
+  fillSelect($("admin-date"), upcomingSats, true);
+  fillSelect($("admin-date-select"), allSaturdays, true);
 
   $("date-select").value = (prevDate && upcomingSats.some((s) => s.date === prevDate)) ? prevDate : closestSat;
   $("admin-date").value = (prevCustomizeDate && upcomingSats.some((s) => s.date === prevCustomizeDate)) ? prevCustomizeDate : closestSat;
@@ -1033,6 +1045,7 @@ async function loadScheduleAndWorkshops() {
   await renderWorkshops();
   renderMySatRequests();
   if (userProfile?.role === "admin") {
+    renderAdminLockControls();
     await loadAdminRoster();
     renderAdminWorkshops();
     renderAdminSatRequests();
@@ -1040,6 +1053,199 @@ async function loadScheduleAndWorkshops() {
     renderAdminTeamList();
     renderAdminPhotosList();
   }
+}
+
+// ---------- Early Access 4-Digit Session Lock ----------
+function generateRandom4DigitCode() {
+  return String(Math.floor(1000 + Math.random() * 9000));
+}
+
+function getRequiredAccessCode(session) {
+  if (session && /^\d{4}$/.test(session.accessCode || "")) {
+    return { code: session.accessCode, scope: "day", scopeKey: "day:" + session.date };
+  }
+  if (siteConfig.accessCodeEnabled && /^\d{4}$/.test(siteConfig.accessCode || "")) {
+    return { code: siteConfig.accessCode, scope: "global", scopeKey: "global" };
+  }
+  return null;
+}
+
+function isSessionUnlocked(lockInfo) {
+  if (!lockInfo) return true;
+  const saved = readLS(STORAGE_KEYS.unlockedCodes, {});
+  return Boolean(saved && saved[lockInfo.scopeKey] === lockInfo.code);
+}
+
+function saveUnlockedCode(lockInfo) {
+  if (!lockInfo) return;
+  const saved = readLS(STORAGE_KEYS.unlockedCodes, {});
+  const next = (saved && typeof saved === "object") ? { ...saved } : {};
+  next[lockInfo.scopeKey] = lockInfo.code;
+  writeLS(STORAGE_KEYS.unlockedCodes, next);
+}
+
+function isSessionLockedForCurrentUser(session) {
+  const lockInfo = getRequiredAccessCode(session);
+  if (!lockInfo) return false;
+  const isAdmin = userProfile?.role === "admin";
+  if (isAdmin && !adminPreviewingLock) return false;
+  if (isAdmin && adminPreviewingLock) return true;
+  return !isSessionUnlocked(lockInfo);
+}
+
+function renderAdminLockControls() {
+  const enabled = Boolean(siteConfig.accessCodeEnabled && /^\d{4}$/.test(siteConfig.accessCode || ""));
+  const code = /^\d{4}$/.test(siteConfig.accessCode || "") ? siteConfig.accessCode : "";
+  setSwitchState($("admin-lock-toggle"), enabled);
+  if ($("admin-lock-code") && document.activeElement !== $("admin-lock-code")) {
+    $("admin-lock-code").value = code;
+  }
+  const pill = $("admin-lock-pill");
+  if (pill) {
+    if (enabled) {
+      pill.textContent = `Locked · Code ${code}`;
+      pill.className = "badge-locked";
+    } else {
+      pill.textContent = "Open to Everyone";
+      pill.className = "badge-soft";
+    }
+  }
+}
+
+["unlock-code-input", "admin-lock-code", "admin-day-access-code"].forEach((id) => {
+  const input = $(id);
+  if (!input) return;
+  input.addEventListener("input", () => {
+    input.value = input.value.replace(/\D/g, "").slice(0, 4);
+  });
+});
+
+if ($("admin-lock-random-btn")) {
+  $("admin-lock-random-btn").onclick = () => {
+    const code = generateRandom4DigitCode();
+    $("admin-lock-code").value = code;
+    setMsg("admin-lock-status", `Generated code ${code}. Click "Save Lock Settings" to apply.`);
+  };
+}
+
+if ($("admin-lock-copy-btn")) {
+  $("admin-lock-copy-btn").onclick = async () => {
+    const code = ($("admin-lock-code").value || siteConfig.accessCode || "").trim();
+    if (!/^\d{4}$/.test(code)) {
+      setMsg("admin-lock-status", "Enter or generate a 4-digit code first.", true);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(code);
+      setMsg("admin-lock-status", `Copied 4-digit code ${code}! Share it with families for early access.`);
+    } catch {
+      setMsg("admin-lock-status", `Your 4-digit code is ${code}.`);
+    }
+  };
+}
+
+if ($("admin-lock-toggle")) {
+  $("admin-lock-toggle").onclick = async () => {
+    const btn = $("admin-lock-toggle");
+    const nextEnabled = btn.getAttribute("aria-checked") !== "true";
+    let code = ($("admin-lock-code").value || siteConfig.accessCode || "").replace(/\D/g, "").slice(0, 4);
+    if (nextEnabled && !/^\d{4}$/.test(code)) {
+      code = generateRandom4DigitCode();
+      $("admin-lock-code").value = code;
+    }
+    setSwitchState(btn, nextEnabled);
+    try {
+      await dbSetSessionDoc(CONFIG_DOC_ID, {
+        type: "config",
+        accessCodeEnabled: nextEnabled,
+        accessCode: code
+      }, true);
+      adminPreviewingLock = false;
+      setMsg(
+        "admin-lock-status",
+        nextEnabled
+          ? `Early access lock turned ON! Families must enter code ${code} to unlock sessions.`
+          : "Early access lock turned OFF. Sessions are now open to everyone."
+      );
+      await loadScheduleAndWorkshops();
+    } catch (err) {
+      setSwitchState(btn, !nextEnabled);
+      setMsg("admin-lock-status", "Could not update lock setting: " + err.message, true);
+    }
+  };
+}
+
+if ($("admin-lock-form")) {
+  $("admin-lock-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const code = $("admin-lock-code").value.replace(/\D/g, "").slice(0, 4);
+    if (!/^\d{4}$/.test(code)) {
+      setMsg("admin-lock-status", "Please enter a 4-digit numeric code (0000–9999).", true);
+      return;
+    }
+    const enabled = $("admin-lock-toggle").getAttribute("aria-checked") === "true";
+    try {
+      await dbSetSessionDoc(CONFIG_DOC_ID, {
+        type: "config",
+        accessCodeEnabled: enabled,
+        accessCode: code
+      }, true);
+      adminPreviewingLock = false;
+      setMsg(
+        "admin-lock-status",
+        enabled
+          ? `Saved! Sessions are locked with 4-digit code ${code}.`
+          : `Saved 4-digit code ${code}. Flip the switch above to On whenever you want to block off sessions.`
+      );
+      await loadScheduleAndWorkshops();
+    } catch (err) {
+      setMsg("admin-lock-status", "Could not save access code: " + err.message, true);
+    }
+  };
+}
+
+if ($("admin-preview-lock-btn")) {
+  $("admin-preview-lock-btn").onclick = () => {
+    adminPreviewingLock = true;
+    renderSlots();
+  };
+}
+
+if ($("admin-exit-lock-preview-btn")) {
+  $("admin-exit-lock-preview-btn").onclick = () => {
+    adminPreviewingLock = false;
+    renderSlots();
+  };
+}
+
+if ($("unlock-code-form")) {
+  $("unlock-code-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const entered = $("unlock-code-input").value.replace(/\D/g, "").slice(0, 4);
+    const date = $("date-select").value;
+    const session = allSaturdays.find((s) => s.date === date);
+    const lockInfo = getRequiredAccessCode(session);
+    if (!lockInfo) {
+      adminPreviewingLock = false;
+      await renderSlots();
+      return;
+    }
+    if (!/^\d{4}$/.test(entered)) {
+      setMsg("unlock-code-status", "Please enter all 4 digits of your access code.", true);
+      return;
+    }
+    if (entered !== lockInfo.code) {
+      setMsg("unlock-code-status", "Incorrect 4-digit code. Please double-check the code from Spark Tutoring and try again.", true);
+      $("unlock-code-input").select();
+      return;
+    }
+    saveUnlockedCode(lockInfo);
+    adminPreviewingLock = false;
+    $("unlock-code-input").value = "";
+    setMsg("unlock-code-status", "");
+    await renderSlots();
+    setMsg("book-status", "Early access unlocked! You can now reserve a session below.");
+  };
 }
 
 function updateOpenWorkshopsIndicators() {
@@ -1089,9 +1295,14 @@ async function renderSlots() {
   const date = $("date-select").value;
   const container = $("slots-container");
   const waitlistBox = $("waitlist-box");
+  const lockBox = $("session-lock-box");
+  const adminLockBanner = $("admin-lock-banner");
   setMsg("book-status", "");
   setMsg("waitlist-status", "");
+  setMsg("unlock-code-status", "");
   waitlistBox.classList.add("hidden");
+  lockBox?.classList.add("hidden");
+  adminLockBanner?.classList.add("hidden");
 
   const session = allSaturdays.find((s) => s.date === date);
   if (!session) {
@@ -1104,6 +1315,32 @@ async function renderSlots() {
   if (session.closed) {
     container.innerHTML = "<p style='color:var(--muted);'>No tutoring session is scheduled for this Saturday. Please choose another Saturday above.</p>";
     return;
+  }
+
+  const lockInfo = getRequiredAccessCode(session);
+  const isAdmin = userProfile?.role === "admin";
+  if (lockInfo && isSessionLockedForCurrentUser(session)) {
+    container.innerHTML = "";
+    if ($("session-lock-title")) {
+      $("session-lock-title").textContent = lockInfo.scope === "day"
+        ? `Early Access Only · ${formatDateLabel(date)}`
+        : "Early Access Sessions Locked";
+    }
+    if ($("session-lock-desc")) {
+      $("session-lock-desc").textContent = lockInfo.scope === "day"
+        ? `${formatDateLabel(date)} is currently reserved for early access. Enter your 4-digit access code to unlock and book a spot.`
+        : "Sessions are currently blocked off for early access. Enter the 4-digit code from Spark Tutoring to unlock and reserve a spot.";
+    }
+    $("admin-exit-lock-preview-btn")?.classList.toggle("hidden", !(isAdmin && adminPreviewingLock));
+    lockBox?.classList.remove("hidden");
+    return;
+  }
+
+  if (lockInfo && isAdmin && adminLockBanner) {
+    $("admin-lock-banner-text").textContent = lockInfo.scope === "day"
+      ? `${formatDateLabel(date)} requires 4-digit code ${lockInfo.code} for families.`
+      : `All sessions require 4-digit code ${lockInfo.code} for families. (You can see slots because you're an admin.)`;
+    adminLockBanner.classList.remove("hidden");
   }
 
   const bookings = await getActiveTutoringBookingsForDate(date);
@@ -1138,6 +1375,10 @@ async function renderSlots() {
     btn.textContent = left === 0 ? "Full" : "Book";
     btn.disabled = left === 0;
     btn.onclick = () => {
+      if (isSessionLockedForCurrentUser(session)) {
+        renderSlots();
+        return;
+      }
       if (currentDayMyCount >= MAX_PER_DAY) {
         setMsg("book-status", `You've reached the maximum of ${MAX_PER_DAY} slots for ${formatDateLabel(date)}.`, true);
         return;
@@ -1265,8 +1506,12 @@ function prefillStudentFields() {
 }
 
 function openTutoringModal(date, time) {
-  pendingBooking = { mode: "tutoring", date, time };
   const session = allSaturdays.find((s) => s.date === date);
+  if (isSessionLockedForCurrentUser(session)) {
+    renderSlots();
+    return;
+  }
+  pendingBooking = { mode: "tutoring", date, time };
   $("modal-title").innerHTML = `Book <span id="modal-slot-label">${esc(formatDateLabel(date))} at ${esc(time)}</span>`;
   $("modal-sub").textContent = `Location: ${formatLocationLine(session?.location || "")}`;
   $("b-subject-wrap").classList.remove("hidden");
@@ -1321,13 +1566,17 @@ $("book-form").onsubmit = async (e) => {
     const { date, time } = pendingBooking;
     const recurring = $("b-recurring").checked;
     try {
+      const session = allSaturdays.find((s) => s.date === date);
+      if (isSessionLockedForCurrentUser(session)) {
+        setMsg("modal-error", "This session requires a 4-digit early access code to book.", true);
+        return;
+      }
       const active = await getActiveTutoringBookingsForDate(date);
       const myCount = active.filter((b) => b.userId === currentUser.uid).length;
       if (myCount >= MAX_PER_DAY) {
         setMsg("modal-error", `You've reached the maximum of ${MAX_PER_DAY} slots for this Saturday.`, true);
         return;
       }
-      const session = allSaturdays.find((s) => s.date === date);
       const cap = Number(session?.slots?.[time] ?? siteConfig.defaultCapacity ?? 4);
       const taken = active.filter((b) => b.time === time).length;
       if (taken >= cap) {
@@ -1641,6 +1890,11 @@ $("add-day-form").onsubmit = async (e) => {
   const locationName = isCustom ? $("admin-day-loc-name").value.trim() : (presetLib?.name || DEFAULT_CONFIG.locationName);
   const locationAddress = isCustom ? $("admin-day-loc-address").value.trim() : (presetLib?.address || DEFAULT_CONFIG.locationAddress);
   const locationNotes = $("admin-day-notes").value.trim();
+  const dayAccessCode = ($("admin-day-access-code")?.value || "").replace(/\D/g, "").slice(0, 4);
+  if (dayAccessCode && !/^\d{4}$/.test(dayAccessCode)) {
+    setMsg("admin-status", "Saturday access code must be 4 digits (or leave it blank).", true);
+    return;
+  }
   const applyDefault = $("admin-apply-default").checked;
 
   if (!locationName || !locationAddress) {
@@ -1663,6 +1917,7 @@ $("add-day-form").onsubmit = async (e) => {
       locationAddress,
       locationNotes,
       location,
+      accessCode: dayAccessCode,
       closed: false
     }, true);
 
@@ -1678,9 +1933,10 @@ $("add-day-form").onsubmit = async (e) => {
     }
 
     $("admin-apply-default").checked = false;
+    const codeNote = dayAccessCode ? ` · Locked with code ${dayAccessCode}` : "";
     setMsg("admin-status", applyDefault
-      ? `Saved ${formatDateLabel(date)} (${locationName}, ${cap} spots) and set as default for all upcoming Saturdays!`
-      : `Saved ${formatDateLabel(date)} (${locationName}, ${cap} spots per block).`
+      ? `Saved ${formatDateLabel(date)} (${locationName}, ${cap} spots${codeNote}) and set as default for all upcoming Saturdays!`
+      : `Saved ${formatDateLabel(date)} (${locationName}, ${cap} spots per block${codeNote}).`
     );
     await loadScheduleAndWorkshops();
     $("admin-date").value = date;
