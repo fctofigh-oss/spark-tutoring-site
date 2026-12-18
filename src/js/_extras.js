@@ -99,44 +99,4 @@ export function forgetBooking(token) {
   try { localStorage.setItem(KEY, JSON.stringify(savedBookings().filter((x) => x.token !== token))); } catch { /* ignore */ }
 }
 
-/* celebratory burst of gold sparks */
-export function burst(canvas, x = innerWidth / 2, y = innerHeight / 3) {
-  if (!canvas || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const ctx = canvas.getContext('2d');
-  const dpr = Math.min(devicePixelRatio || 1, 2);
-  canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr;
-  canvas.style.width = '100%'; canvas.style.height = '100%';
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const colors = ['#ffc000', '#ffd966', '#ffffff', '#8ccaff', '#ff9f1c'];
-  const parts = Array.from({ length: 140 }, () => {
-    const a = Math.random() * Math.PI * 2, v = 4 + Math.random() * 9;
-    return { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 4, r: 4 + Math.random() * 8, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3, c: colors[(Math.random() * colors.length) | 0], life: 1, star: Math.random() < 0.7 };
-  });
-  const star = (r) => {
-    ctx.beginPath();
-    ctx.moveTo(0, -r);
-    ctx.quadraticCurveTo(r * 0.14, -r * 0.14, r, 0);
-    ctx.quadraticCurveTo(r * 0.14, r * 0.14, 0, r);
-    ctx.quadraticCurveTo(-r * 0.14, r * 0.14, -r, 0);
-    ctx.quadraticCurveTo(-r * 0.14, -r * 0.14, 0, -r);
-    ctx.fill();
-  };
-  let raf;
-  const tick = () => {
-    ctx.clearRect(0, 0, innerWidth, innerHeight);
-    let alive = false;
-    for (const p of parts) {
-      if (p.life <= 0) continue;
-      alive = true;
-      p.vy += 0.22; p.vx *= 0.985; p.vy *= 0.985; p.x += p.vx; p.y += p.vy; p.rot += p.vr; p.life -= 0.009;
-      ctx.save(); ctx.globalAlpha = Math.max(0, p.life); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillStyle = p.c;
-      if (p.star) star(p.r); else ctx.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2);
-      ctx.restore();
-    }
-    if (alive) raf = requestAnimationFrame(tick); else ctx.clearRect(0, 0, innerWidth, innerHeight);
-  };
-  cancelAnimationFrame(raf);
-  tick();
-}
-
 export const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

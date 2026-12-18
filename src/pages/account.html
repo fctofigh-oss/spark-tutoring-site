@@ -1,6 +1,6 @@
 <!--{
   "title": "Sign Up & Account",
-  "description": "Sign up or log in to book Saturday K–8 STEM+ tutoring or register for Spark Tutoring workshops.",
+  "description": "Sign up or log in to book Saturday K–8 STEM+ tutoring with Spark Tutoring.",
   "nav": "account",
   "scripts": ["account"],
   "sky": "book"
@@ -16,7 +16,7 @@
     <div class="account-intro">
       <p class="eyebrow">Parent &amp; Student Portal</p>
       <h1>Book free Saturday STEM+ tutoring.</h1>
-      <p class="account-intro-lead">Create a free family account once to book Saturday tutoring, join open workshops, and manage bookings anytime.</p>
+      <p class="account-intro-lead">Create a free family account once to book Saturday tutoring and manage your bookings anytime.</p>
       <ul class="account-highlights">
         <li>
           <span class="account-highlight-icon" aria-hidden="true">
@@ -42,7 +42,7 @@
           </span>
           <div>
             <strong>Grades K–8 · 100% Free</strong>
-            <span>Math, science, technology, engineering, English &amp; writing, languages, and workshops.</span>
+            <span>Math, science, technology, engineering, English &amp; writing, and languages.</span>
           </div>
         </li>
       </ul>
@@ -57,7 +57,7 @@
 
       <div class="auth-card-head">
         <h2 id="auth-heading">Welcome back</h2>
-        <p id="auth-sub">Sign in to see your bookings and join workshops.</p>
+        <p id="auth-sub">Sign in to see your bookings.</p>
       </div>
 
       <button id="google-signin-btn" class="btn-google" type="button">
@@ -149,123 +149,54 @@
     </div>
 
 
-    <header class="fam-hero">
+    <header class="dash-hero">
       <div>
-        <p class="fam-kicker">Dashboard <span id="admin-badge" class="badge hidden">Admin</span></p>
+        <i class="spark-i" aria-hidden="true"></i>
         <h1><span id="fam-greeting">Hi</span>, <span id="user-name"></span></h1>
-        <div id="user-email" class="dashboard-email"></div>
+        <p class="dash-who"><span id="user-email"></span><button id="logout-btn" type="button">Sign out</button></p>
       </div>
-      <button id="logout-btn" class="btn btn-danger btn-sm" type="button">Sign Out</button>
+      <div id="view-switch" class="view-switch hidden" role="group" aria-label="Choose a view">
+        <button id="view-family" type="button" aria-pressed="true">My family</button>
+        <button id="nav-admin" type="button" aria-pressed="false">Admin panel</button>
+      </div>
     </header>
 
-    <div class="fam-layout">
-      <nav class="fam-nav" aria-label="Dashboard sections">
+    <nav class="dash-nav" aria-label="Dashboard">
+      <div id="nav-family-group" class="dash-nav-links">
         <button id="nav-mine" class="active" type="button" aria-current="true">Bookings</button>
-        <button id="nav-book" type="button">This Saturday</button>
-        <button id="nav-workshops" type="button">Workshops<span id="workshops-count" class="tab-count hidden">0</span></button>
         <button id="nav-students" type="button">Students</button>
         <button id="nav-sat" type="button">SAT tutoring</button>
         <button id="nav-settings" type="button">Settings</button>
-        <button id="nav-admin" class="fam-nav-admin hidden" type="button">Admin panel</button>
-      </nav>
-
-      <div class="fam-main">
-        <div id="family-view">
-    <div id="fam-next" class="fam-next" aria-live="polite"></div>
-    <div id="fam-stats" class="fam-stats"></div>
-
-    <!-- BOOKINGS -->
-    <section id="panel-mine" class="portal-card fam-section" aria-labelledby="h-mine">
-      <div class="fam-head"><div><h2 id="h-mine" tabindex="-1">Your bookings</h2><p class="fam-sub">Tutoring sessions and workshops.</p></div></div>
-      <div id="mine-status" class="msg" role="status" aria-live="polite"></div>
-      <div id="mine-container"><p class="fam-empty">Loading your bookings…</p></div>
-    </section>
-
-    <!-- BOOKING TAB -->
-    <section id="panel-book" class="portal-card fam-section" aria-labelledby="h-book">
-      <div class="fam-head">
-        <div><h2 id="h-book">This Saturday</h2><p id="book-date-line" class="fam-sub"></p></div>
-        <a class="btn btn-sm" href="/book">Book a Session</a>
       </div>
-      <select id="date-select" hidden aria-hidden="true" tabindex="-1"></select>
-      <div class="schedule-location-bar" id="book-location-bar">
-        <div><strong>Location:</strong> <span id="book-location-display">Central Branch Library · 10375 Little Patuxent Pkwy, Columbia, MD 21044</span></div>
+      <div id="nav-admin-group" class="dash-nav-links hidden">
+        <button id="admin-tab-sessions" class="active" type="button" aria-current="true">Saturdays</button>
+        <button id="admin-tab-sat" type="button">SAT requests<span id="admin-sat-count" class="nav-count hidden">0</span></button>
+        <button id="admin-tab-emails" type="button">Mailing list<span id="admin-emails-count" class="nav-count hidden">0</span></button>
+        <button id="admin-tab-team" type="button">Team<span id="admin-team-count" class="nav-count hidden">0</span></button>
+        <button id="admin-tab-photos" type="button">Photos<span id="admin-photos-count" class="nav-count hidden">0</span></button>
       </div>
+    </nav>
 
-      <div id="book-status" class="msg" role="status" aria-live="polite"></div>
+    <!-- FAMILY DASHBOARD -->
+    <div id="family-view">
+      <section id="panel-mine" aria-labelledby="h-mine">
+        <h2 id="h-mine" class="sr-only" tabindex="-1">Bookings</h2>
+        <div id="mine-status" class="msg" role="status" aria-live="polite"></div>
+        <div id="fam-next" class="pass" aria-live="polite"></div>
+        <div id="mine-container" class="portal-card dash-past"></div>
+      </section>
 
-      <!-- ADMIN INDICATOR WHEN EARLY ACCESS LOCK IS ACTIVE -->
-      <div id="admin-lock-banner" class="lock-admin-banner hidden">
-        <div>
-          <strong>Early Access Lock Active</strong>
-          <span id="admin-lock-banner-text">Families must enter the 4-digit access code to view and book sessions.</span>
+      <section id="panel-students" class="dash-band portal-card" aria-labelledby="h-students">
+        <div class="dash-band-head">
+          <h2 id="h-students">Students</h2>
+          <p>Saved here so the booking form fills itself in.</p>
         </div>
-        <button id="admin-preview-lock-btn" class="btn btn-outline btn-sm" type="button">Preview Lock Screen</button>
-      </div>
-
-      <!-- 4-DIGIT EARLY ACCESS UNLOCK GATE (SHOWN WHEN SESSIONS ARE LOCKED) -->
-      <div id="session-lock-box" class="lock-gate-card hidden">
-        <div class="lock-gate-icon" aria-hidden="true">&#128274;</div>
-        <h4 id="session-lock-title">Early Access Sessions Locked</h4>
-        <p id="session-lock-desc">Sessions are currently blocked off for early access. Enter the 4-digit code from Spark Tutoring to unlock and reserve a spot.</p>
-        <form id="unlock-code-form" class="lock-code-form" autocomplete="off">
-          <label for="unlock-code-input" class="sr-only">4-digit access code</label>
-          <input id="unlock-code-input" class="code-digit-input" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="0000" aria-label="Enter 4-digit access code" required>
-          <button class="btn" type="submit">Unlock Sessions</button>
-        </form>
-        <div id="unlock-code-status" class="msg" role="status" aria-live="polite"></div>
-        <button id="admin-exit-lock-preview-btn" class="btn btn-outline btn-sm hidden" type="button" style="margin-top:12px;">Exit Lock Preview (Admin)</button>
-      </div>
-
-      <!-- FULL SLOTS MAILING LIST SIGN-UP (SHOWN ONLY WHEN ALL SLOTS ARE FULL) -->
-      <div id="waitlist-box" class="waitlist-card hidden">
-        <h4>All slots are full for this Saturday</h4>
-        <p>Join our mailing list and we'll let you know as soon as spots open up or new sessions and workshops are announced.</p>
-        <form id="waitlist-form" class="waitlist-form">
-          <div>
-            <label for="wl-name">Your name</label>
-            <input id="wl-name" type="text" required>
-          </div>
-          <div>
-            <label for="wl-email">Email address</label>
-            <input id="wl-email" type="email" required>
-          </div>
-          <div>
-            <button class="btn" type="submit" style="width:100%;">Join Mailing List</button>
-          </div>
-        </form>
-        <div id="waitlist-status" class="msg" role="status" aria-live="polite"></div>
-        <p class="waitlist-alt">Prefer our general updates form? <a href="https://forms.gle/iGoVz4782qsb9BJr7" target="_blank" rel="noopener noreferrer">Sign up via Google Forms</a>.</p>
-      </div>
-
-      <div id="slots-container" class="portal-slot-grid"></div>
-
-      <!-- MULTI-SELECT BOOKING ACTION BAR -->
-      <div id="multi-book-bar" class="multi-book-bar hidden" role="region" aria-live="polite" aria-label="Selected sessions">
-        <div class="multi-book-info">
-          <strong id="multi-book-count">1 spot selected</strong>
-          <span id="multi-book-times">1:00 PM</span>
-        </div>
-        <div class="inline-actions">
-          <button id="clear-selected-slots-btn" class="btn btn-outline btn-sm" type="button">Clear</button>
-          <button id="book-selected-btn" class="btn" type="button">Book Selected</button>
-        </div>
-      </div>
-    </section>
-
-
-    <!-- WORKSHOPS -->
-    <section id="panel-workshops" class="portal-card fam-section" aria-labelledby="h-workshops">
-      <div class="fam-head"><div><h2 id="h-workshops">Workshops</h2><p class="fam-sub">Hands-on STEM+ workshops for grades K–8.</p></div></div>
-      <div id="workshop-status" class="msg" role="status" aria-live="polite"></div>
-      <div id="workshops-container" class="workshop-grid"></div>
-    </section>
-
-    <!-- STUDENTS -->
-    <section id="panel-students" class="portal-card fam-section" aria-labelledby="h-students">
-      <div class="fam-head"><div><h2 id="h-students">Students</h2><p class="fam-sub">Saved here so booking forms fill themselves in.</p></div></div>
-            <div id="settings-students-list" class="saved-student-list"></div>
-            <form id="settings-add-student-form" class="portal-row" style="align-items:end;">
+        <div class="dash-band-body">
+          <ul id="settings-students-list" class="dash-list"></ul>
+          <div id="settings-student-status" class="msg" role="status" aria-live="polite"></div>
+          <details class="fam-more">
+            <summary>Add a student</summary>
+<form id="settings-add-student-form" class="portal-row" style="align-items:end;">
               <div>
                 <label for="set-st-name">Student First Name</label>
                 <input id="set-st-name" type="text" placeholder="e.g., Maya" required>
@@ -296,20 +227,22 @@
                 <button class="btn btn-outline" type="submit" style="width:100%;">Add Student</button>
               </div>
             </form>
-            <div id="settings-student-status" class="msg" role="status" aria-live="polite"></div>
-    </section>
+          </details>
+        </div>
+      </section>
 
-    <!-- SAT TUTORING -->
-    <section id="panel-sat" class="portal-card fam-section" aria-labelledby="h-sat">
-      <div class="fam-head">
-        <div><h2 id="h-sat">SAT tutoring</h2><p class="fam-sub">In person, one-on-one, with tutors who scored 1500+. $25 an hour.</p></div>
-        <a class="btn btn-outline btn-sm" href="/sat">How it works</a>
-      </div>
-      <div id="my-sat-list"></div>
-      <div id="portal-sat-status" class="msg" role="status" aria-live="polite"></div>
-      <details class="fam-more" id="sat-request">
-        <summary>Request SAT tutoring</summary>
-        <form id="portal-sat-form">
+      <section id="panel-sat" class="dash-band portal-card" aria-labelledby="h-sat">
+        <div class="dash-band-head">
+          <h2 id="h-sat">SAT tutoring</h2>
+          <p>One-on-one with a tutor who scored 1500 or higher. $25 an hour.</p>
+          <a href="/sat">How it works</a>
+        </div>
+        <div class="dash-band-body">
+          <div id="my-sat-list"></div>
+          <div id="portal-sat-status" class="msg" role="status" aria-live="polite"></div>
+          <details class="fam-more" id="sat-request">
+            <summary>Request SAT tutoring</summary>
+<form id="portal-sat-form">
           <div class="portal-row">
             <div>
               <label for="psat-student">Student Name</label>
@@ -371,16 +304,20 @@
             </div>
           </div>
           <div style="margin-top:16px;">
-            <button class="btn" type="submit">Request In-Person SAT Tutoring ($25/hr)</button>
+            <button class="btn" type="submit">Send request</button>
           </div>
         </form>
-      </details>
-    </section>
+          </details>
+        </div>
+      </section>
 
-    <!-- SETTINGS -->
-    <section id="panel-settings" class="portal-card fam-section" aria-labelledby="h-settings">
-      <div class="fam-head"><div><h2 id="h-settings">Settings</h2><p class="fam-sub">Your details, password and how the site looks.</p></div></div>
-          <form id="settings-profile-form">
+      <section id="panel-settings" class="dash-band portal-card" aria-labelledby="h-settings">
+        <div class="dash-band-head">
+          <h2 id="h-settings">Settings</h2>
+          <p>Your name, password and how the site looks.</p>
+        </div>
+        <div class="dash-band-body">
+<form id="settings-profile-form">
             <div class="portal-row" style="align-items:end;">
               <div>
                 <label for="set-name">Parent / Guardian Name</label>
@@ -396,22 +333,16 @@
             </div>
           </form>
           <div id="settings-profile-status" class="msg" role="status" aria-live="polite"></div>
-
-          <div class="setting-row" style="margin-top:14px;">
-            <div class="setting-row-info">
-              <strong>Session &amp; Workshop Email Updates</strong>
-              <span>Get notified when new workshops or extra Saturday tutoring spots open up.</span>
-            </div>
-            <button id="set-mailing-list" class="a11y-switch" type="button" role="switch" aria-checked="false" aria-label="Session and workshop email updates">
+          <div class="setting-row">
+            <div class="setting-row-info"><strong>Email updates</strong><span>Hear when extra Saturday spots open up.</span></div>
+<button id="set-mailing-list" class="a11y-switch" type="button" role="switch" aria-checked="false" aria-label="Email updates">
               <span class="a11y-switch-track" aria-hidden="true"><span class="a11y-switch-thumb"></span></span>
               <span class="a11y-switch-label">Off</span>
             </button>
           </div>
-
-
-      <details class="fam-more">
-        <summary>Password</summary>
-          <div id="google-password-note" class="hidden">
+          <details class="fam-more">
+            <summary>Password</summary>
+<div id="google-password-note" class="hidden">
             <div class="settings-note-box" style="margin-bottom:16px;">
               You signed in with <strong>Google</strong>. You can keep using Google Sign-In, or set a password below if you’d also like to sign in with your email and password.
             </div>
@@ -420,14 +351,14 @@
                 <div>
                   <label for="gpw-new">New Password</label>
                   <div class="password-wrap">
-                    <input id="gpw-new" type="password" autocomplete="new-password" minlength="6" placeholder="At least 6 characters" required>
+                    <input id="gpw-new" type="password" autocomplete="new-password" minlength="6" placeholder="6 or more" required>
                     <button class="password-toggle" type="button" data-toggle-password="gpw-new" aria-label="Show new password">Show</button>
                   </div>
                 </div>
                 <div>
                   <label for="gpw-confirm">Confirm New Password</label>
                   <div class="password-wrap">
-                    <input id="gpw-confirm" type="password" autocomplete="new-password" minlength="6" placeholder="Re-enter new password" required>
+                    <input id="gpw-confirm" type="password" autocomplete="new-password" minlength="6" placeholder="" required>
                     <button class="password-toggle" type="button" data-toggle-password="gpw-confirm" aria-label="Show confirm password">Show</button>
                   </div>
                 </div>
@@ -444,21 +375,21 @@
               <div>
                 <label for="pw-current">Current Password</label>
                 <div class="password-wrap">
-                  <input id="pw-current" type="password" autocomplete="current-password" placeholder="Enter current password" required>
+                  <input id="pw-current" type="password" autocomplete="current-password" placeholder="" required>
                   <button class="password-toggle" type="button" data-toggle-password="pw-current" aria-label="Show current password">Show</button>
                 </div>
               </div>
               <div>
                 <label for="pw-new">New Password</label>
                 <div class="password-wrap">
-                  <input id="pw-new" type="password" autocomplete="new-password" minlength="6" placeholder="At least 6 characters" required>
+                  <input id="pw-new" type="password" autocomplete="new-password" minlength="6" placeholder="6 or more" required>
                   <button class="password-toggle" type="button" data-toggle-password="pw-new" aria-label="Show new password">Show</button>
                 </div>
               </div>
               <div>
                 <label for="pw-confirm">Confirm New Password</label>
                 <div class="password-wrap">
-                  <input id="pw-confirm" type="password" autocomplete="new-password" minlength="6" placeholder="Re-enter new password" required>
+                  <input id="pw-confirm" type="password" autocomplete="new-password" minlength="6" placeholder="" required>
                   <button class="password-toggle" type="button" data-toggle-password="pw-confirm" aria-label="Show confirm password">Show</button>
                 </div>
               </div>
@@ -468,11 +399,11 @@
             </div>
           </form>
           <div id="change-password-status" class="msg" role="status" aria-live="polite"></div>
-      </details>
-      <details class="fam-more">
-        <summary>Accessibility and display</summary>
-        <p class="admin-help" style="margin-top:0">Saved on this device and used on every page.</p>
-          <div class="setting-row">
+          </details>
+          <details class="fam-more">
+            <summary>Accessibility and display</summary>
+            <p class="admin-help">Saved on this device and used on every page.</p>
+<div class="setting-row">
             <div class="setting-row-info">
               <strong>Text Size</strong>
               <span>Make text larger and easier to read across the entire site.</span>
@@ -530,85 +461,45 @@
 
           <div id="a11y-status" class="msg" role="status" aria-live="polite"></div>
         <button id="a11y-reset-btn" class="btn btn-outline btn-sm" type="button" style="margin-top:14px">Reset to defaults</button>
-      </details>
-    </section>
-
+          </details>
         </div>
+      </section>
+    </div>
 
-    <!-- ADMIN VIEW -->
+    <!-- ADMIN PANEL -->
     <div id="panel-admin" class="hidden">
-      <div class="admin-subtabs" role="tablist" aria-label="Admin sections">
-        <button id="admin-tab-sessions" class="active" type="button" role="tab" aria-selected="true">Sessions</button>
-        <button id="admin-tab-workshops" type="button" role="tab" aria-selected="false">Workshops<span id="admin-ws-count" class="tab-count hidden">0</span></button>
-        <button id="admin-tab-sat" type="button" role="tab" aria-selected="false">SAT Requests<span id="admin-sat-count" class="tab-count hidden">0</span></button>
-        <button id="admin-tab-emails" type="button" role="tab" aria-selected="false">Mailing List &amp; Emails<span id="admin-emails-count" class="tab-count hidden">0</span></button>
-        <button id="admin-tab-team" type="button" role="tab" aria-selected="false">Team<span id="admin-team-count" class="tab-count hidden">0</span></button>
-        <button id="admin-tab-photos" type="button" role="tab" aria-selected="false">Photos<span id="admin-photos-count" class="tab-count hidden">0</span></button>
-      </div>
-
-      <!-- ADMIN SUB-TAB 1: SESSIONS (MAIN) -->
       <div id="admin-pane-sessions">
-        <div class="portal-card">
-          <div class="portal-row" style="align-items:end;">
-            <div>
-              <label for="admin-date-select">View Roster for Saturday</label>
-              <select id="admin-date-select"></select>
-            </div>
-            <div class="inline-actions">
-              <button id="toggle-day-closed-btn" class="btn btn-outline btn-sm" type="button">Close Selected Saturday</button>
-            </div>
+        <div class="board-top portal-card">
+          <div class="board-pick">
+            <label for="admin-date-select">Saturday</label>
+            <select id="admin-date-select"></select>
           </div>
-          <div id="admin-stats" class="fam-stats admin-stats"></div>
-          <div id="admin-roster" class="portal-table-wrap"></div>
-        </div>
-
-        <div class="portal-card">
-          <div class="admin-card-head">
-            <h3>Early Access Passcode Lock</h3>
-            <span id="admin-lock-pill" class="badge-soft">Open to Everyone</span>
-          </div>
-          <p class="admin-help">Block off sessions so only people with your 4-digit code can unlock and book early. Turn it off anytime to open sessions to everyone.</p>
-          <div class="setting-row" style="padding-top:6px;">
-            <div class="setting-row-info">
-              <strong>Require 4-Digit Code for All Sessions</strong>
-              <span>When enabled, families see a lock screen until they enter the 4-digit code below.</span>
-            </div>
-            <button id="admin-lock-toggle" class="a11y-switch" type="button" role="switch" aria-checked="false" aria-label="Require 4-digit access code for all sessions">
-              <span class="a11y-switch-track" aria-hidden="true"><span class="a11y-switch-thumb"></span></span>
-              <span class="a11y-switch-label">Off</span>
+          <div class="board-actions">
+            <button id="signin-sheet-btn" class="btn" type="button">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 20h16"/></svg>
+              <span>Download sign-in sheet</span>
             </button>
+            <button id="toggle-day-closed-btn" class="btn btn-danger" type="button">Close this Saturday</button>
           </div>
-          <form id="admin-lock-form" style="margin-top:14px;">
-            <div class="portal-row" style="align-items:end;">
-              <div>
-                <label for="admin-lock-code">4-Digit Access Code</label>
-                <input id="admin-lock-code" class="code-digit-input" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="e.g., 4829" required>
-              </div>
-              <div class="inline-actions" style="padding-bottom:2px;">
-                <button id="admin-lock-random-btn" class="btn btn-outline btn-sm" type="button">Random Code</button>
-                <button id="admin-lock-copy-btn" class="btn btn-outline btn-sm" type="button">Copy Code</button>
-                <button class="btn btn-sm" type="submit">Save Lock Settings</button>
-              </div>
-            </div>
-          </form>
-          <div id="admin-lock-status" class="msg" role="status" aria-live="polite"></div>
         </div>
+        <div id="roster-status" class="msg" role="status" aria-live="polite"></div>
+        <dl id="admin-stats" class="board-stats"></dl>
+        <div id="admin-roster" class="board portal-card"></div>
 
-        <div class="portal-card">
-          <h3>Customize a Specific Saturday</h3>
-          <p class="admin-help">Saturdays open automatically every week. Pick a Saturday to set its Howard County Library location (or custom address), room notes, spot count, or an optional Saturday-only 4-digit code.</p>
-          <form id="add-day-form">
+      <section id="admin-day" class="dash-band portal-card" aria-labelledby="h-day">
+        <div class="dash-band-head">
+          <h2 id="h-day">Plan this Saturday</h2>
+          <p>Set the place, room notes and number of spots for the date picked above.</p>
+        </div>
+        <div class="dash-band-body">
+<form id="add-day-form">
             <div class="portal-row" style="align-items:end;">
-              <div>
-                <label for="admin-date">Saturday Date</label>
-                <select id="admin-date" required></select>
-              </div>
               <div>
                 <label for="admin-day-loc-preset">Location</label>
                 <select id="admin-day-loc-preset"></select>
               </div>
               <div>
-                <label for="admin-cap">Spots per 30-min Block</label>
+                <label for="admin-cap">Spots per half hour</label>
                 <input id="admin-cap" type="number" min="1" max="30" value="4" required>
               </div>
             </div>
@@ -616,113 +507,108 @@
             <div id="admin-day-custom-wrap" class="custom-loc-fields hidden">
               <div class="portal-row">
                 <div>
-                  <label for="admin-day-loc-name">Custom Location Name</label>
+                  <label for="admin-day-loc-name">Place name</label>
                   <input id="admin-day-loc-name" type="text" placeholder="e.g., Community Center">
                 </div>
                 <div>
-                  <label for="admin-day-loc-address">Custom Address</label>
+                  <label for="admin-day-loc-address">Address</label>
                   <input id="admin-day-loc-address" type="text" placeholder="Street address, City, MD ZIP">
                 </div>
               </div>
             </div>
             <div class="portal-row" style="margin-top:12px; align-items:end;">
               <div>
-                <label for="admin-day-notes">Room / Arrival Notes (optional)</label>
+                <label for="admin-day-notes">Room or arrival notes</label>
                 <input id="admin-day-notes" type="text" placeholder="e.g., 2nd floor study tables">
               </div>
               <div>
-                <label for="admin-day-access-code">Saturday-Only 4-Digit Code (optional)</label>
-                <input id="admin-day-access-code" class="code-digit-input" type="text" inputmode="numeric" maxlength="4" placeholder="Leave blank = no extra lock">
-              </div>
-              <div>
-                <button class="btn" type="submit" style="width:100%;">Save Saturday</button>
+                <label for="admin-day-access-code">Code for this day only</label>
+                <input id="admin-day-access-code" class="code-digit-input" type="text" inputmode="numeric" maxlength="4" placeholder="None">
               </div>
             </div>
             <div class="portal-checkbox" style="margin-top:14px;">
               <input id="admin-apply-default" type="checkbox">
-              <label for="admin-apply-default">Also use this location and spot count as the default for all upcoming Saturdays</label>
+              <label for="admin-apply-default">Use this place and spot count for every Saturday from now on</label>
             </div>
+            <button class="btn" type="submit" style="margin-top:18px;">Save changes</button>
           </form>
           <div id="admin-status" class="msg" role="status" aria-live="polite"></div>
         </div>
-      </div>
+      </section>
 
-      <!-- ADMIN SUB-TAB 2: WORKSHOPS -->
-      <div id="admin-pane-workshops" class="hidden">
-        <div class="portal-card">
-          <h3>Open a Workshop</h3>
-          <p class="admin-help">Create a special workshop for families to register right inside the portal.</p>
-          <form id="workshop-form">
-            <div class="portal-row">
+      <section id="admin-lock" class="dash-band portal-card" aria-labelledby="h-lock">
+        <div class="dash-band-head">
+          <h2 id="h-lock">Early access code</h2>
+          <p>Only families with the 4-digit code can book while this is on.</p>
+          <span id="admin-lock-pill" class="badge-soft">Open to everyone</span>
+        </div>
+        <div class="dash-band-body">
+          <div class="setting-row">
+            <div class="setting-row-info"><strong>Require a code to book</strong><span>Turn it off to open booking to everyone.</span></div>
+<button id="admin-lock-toggle" class="a11y-switch" type="button" role="switch" aria-checked="false" aria-label="Require 4-digit access code for all sessions">
+              <span class="a11y-switch-track" aria-hidden="true"><span class="a11y-switch-thumb"></span></span>
+              <span class="a11y-switch-label">Off</span>
+            </button>
+          </div>
+<form id="admin-lock-form" style="margin-top:14px;">
+            <div class="portal-row" style="align-items:end;">
               <div>
-                <label for="ws-title">Workshop Title</label>
-                <input id="ws-title" type="text" placeholder="e.g., Intro to Scratch Coding" required>
+                <label for="admin-lock-code">4-digit code</label>
+                <input id="admin-lock-code" class="code-digit-input" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="e.g., 4829" required>
               </div>
-              <div>
-                <label for="ws-date">Date</label>
-                <input id="ws-date" type="date" required>
+              <div class="inline-actions" style="padding-bottom:2px;">
+                <button id="admin-lock-random-btn" class="btn btn-outline btn-sm" type="button">Random code</button>
+                <button id="admin-lock-copy-btn" class="btn btn-outline btn-sm" type="button">Copy code</button>
+                <button class="btn btn-sm" type="submit">Save code</button>
               </div>
-              <div>
-                <label for="ws-time">Time</label>
-                <input id="ws-time" type="text" placeholder="e.g., 2:00 PM – 3:30 PM" required>
-              </div>
-            </div>
-            <div class="portal-row" style="margin-top:12px;">
-              <div>
-                <label for="ws-loc-preset">Location</label>
-                <select id="ws-loc-preset"></select>
-              </div>
-              <div>
-                <label for="ws-cap">Max Spots</label>
-                <input id="ws-cap" type="number" min="1" max="100" value="12" required>
-              </div>
-            </div>
-            <div id="ws-custom-loc-wrap" class="custom-loc-fields hidden">
-              <label for="ws-location">Custom Workshop Location</label>
-              <input id="ws-location" type="text" placeholder="e.g., Community Room · 123 Main St, Columbia, MD">
-            </div>
-            <div style="margin-top:12px;">
-              <label for="ws-desc">Description (optional)</label>
-              <textarea id="ws-desc" placeholder="What students will build or learn, recommended grades, or anything to bring."></textarea>
-            </div>
-            <div style="margin-top:14px;">
-              <button class="btn" type="submit">Open Workshop</button>
             </div>
           </form>
-          <div id="admin-ws-status" class="msg" role="status" aria-live="polite"></div>
+          <div id="admin-lock-status" class="msg" role="status" aria-live="polite"></div>
         </div>
-
-        <div class="portal-card">
-          <h3>Manage Workshops &amp; Rosters</h3>
-          <p class="admin-help">View registered students, temporarily close registration, or delete a workshop.</p>
-          <div id="admin-workshops-list" class="portal-table-wrap"></div>
-          <div id="admin-ws-roster" class="portal-table-wrap" style="margin-top:18px;"></div>
-        </div>
+      </section>
       </div>
 
-      <!-- ADMIN SUB-TAB 3: MAILING LIST & EMAILS -->
-      <div id="admin-pane-emails" class="hidden">
-        <div class="portal-card">
-          <div class="admin-card-head">
-            <h3>Mailing List &amp; Emails</h3>
-            <button id="copy-waitlist-btn" class="btn btn-outline btn-sm" type="button">Copy Emails</button>
-          </div>
-          <p class="admin-help">Every email is automatically tagged <strong>Signed Up</strong> or <strong>Waitlist</strong> and updates automatically whenever someone books or cancels.</p>
-
-          <div class="email-filter-tabs" role="tablist" aria-label="Filter mailing list by status">
-            <button id="email-tab-all" class="active" type="button" role="tab" aria-selected="true">All <span id="email-count-all">(0)</span></button>
-            <button id="email-tab-signed" type="button" role="tab" aria-selected="false">Signed Up <span id="email-count-signed">(0)</span></button>
-            <button id="email-tab-waitlist" type="button" role="tab" aria-selected="false">Waitlist <span id="email-count-waitlist">(0)</span></button>
-          </div>
-
-          <div id="admin-waitlist-status" class="msg" role="status" aria-live="polite"></div>
-          <div id="admin-waitlist" class="portal-table-wrap"></div>
+      <div id="admin-pane-sat" class="hidden">
+      <section id="admin-sat" class="dash-band portal-card" aria-labelledby="h-asat">
+        <div class="dash-band-head">
+          <h2 id="h-asat">SAT requests</h2>
+          <p>Mark a request confirmed once a tutor is matched.</p>
+          <a href="/sat">SAT page</a>
         </div>
+        <div class="dash-band-body">
+          <div id="admin-sat-status" class="msg" role="status" aria-live="polite"></div>
+          <div id="admin-sat-list"></div>
+        </div>
+      </section>
+      </div>
 
-        <div class="portal-card">
-          <h3>Add Email to Waitlist</h3>
-          <p class="admin-help">Manually add a parent's email to the waitlist. If they later sign up for a session or workshop, their tag automatically changes to <strong>Signed Up</strong>.</p>
-          <form id="admin-add-email-form" class="portal-row" style="align-items:end;">
+      <div id="admin-pane-emails" class="hidden">
+      <section id="admin-mail" class="dash-band portal-card" aria-labelledby="h-mail">
+        <div class="dash-band-head">
+          <h2 id="h-mail">Mailing list</h2>
+          <p>Families move to Signed up when they book, and back to the waitlist when they cancel.</p>
+        </div>
+        <div class="dash-band-body">
+          <div class="board-top">
+            <div class="email-filter-tabs" role="group" aria-label="Filter by status">
+              <button id="email-tab-all" class="active" type="button">All <span id="email-count-all">(0)</span></button>
+              <button id="email-tab-signed" type="button">Signed up <span id="email-count-signed">(0)</span></button>
+              <button id="email-tab-waitlist" type="button">Waitlist <span id="email-count-waitlist">(0)</span></button>
+            </div>
+            <button id="copy-waitlist-btn" class="btn btn-outline btn-sm" type="button">Copy emails</button>
+          </div>
+          <div id="admin-waitlist-status" class="msg" role="status" aria-live="polite"></div>
+          <div id="admin-waitlist"></div>
+        </div>
+      </section>
+
+      <section id="admin-mail-add" class="dash-band portal-card" aria-labelledby="h-mailadd">
+        <div class="dash-band-head">
+          <h2 id="h-mailadd">Add someone</h2>
+          <p>They start on the waitlist.</p>
+        </div>
+        <div class="dash-band-body">
+<form id="admin-add-email-form" class="portal-row" style="align-items:end;">
             <div>
               <label for="adm-wl-name">Parent / Guardian Name</label>
               <input id="adm-wl-name" type="text" placeholder="e.g., Alex Morgan" required>
@@ -737,14 +623,29 @@
           </form>
           <div id="admin-add-email-status" class="msg" role="status" aria-live="polite"></div>
         </div>
+      </section>
       </div>
 
-      <!-- ADMIN SUB-TAB 4: TEAM (EXECUTIVES & TUTORS) -->
       <div id="admin-pane-team" class="hidden">
-        <div class="portal-card">
-          <h3>Add an Executive or Tutor</h3>
-          <p class="admin-help">Add executives or tutors along with their photo. They will appear automatically under the Executives or Tutors section on the <a href="/team">Team page</a>.</p>
-          <form id="admin-team-form">
+      <section id="admin-team" class="dash-band portal-card" aria-labelledby="h-team">
+        <div class="dash-band-head">
+          <h2 id="h-team">Team</h2>
+          <p>Tutors and executives added here show on the Team page.</p>
+          <a href="/team">Team page</a>
+        </div>
+        <div class="dash-band-body">
+          <div id="admin-team-status" class="msg" role="status" aria-live="polite"></div>
+          <div id="admin-team-list"></div>
+        </div>
+      </section>
+
+      <section id="admin-team-add" class="dash-band portal-card" aria-labelledby="h-teamadd">
+        <div class="dash-band-head">
+          <h2 id="h-teamadd">Add a person</h2>
+          <p>A photo helps families recognize them.</p>
+        </div>
+        <div class="dash-band-body">
+<form id="admin-team-form">
             <div class="portal-row">
               <div>
                 <label for="tm-group">Category</label>
@@ -784,25 +685,30 @@
               <button class="btn" type="submit">Add Team Member</button>
             </div>
           </form>
-          <div id="admin-team-status" class="msg" role="status" aria-live="polite"></div>
         </div>
-
-        <div class="portal-card">
-          <div class="admin-card-head">
-            <h3>Added Executives &amp; Tutors</h3>
-            <a class="btn btn-outline btn-sm" href="/team">View Team Page &rarr;</a>
-          </div>
-          <p class="admin-help">Manage executives and tutors added through the portal. Founding co-founders stay listed at the top of Executives.</p>
-          <div id="admin-team-list" class="portal-table-wrap"></div>
-        </div>
+      </section>
       </div>
 
-      <!-- ADMIN SUB-TAB 5: PHOTOS -->
       <div id="admin-pane-photos" class="hidden">
-        <div class="portal-card">
-          <h3>Add a Gallery Photo</h3>
-          <p class="admin-help">Upload photos from tutoring sessions or workshops. Added photos appear automatically on the <a href="/photos">Photos page</a> and open in the full-screen viewer.</p>
-          <form id="admin-photo-form">
+      <section id="admin-photos" class="dash-band portal-card" aria-labelledby="h-photos">
+        <div class="dash-band-head">
+          <h2 id="h-photos">Photos</h2>
+          <p>Pictures added here show in the Photos page gallery.</p>
+          <a href="/photos">Photos page</a>
+        </div>
+        <div class="dash-band-body">
+          <div id="admin-photo-status" class="msg" role="status" aria-live="polite"></div>
+          <div id="admin-photos-list"></div>
+        </div>
+      </section>
+
+      <section id="admin-photo-add" class="dash-band portal-card" aria-labelledby="h-photoadd">
+        <div class="dash-band-head">
+          <h2 id="h-photoadd">Add a photo</h2>
+          <p>Choose a file or paste a link.</p>
+        </div>
+        <div class="dash-band-body">
+<form id="admin-photo-form">
             <div class="portal-row">
               <div class="file-input-wrap">
                 <label for="ph-file">Upload Photo</label>
@@ -825,77 +731,9 @@
               <button class="btn" type="submit">Add Photo to Gallery</button>
             </div>
           </form>
-          <div id="admin-photo-status" class="msg" role="status" aria-live="polite"></div>
         </div>
-
-        <div class="portal-card">
-          <div class="admin-card-head">
-            <h3>Added Gallery Photos</h3>
-            <a class="btn btn-outline btn-sm" href="/photos">View Photos Page &rarr;</a>
-          </div>
-          <div id="admin-photos-list"></div>
-        </div>
-      </div>
-
-      <!-- ADMIN SUB-TAB 6: SAT TUTORING REQUESTS -->
-      <div id="admin-pane-sat" class="hidden">
-        <div class="portal-card">
-          <div class="admin-card-head">
-            <h3>SAT Tutoring Requests <span class="badge-soft" style="margin-left:6px;">$25 / hour · 1500+ Tutors</span></h3>
-            <a class="btn btn-outline btn-sm" href="/sat">View SAT Page &rarr;</a>
-          </div>
-          <p class="admin-help">Manage incoming 1-on-1 SAT tutoring requests submitted from the SAT Prep page or Portal. Mark requests as Confirmed once a 1500+ tutor is matched.</p>
-          <div id="admin-sat-status" class="msg" role="status" aria-live="polite"></div>
-          <div id="admin-sat-list" class="portal-table-wrap"></div>
-        </div>
-      </div>
-    </div>
-
+      </section>
       </div>
     </div>
   </section>
-</div>
-
-<!-- BOOKING / WORKSHOP MODAL -->
-<div id="book-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-  <div class="modal">
-    <h3 id="modal-title">Book <span id="modal-slot-label"></span></h3>
-    <p id="modal-sub" class="modal-sub">Enter your student's details to hold this spot.</p>
-    <div id="saved-children-chips" class="child-chips hidden"></div>
-    <form id="book-form">
-      <label for="b-student">Student First Name</label>
-      <input id="b-student" type="text" placeholder="e.g., Maya" required>
-      <div class="portal-row">
-        <div>
-          <label for="b-grade">Grade</label>
-          <select id="b-grade" required>
-            <option value="K">Kindergarten</option>
-            <option value="1">1st</option><option value="2">2nd</option>
-            <option value="3">3rd</option><option value="4">4th</option>
-            <option value="5">5th</option><option value="6">6th</option>
-            <option value="7">7th</option><option value="8">8th</option>
-          </select>
-        </div>
-        <div id="b-subject-wrap">
-          <label for="b-subject">Subject</label>
-          <select id="b-subject" required>
-            <option value="Math">Math</option>
-            <option value="Science">Science</option>
-            <option value="Technology">Technology</option>
-            <option value="Engineering">Engineering</option>
-            <option value="English / Reading & Writing">English / Reading &amp; Writing</option>
-            <option value="World Languages">World Languages</option>
-            <option value="General STEM+">General STEM+</option>
-          </select>
-        </div>
-      </div>
-      <label for="b-note">What are they working on? (optional)</label>
-      <input id="b-note" type="text" placeholder="e.g., Fractions, essay draft, Spanish vocab">
-      <div id="modal-error" class="msg" role="alert"></div>
-      <div class="modal-actions">
-        <button id="modal-submit-btn" class="btn" type="submit">Confirm Booking</button>
-        <button id="modal-cancel" class="btn btn-outline" type="button">Cancel</button>
-      </div>
-    </form>
-  </div>
 </div>

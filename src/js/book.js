@@ -1,5 +1,5 @@
 import { fmtDay } from './_session.js';
-import { ranges, minutesLabel, calendarRow, savedBookings, saveBooking, forgetSession, burst, escapeHtml, firstName } from './_extras.js';
+import { ranges, minutesLabel, calendarRow, savedBookings, saveBooking, forgetSession, escapeHtml, firstName } from './_extras.js';
 import { setPortalUser } from './_portal-header.js';
 
 const FIREBASE_VER = '13.5.1';
@@ -155,7 +155,6 @@ let thisSaturday = null; // only the upcoming Saturday can be booked
 let currentDate = getClosestUpcomingSaturday();
 let currentSession = null;
 let selected = new Set(); // stores SLOTS_META keys e.g. '13:00'
-let hoveredSlotKey = null;
 let lastBooking = null;
 let submitting = false;
 let signedInUser = null;
@@ -186,7 +185,6 @@ function goStep(n, { push = true, scroll = true } = {}) {
   backBtn.hidden = step === 1;
   submitBtn.textContent = step < 3 ? 'Continue' : 'Reserve my spot';
   $('[data-form-status]').textContent = '';
-  setGlow();
   if (push) history.pushState({ bookStep: step }, '');
   if (scroll) {
     const top = $('[data-steps]').getBoundingClientRect().top;
@@ -238,40 +236,6 @@ function saveUnlockedCode(lock) {
   if (!lock) return;
   const saved = readLS(STORAGE_KEYS.unlockedCodes, {});
   writeLS(STORAGE_KEYS.unlockedCodes, { ...(saved && typeof saved === 'object' ? saved : {}), [lock.scopeKey]: lock.code });
-}
-
-// Subtle warm-yellow sky glow on slot hover & selection
-var lastGlow = -1;
-function setGlow(from = null, added = false) {
-  const count = selected.size;
-  const base = !states.form.hidden ? Math.min(1, count / MAX_BLOCKS) * (step === 1 ? 1 : 0.4) : 0;
-  let level = base;
-  let subtle = false;
-  let cssGlow = base > 0 ? 0.35 + base * 0.5 : 0;
-
-  if (!states.form.hidden && step === 1 && hoveredSlotKey) {
-    if (count === 0) {
-      level = 0.25;
-      subtle = true;
-      cssGlow = 0.55;
-    } else {
-      level = Math.min(1, base + 0.12);
-      cssGlow = Math.min(1, 0.45 + base * 0.5);
-    }
-  }
-
-  document.documentElement.style.setProperty('--sky-hover-glow', cssGlow.toFixed(3));
-  document.documentElement.style.setProperty('--sky-glow', level.toFixed(3));
-  if (level === lastGlow && !from) return;
-  lastGlow = level;
-  const detail = { level, subtle };
-  if (from) {
-    const r = from.getBoundingClientRect();
-    detail.x = (r.left + r.width / 2) / Math.max(1, innerWidth);
-    detail.y = (r.top + r.height / 2) / Math.max(1, innerHeight);
-    detail.added = added;
-  }
-  dispatchEvent(new CustomEvent('spark:glow', { detail }));
 }
 
 function withTimeout(promise, ms = 4000) {
@@ -421,18 +385,6 @@ function renderSlots() {
       b.dataset.time = s.time;
       b.innerHTML = `<span class="slot-time">${s.start}–${s.end}</span><span class="slot-left"></span>`;
       b.addEventListener('click', () => toggleSlot(s.time));
-      b.addEventListener('mouseenter', () => {
-        if (!b.disabled) {
-          hoveredSlotKey = s.time;
-          setGlow();
-        }
-      });
-      b.addEventListener('mouseleave', () => {
-        if (hoveredSlotKey === s.time) {
-          hoveredSlotKey = null;
-          setGlow();
-        }
-      });
       slotWrap.append(b);
     }
     const past = slotHasStarted(currentSession.sat.date, s.time);
@@ -464,11 +416,9 @@ function toggleSlot(timeKey) {
   setError('slots', '');
   renderSlots();
   renderSummary();
-  setGlow($(`.slot[data-time="${timeKey}"]`, slotWrap), selected.has(timeKey));
 }
 
 function renderSummary() {
-  setGlow();
   if (!currentSession) return;
   const chosen = currentSession.slots.filter((s) => selected.has(s.time));
   const rs = ranges(chosen);
@@ -781,12 +731,6 @@ function showSuccess(b) {
   show('success');
   states.success.focus();
   states.success.scrollIntoView({ behavior: smooth, block: 'start' });
-
-  const c = document.createElement('canvas');
-  c.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:90';
-  document.body.append(c);
-  burst(c);
-  setTimeout(() => c.remove(), 3500);
 }
 
 $('[data-copy-link]')?.addEventListener('click', async (e) => {
@@ -883,7 +827,6 @@ async function loadDate(date, { preserveSelected = false } = {}) {
   currentDate = date;
   if (!preserveSelected) {
     selected.clear();
-    hoveredSlotKey = null;
   }
   const sat = thisSaturday;
   if (!sat) return;
@@ -901,8 +844,6 @@ async function loadDate(date, { preserveSelected = false } = {}) {
   const locLine = formatLocationLine(sat.location, siteConfig);
   const whereEl = $('[data-where]');
   if (whereEl) whereEl.textContent = locLine.split('·')[0].trim();
-  const locSpan = $('[data-location-line]');
-  if (locSpan) locSpan.textContent = locLine;
 
   renderMyBookings();
   renderSlots();

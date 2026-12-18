@@ -134,7 +134,6 @@ async function loadBookingByToken(tok) {
       topic: first.topic || '',
       parentName: first.parentName || '',
       parentEmail: first.parentEmail || '',
-      recurring: Boolean(first.recurring),
       location: first.location || 'Central Branch Library · 10375 Little Patuxent Pkwy, Columbia, MD 21044',
     };
   }
@@ -162,7 +161,6 @@ async function loadBookingByToken(tok) {
       topic: saved.topic || '',
       parentName: saved.parentName || '',
       parentEmail: saved.parentEmail || '',
-      recurring: Boolean(saved.recurring),
       location: saved.location || 'Central Branch Library · 10375 Little Patuxent Pkwy, Columbia, MD 21044',
     };
   }
@@ -179,7 +177,7 @@ function render(b) {
     <div class="confirmation-ticket">
       <dl>
         <dt>Student</dt><dd>${escapeHtml(b.childName)}${b.grade ? ` · Grade ${escapeHtml(b.grade)}` : ''}</dd>
-        <dt>Schedule</dt><dd>${b.recurring ? `Every Saturday (from ${fmtDay(b.sessionDate, true)})` : fmtDay(b.sessionDate)}</dd>
+        <dt>Schedule</dt><dd>${fmtDay(b.sessionDate)}</dd>
         ${rs.length ? `<dt>Time</dt><dd>${rs.map((r) => `${r.from}–${r.to} PM`).join('<br>')}</dd>` : ''}
         <dt>Subject</dt><dd>${escapeHtml(b.subject)}${b.topic ? ` · <span style="font-weight:500">${escapeHtml(b.topic)}</span>` : ''}</dd>
         <dt>Location</dt><dd>${escapeHtml(b.location)}</dd>
