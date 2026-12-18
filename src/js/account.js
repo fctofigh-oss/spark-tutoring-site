@@ -1896,9 +1896,8 @@ async function loadMyBookings() {
   if (!list.length) {
     $("mine-container").innerHTML = `
       <p style="color:var(--muted);margin-bottom:14px;">You don't have any sessions booked yet.</p>
-      <button class="btn btn-sm" type="button" data-go-book>Book a Session</button>
+      <a class="btn btn-sm" href="/book">Book a Session</a>
     `;
-    $("mine-container").querySelector("[data-go-book]")?.addEventListener("click", () => showTab("book"));
     return;
   }
   $("mine-container").innerHTML = `

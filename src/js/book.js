@@ -1,54 +1,214 @@
-import { getSession, fmtDay, fmtTime, testNowParam } from './_session.js';
-import { ranges, minutesLabel, calendarRow, savedBookings, saveBooking, forgetSession, firstName, escapeHtml } from './_extras.js';
+import { fmtDay } from './_session.js';
+import { ranges, minutesLabel, calendarRow, savedBookings, saveBooking, forgetSession, burst, escapeHtml, firstName } from './_extras.js';
+import { setPortalUser } from './_portal-header.js';
 
-const $ = (s, el = document) => el.querySelector(s);
-const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const FIREBASE_VER = '13.5.1';
+const firebaseConfig = {
+  apiKey: 'AIzaSyBke7emEN0kjDmwVKtYSAwjVatEavQwFXg',
+  authDomain: 'spark-tutoring-2826d.firebaseapp.com',
+  projectId: 'spark-tutoring-2826d',
+  storageBucket: 'spark-tutoring-2826d.firebasestorage.app',
+  messagingSenderId: '225950279829',
+  appId: '1:225950279829:web:fd32d62595b0e6812f539c',
+  measurementId: 'G-0NMQTTXWWG',
+};
 
-const smooth = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-const states = Object.fromEntries($$('[data-state]').map((el) => [el.dataset.state, el]));
+const SLOTS_META = [
+  { key: '13:00', label: '1:00 PM', start: '1:00', end: '1:30' },
+  { key: '13:30', label: '1:30 PM', start: '1:30', end: '2:00' },
+  { key: '14:00', label: '2:00 PM', start: '2:00', end: '2:30' },
+  { key: '14:30', label: '2:30 PM', start: '2:30', end: '3:00' },
+  { key: '15:00', label: '3:00 PM', start: '3:00', end: '3:30' },
+  { key: '15:30', label: '3:30 PM', start: '3:30', end: '4:00' },
+  { key: '16:00', label: '4:00 PM', start: '4:00', end: '4:30' },
+  { key: '16:30', label: '4:30 PM', start: '4:30', end: '5:00' },
+];
+const MAX_BLOCKS = 3;
+const WEEKLY_WEEKS_AHEAD = 8;
+const CONFIG_DOC_ID = 'site_config';
+const STORAGE_KEYS = {
+  unlockedCodes: 'spark_unlocked_codes_v1',
+  localBookings: 'spark_guest_bookings_v1',
+};
+const DEFAULT_CONFIG = {
+  locationName: 'Central Branch Library',
+  locationAddress: '10375 Little Patuxent Pkwy, Columbia, MD 21044',
+  locationNotes: '',
+  defaultCapacity: 4,
+  accessCodeEnabled: false,
+  accessCode: '',
+};
+
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+
+let auth = null;
+let db = null;
+let fbAuth = null;
+let fbFs = null;
+let firebasePromise = null;
+
+function initFirebase() {
+  if (firebasePromise) return firebasePromise;
+  firebasePromise = (async () => {
+    try {
+      const [appMod, authMod, fsMod] = await Promise.all([
+        import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-app.js`),
+        import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-auth.js`),
+        import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-firestore.js`),
+      ]);
+      const app = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(firebaseConfig);
+      auth = authMod.getAuth(app);
+      db = fsMod.getFirestore(app);
+      fbAuth = authMod;
+      fbFs = fsMod;
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  return firebasePromise;
+}
+
+function readLS(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeLS(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch { /* ignore */ }
+}
+
+function toYMD(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function parseYMD(ymd) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd || '')) return null;
+  const [y, m, d] = ymd.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+  return dt;
+}
+
+function getClosestUpcomingSaturday(now = new Date()) {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const day = start.getDay();
+  let daysUntilSat = (6 - day + 7) % 7;
+  if (day === 6 && now.getHours() >= 17) daysUntilSat = 7;
+  start.setDate(start.getDate() + daysUntilSat);
+  return toYMD(start);
+}
+
+function getUpcomingSaturdays(count = WEEKLY_WEEKS_AHEAD) {
+  const first = parseYMD(getClosestUpcomingSaturday());
+  const list = [];
+  for (let i = 0; i < count; i++) {
+    const dt = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i * 7);
+    list.push(toYMD(dt));
+  }
+  return list;
+}
+
+function formatDateShort(ymd) {
+  const dt = parseYMD(ymd);
+  if (!dt) return ymd;
+  return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function formatLocationLine(overrideLoc, cfg) {
+  if (overrideLoc && overrideLoc.trim()) return overrideLoc.trim();
+  const name = cfg.locationName || DEFAULT_CONFIG.locationName;
+  const addr = cfg.locationAddress || DEFAULT_CONFIG.locationAddress;
+  const notes = cfg.locationNotes ? ` (${cfg.locationNotes})` : '';
+  return `${name} · ${addr}${notes}`;
+}
+
+function sessionStartsAtMs(ymd) {
+  const dt = parseYMD(ymd);
+  if (!dt) return Date.now();
+  return new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), 13, 0, 0).getTime();
+}
+
+function makeToken() {
+  const bytes = new Uint8Array(10);
+  if (crypto?.getRandomValues) crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+const states = {
+  loading: $('[data-state="loading"]'),
+  message: $('[data-state="message"]'),
+  form: $('[data-state="form"]'),
+  success: $('[data-state="success"]'),
+};
 const form = states.form;
 const slotWrap = $('[data-slots]');
 const submitBtn = $('[data-submit]');
-const formStatus = $('[data-form-status]');
 const backBtn = $('[data-back]');
+const dateSelect = $('[data-date-select]');
 
-/* ---------------- steps: times → student → parent ---------------- */
-const STEP_FIELDS = { 1: ['slots'], 2: ['childName', 'grade', 'subject'], 3: ['parentName', 'parentEmail', 'parentPhone', 'confirm'] };
-const LAST = 3;
+let siteConfig = { ...DEFAULT_CONFIG };
+let sessionDocsByDate = new Map();
+let allSaturdays = [];
+let currentDate = getClosestUpcomingSaturday();
+let currentSession = null;
+let selected = new Set(); // stores SLOTS_META keys e.g. '13:00'
+let hoveredSlotKey = null;
+let lastBooking = null;
+let submitting = false;
+let signedInUser = null;
+let signedInProfile = null;
+let savedKids = [];
+
+// Step navigation (TD 3-step flow: 1 Times -> 2 Student -> 3 Parent)
+const STEP_FIELDS = {
+  1: ['slots'],
+  2: ['childName', 'grade', 'subject'],
+  3: ['parentName', 'parentEmail', 'parentPhone', 'confirm'],
+};
 let step = 1;
-const stepOf = (name) => Number(Object.keys(STEP_FIELDS).find((k) => STEP_FIELDS[k].includes(name)) || 1);
+const smooth = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 
 function goStep(n, { push = true, scroll = true } = {}) {
-  step = n;
-  $$('fieldset[data-step]', form).forEach((f) => { f.hidden = Number(f.dataset.step) !== n; });
+  step = Math.max(1, Math.min(3, n));
+  $$('fieldset[data-step]', form).forEach((el) => { el.hidden = Number(el.dataset.step) !== step; });
   $$('[data-step-tab]').forEach((li) => {
     const k = Number(li.dataset.stepTab);
-    li.classList.toggle('is-done', k < n);
-    if (k === n) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
-    $('button', li).disabled = k >= n; // you can jump back to a finished step, not ahead
+    li.classList.toggle('is-active', k === step);
+    li.classList.toggle('is-done', k < step);
+    const b = $('button', li);
+    b.disabled = k >= step;
+    if (k === step) b.setAttribute('aria-current', 'step');
+    else b.removeAttribute('aria-current');
   });
-  backBtn.hidden = n === 1;
-  submitBtn.textContent = n === LAST ? 'Confirm booking' : 'Continue';
-  formStatus.removeAttribute('data-state');
-  formStatus.textContent = '';
-  if (push) history.pushState({ bookStep: n }, '');
+  backBtn.hidden = step === 1;
+  submitBtn.textContent = step < 3 ? 'Continue' : 'Reserve my spot';
+  $('[data-form-status]').textContent = '';
   setGlow();
+  if (push) history.pushState({ bookStep: step }, '');
   if (scroll) {
     const top = $('[data-steps]').getBoundingClientRect().top;
     if (top < 70 || top > innerHeight * 0.4) $('[data-steps]').scrollIntoView({ behavior: smooth, block: 'start' });
-    // on touch screens, don't pop the keyboard up on every page
-    if (n > 1 && matchMedia('(pointer: fine)').matches) setTimeout(() => $(`fieldset[data-step="${n}"] input:not([type=radio]):not([type=checkbox])`)?.focus({ preventScroll: true }), 300);
+    if (n > 1 && matchMedia('(pointer: fine)').matches) {
+      setTimeout(() => $(`fieldset[data-step="${n}"] input:not([type=radio]):not([type=checkbox])`)?.focus({ preventScroll: true }), 260);
+    }
   }
 }
-// Going back (Back button, a finished step's tab, or an error on an earlier page) rewinds the
-// browser history to match, so the browser's own Back never lands on a step ahead of you.
+
 let ignorePops = 0;
-history.scrollRestoration = "manual"; // we scroll for each step ourselves; stop the browser jumping on history.go()
+history.scrollRestoration = 'manual';
 function rewind(delta) { if (delta < 0) { ignorePops++; history.go(delta); } }
 function backTo(n) { const delta = n - step; goStep(n, { push: false }); rewind(delta); }
 backBtn.addEventListener('click', () => backTo(step - 1));
 $$('[data-step-tab] button').forEach((b) => b.addEventListener('click', () => backTo(Number(b.closest('li').dataset.stepTab))));
-// the browser's own Back button walks back through the steps
 history.replaceState({ bookStep: 1 }, '');
 goStep(1, { push: false, scroll: false });
 addEventListener('popstate', (e) => {
@@ -57,86 +217,281 @@ addEventListener('popstate', (e) => {
   goStep(e.state?.bookStep || 1, { push: false });
 });
 
-let session = null;
-let selected = new Set();
-let lastBooking = null;
-let submitting = false;
-let skew = 0; // server clock minus device clock
-
 function show(name) {
   for (const [k, el] of Object.entries(states)) el.hidden = k !== name;
 }
 
-/* ---------------- session line ---------------- */
-let cdTimer;
-function startCountdown(target, label) {
-  $('[data-session-card]').hidden = false;
-  $('[data-countdown-label]').textContent = label;
-  // reload the moment sign-ups open or close
-  clearTimeout(cdTimer);
-  const ms = target - (Date.now() + skew);
-  if (ms > 0 && ms < 2 ** 31 - 1 && !testNowParam()) cdTimer = setTimeout(() => load(true), ms + 1500);
+// Early Access 4-digit passcode helpers (works with Admin Panel lock)
+function getRequiredLock(sat) {
+  if (sat && /^\d{4}$/.test(sat.accessCode || '')) {
+    return { code: sat.accessCode, scope: 'day', scopeKey: `day:${sat.date}` };
+  }
+  if (siteConfig.accessCodeEnabled && /^\d{4}$/.test(siteConfig.accessCode || '')) {
+    return { code: siteConfig.accessCode, scope: 'global', scopeKey: 'global' };
+  }
+  return null;
 }
 
-/* ---------------- slots ---------------- */
+function isLockedForVisitor(sat) {
+  const lock = getRequiredLock(sat);
+  if (!lock) return false;
+  if (signedInProfile?.role === 'admin') return false;
+  const saved = readLS(STORAGE_KEYS.unlockedCodes, {});
+  return !(saved && saved[lock.scopeKey] === lock.code);
+}
+
+function saveUnlockedCode(lock) {
+  if (!lock) return;
+  const saved = readLS(STORAGE_KEYS.unlockedCodes, {});
+  writeLS(STORAGE_KEYS.unlockedCodes, { ...(saved && typeof saved === 'object' ? saved : {}), [lock.scopeKey]: lock.code });
+}
+
+// Subtle warm-yellow sky glow on slot hover & selection
+var lastGlow = -1;
+function setGlow(from = null, added = false) {
+  const count = selected.size;
+  const base = !states.form.hidden ? Math.min(1, count / MAX_BLOCKS) * (step === 1 ? 1 : 0.4) : 0;
+  let level = base;
+  let subtle = false;
+  let cssGlow = base > 0 ? 0.35 + base * 0.5 : 0;
+
+  if (!states.form.hidden && step === 1 && hoveredSlotKey) {
+    if (count === 0) {
+      level = 0.25;
+      subtle = true;
+      cssGlow = 0.55;
+    } else {
+      level = Math.min(1, base + 0.12);
+      cssGlow = Math.min(1, 0.45 + base * 0.5);
+    }
+  }
+
+  document.documentElement.style.setProperty('--sky-hover-glow', cssGlow.toFixed(3));
+  document.documentElement.style.setProperty('--sky-glow', level.toFixed(3));
+  if (level === lastGlow && !from) return;
+  lastGlow = level;
+  const detail = { level, subtle };
+  if (from) {
+    const r = from.getBoundingClientRect();
+    detail.x = (r.left + r.width / 2) / Math.max(1, innerWidth);
+    detail.y = (r.top + r.height / 2) / Math.max(1, innerHeight);
+    detail.added = added;
+  }
+  dispatchEvent(new CustomEvent('spark:glow', { detail }));
+}
+
+function withTimeout(promise, ms = 4000) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
+  ]);
+}
+
+function rebuildSaturdaysList() {
+  const upcoming = getUpcomingSaturdays(WEEKLY_WEEKS_AHEAD);
+  const closestSat = upcoming[0];
+  const dateSet = new Set(upcoming);
+  sessionDocsByDate.forEach((_, dateKey) => {
+    const dt = parseYMD(dateKey);
+    if (dt && dt.getDay() === 6 && dateKey >= closestSat) dateSet.add(dateKey);
+  });
+  const sorted = [...dateSet].sort((a, b) => a.localeCompare(b));
+  allSaturdays = sorted.map((date) => {
+    const ov = sessionDocsByDate.get(date);
+    const cap = Number(siteConfig.defaultCapacity) || 4;
+    const defaultSlots = {};
+    SLOTS_META.forEach((s) => { defaultSlots[s.label] = cap; });
+    return {
+      date,
+      slotsCap: ov?.slots ? { ...defaultSlots, ...ov.slots } : defaultSlots,
+      location: ov?.location || '',
+      closed: Boolean(ov?.closed),
+      accessCode: /^\d{4}$/.test(ov?.accessCode || '') ? ov.accessCode : '',
+    };
+  });
+
+  const today = toYMD(new Date());
+  if (!allSaturdays.some((s) => s.date === currentDate)) currentDate = closestSat;
+
+  if (dateSelect) {
+    dateSelect.innerHTML = allSaturdays.map((s) => {
+      const tag = s.date === closestSat ? (s.date === today ? ' · Today' : ' · Next Saturday') : '';
+      const suffix = s.closed ? ' (Closed)' : '';
+      return `<option value="${escapeHtml(s.date)}">${escapeHtml(formatDateShort(s.date))}${tag}${suffix}</option>`;
+    }).join('');
+    dateSelect.value = currentDate;
+  }
+}
+
+async function fetchScheduleFromFirestore() {
+  let cfg = { ...DEFAULT_CONFIG };
+  const nextDocs = new Map();
+  try {
+    const ok = await withTimeout(initFirebase(), 4000);
+    if (ok && db && fbFs) {
+      const snap = await withTimeout(fbFs.getDocs(fbFs.collection(db, 'sessions')), 4500);
+      snap.docs.forEach((d) => {
+        const data = { id: d.id, ...d.data() };
+        if (d.id === CONFIG_DOC_ID || data.type === 'config') {
+          cfg = { ...DEFAULT_CONFIG, ...data };
+        } else if (data.date || /^\d{4}-\d{2}-\d{2}$/.test(d.id)) {
+          const dateKey = data.date || d.id;
+          nextDocs.set(dateKey, { ...data, date: dateKey });
+        }
+      });
+      siteConfig = cfg;
+      sessionDocsByDate = nextDocs;
+      rebuildSaturdaysList();
+    }
+  } catch { /* keep defaults / local state when offline or blocked */ }
+}
+
+async function fetchBookingsForDate(date, { skipRemote = false } = {}) {
+  const local = readLS(STORAGE_KEYS.localBookings, []);
+  let remote = [];
+  if (!skipRemote) {
+    try {
+      const ok = await withTimeout(initFirebase(), 3500);
+      if (ok && db && fbFs) {
+        const [dateSnap, recSnap] = await withTimeout(Promise.all([
+          fbFs.getDocs(fbFs.query(fbFs.collection(db, 'bookings'), fbFs.where('date', '==', date))),
+          fbFs.getDocs(fbFs.query(fbFs.collection(db, 'bookings'), fbFs.where('recurring', '==', true))),
+        ]), 4500);
+        const byId = new Map();
+        dateSnap.docs.forEach((d) => byId.set(d.id, { id: d.id, ...d.data() }));
+        recSnap.docs.forEach((d) => byId.set(d.id, { id: d.id, ...d.data() }));
+        remote = [...byId.values()];
+      }
+    } catch { /* fallback to local if Firestore rules restrict guest reads or offline */ }
+  }
+
+  const combined = new Map();
+  local.forEach((b) => { if (b?.id) combined.set(b.id, b); });
+  remote.forEach((b) => { if (b?.id) combined.set(b.id, b); });
+
+  return [...combined.values()].filter((b) => {
+    if ((b.type || 'tutoring') !== 'tutoring') return false;
+    if (b.status === 'cancelled') return false;
+    if (b.recurring) {
+      const start = b.startDate || b.date || '';
+      if (start && start > date) return false;
+      if (Array.isArray(b.cancelledDates) && b.cancelledDates.includes(date)) return false;
+      return true;
+    }
+    return b.date === date;
+  });
+}
+
+function renderMyBookings() {
+  const box = $('[data-my-bookings]');
+  if (!box) return;
+  const today = toYMD(new Date());
+  const upcoming = savedBookings().filter((b) => b && (!b.sessionDate || b.sessionDate >= today));
+  if (!upcoming.length) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  box.className = 'saved-bookings';
+  box.innerHTML = `Your bookings: ${upcoming.map((b) =>
+    `<a href="/booking?t=${encodeURIComponent(b.token)}">${escapeHtml(b.childName)} · ${fmtDay(b.sessionDate, true)}</a>`
+  ).join(' · ')}`;
+}
+
 function renderSlots() {
+  if (!currentSession) return;
+  const locked = isLockedForVisitor(currentSession.sat);
+  const lockBox = $('#book-lock-box');
+  const wlBox = $('#book-waitlist-box');
+  const hint = $('[data-slot-hint]');
+  lockBox?.classList.toggle('hidden', !locked);
+  wlBox?.classList.add('hidden');
+
+  if (locked) {
+    const lock = getRequiredLock(currentSession.sat);
+    $('#book-lock-title').textContent = lock?.scope === 'day'
+      ? `Early Access Only · ${formatDateShort(currentDate)}`
+      : 'Early Access Sessions Locked';
+    slotWrap.innerHTML = '';
+    if (hint) hint.hidden = true;
+    submitBtn.disabled = true;
+    return;
+  }
+
+  submitBtn.disabled = false;
+  if (hint) {
+    hint.hidden = false;
+    hint.textContent = 'All times are PM. Choose one or more 30-minute blocks.';
+  }
+
+  if (currentSession.sat.closed) {
+    slotWrap.innerHTML = '<p class="hint">No tutoring session is scheduled for this Saturday. Choose another Saturday above.</p>';
+    submitBtn.disabled = true;
+    return;
+  }
+
   const existing = new Map($$('.slot', slotWrap).map((b) => [b.dataset.time, b]));
-  const max = session.maxBlocks;
-  session.slots.forEach((s) => {
+  if (existing.size !== currentSession.slots.length) slotWrap.innerHTML = '';
+
+  let totalRemaining = 0;
+  currentSession.slots.forEach((s) => {
+    totalRemaining += s.remaining;
     let b = existing.get(s.time);
-    if (!b) {
+    if (!b || !slotWrap.contains(b)) {
       b = document.createElement('button');
       b.type = 'button';
       b.className = 'slot';
       b.dataset.time = s.time;
       b.innerHTML = `<span class="slot-time">${s.start}–${s.end}</span><span class="slot-left"></span>`;
       b.addEventListener('click', () => toggleSlot(s.time));
+      b.addEventListener('mouseenter', () => {
+        if (!b.disabled) {
+          hoveredSlotKey = s.time;
+          setGlow();
+        }
+      });
+      b.addEventListener('mouseleave', () => {
+        if (hoveredSlotKey === s.time) {
+          hoveredSlotKey = null;
+          setGlow();
+        }
+      });
       slotWrap.append(b);
     }
     const full = s.remaining <= 0 && !selected.has(s.time);
     b.disabled = full;
     b.setAttribute('aria-pressed', String(selected.has(s.time)));
-    $('.slot-left', b).textContent = full ? 'Full' : `${s.remaining} ${s.remaining === 1 ? 'spot' : 'spots'}`;
+    $('.slot-left', b).textContent = full ? 'Full' : `${s.remaining} ${s.remaining === 1 ? 'spot' : 'spots'} left`;
     b.setAttribute('aria-label', `${s.start} to ${s.end} PM, ${full ? 'full' : `${s.remaining} spot${s.remaining === 1 ? '' : 's'} left`}${selected.has(s.time) ? ', selected' : ''}`);
   });
-  $('[data-slot-hint]').textContent = `All times are PM. Each block is 30 minutes; choose up to ${max}.`;
+
+  if (totalRemaining === 0 && wlBox) {
+    wlBox.classList.remove('hidden');
+    if (signedInProfile?.name && !$('#bwl-name').value) $('#bwl-name').value = signedInProfile.name;
+    if (signedInUser?.email && !$('#bwl-email').value) $('#bwl-email').value = signedInUser.email;
+  }
 }
 
-function toggleSlot(time) {
-  if (selected.has(time)) selected.delete(time);
-  else {
-    if (selected.size >= session.maxBlocks) {
-      setError('slots', `You can pick up to ${session.maxBlocks} blocks per student.`);
+function toggleSlot(timeKey) {
+  if (selected.has(timeKey)) {
+    selected.delete(timeKey);
+  } else {
+    if (selected.size >= MAX_BLOCKS) {
+      setError('slots', `You can pick up to ${MAX_BLOCKS} blocks per student for one Saturday.`);
       return;
     }
-    selected.add(time);
+    selected.add(timeKey);
   }
   setError('slots', '');
   renderSlots();
   renderSummary();
-  setGlow($(`.slot[data-time="${time}"]`, slotWrap), selected.has(time));
-}
-
-// Picking times brightens the sky behind the page: a little more for each block.
-var lastGlow = -1; // var: goStep() calls setGlow() before this line runs
-function setGlow(from = null, added = false) {
-  const level = !states.form.hidden && session ? (selected.size / session.maxBlocks) * (step === 1 ? 1 : 0.4) : 0;
-  if (level === lastGlow && !from) return;
-  lastGlow = level;
-  const detail = { level };
-  if (from) {
-    const r = from.getBoundingClientRect();
-    detail.x = (r.left + r.width / 2) / innerWidth;
-    detail.y = (r.top + r.height / 2) / innerHeight;
-    detail.added = added;
-  }
-  dispatchEvent(new CustomEvent('spark:glow', { detail }));
-  document.documentElement.style.setProperty('--sky-glow', level.toFixed(3)); // CSS fallback without the 3D sky
+  setGlow($(`.slot[data-time="${timeKey}"]`, slotWrap), selected.has(timeKey));
 }
 
 function renderSummary() {
   setGlow();
-  const chosen = session.slots.filter((s) => selected.has(s.time));
+  if (!currentSession) return;
+  const chosen = currentSession.slots.filter((s) => selected.has(s.time));
   const rs = ranges(chosen);
   $('[data-sum-text]').innerHTML = chosen.length
     ? `<b>${rs.map((r) => `${r.from}–${r.to}`).join(', ')} PM</b> · ${minutesLabel(chosen.length)}`
@@ -151,27 +506,30 @@ function setError(name, msg) {
   field.classList.toggle('has-error', Boolean(msg));
   err.textContent = msg || '';
   if (err.id === '') err.id = `err-${name}`;
-  // Radio groups and the slot grid describe the error on the group; single inputs on the input.
   const target = field.matches('fieldset') ? field : $('[data-slots]', field) || $(`[name="${name}"]`, field);
-  if (target) { target.setAttribute('aria-invalid', msg ? 'true' : 'false'); target.setAttribute('aria-describedby', err.id); }
+  if (target) {
+    target.setAttribute('aria-invalid', msg ? 'true' : 'false');
+    target.setAttribute('aria-describedby', err.id);
+  }
 }
 
-const twoWords = (v) => v.trim().length >= 2; // full name; single-word names are fine
+const nameOk = (v) => v.trim().length >= 2;
 const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
 
 function collect() {
   const fd = new FormData(form);
   return {
-    sessionDate: session.sessionDate,
+    sessionDate: currentDate,
     slots: [...selected].sort(),
     childName: (fd.get('childName') || '').trim(),
     grade: fd.get('grade') || '',
     subject: fd.get('subject') || '',
     topic: (fd.get('topic') || '').trim(),
     school: (fd.get('school') || '').trim(),
+    recurring: fd.get('recurring') === 'on',
     firstTime: fd.get('firstTime') === 'on',
     parentName: (fd.get('parentName') || '').trim(),
-    parentEmail: (fd.get('parentEmail') || '').trim(),
+    parentEmail: (fd.get('parentEmail') || '').trim().toLowerCase(),
     parentPhone: (fd.get('parentPhone') || '').trim(),
     notes: (fd.get('notes') || '').trim(),
     photoOk: fd.get('photoOk') === 'on',
@@ -184,10 +542,10 @@ function validate(mark = true, only = null) {
   const d = collect();
   const errs = {
     slots: d.slots.length ? '' : 'Pick at least one 30-minute block.',
-    childName: twoWords(d.childName) ? '' : 'Please enter your child’s full name.',
+    childName: nameOk(d.childName) ? '' : 'Please enter your child’s name.',
     grade: d.grade ? '' : 'Please choose a grade.',
     subject: d.subject ? '' : 'Please choose a subject.',
-    parentName: twoWords(d.parentName) ? '' : 'Please enter your full name.',
+    parentName: nameOk(d.parentName) ? '' : 'Please enter your full name.',
     parentEmail: emailOk(d.parentEmail) ? '' : 'Please enter a valid email address.',
     parentPhone: !d.parentPhone || /^[+()\d\s.-]{7,30}$/.test(d.parentPhone) ? '' : 'Please enter a valid phone number, or leave it blank.',
     confirm: d.confirm ? '' : 'Please confirm you’re the parent or guardian.',
@@ -201,267 +559,515 @@ function validate(mark = true, only = null) {
   return first;
 }
 
-// Clear an error as soon as the field is fixed; mark steps complete live.
 form.addEventListener('input', (e) => {
   const field = e.target.closest('[data-field]');
   if (field?.classList.contains('has-error')) {
     const name = field.dataset.field;
     const d = collect();
-    const ok = { childName: twoWords(d.childName), parentName: twoWords(d.parentName), parentEmail: emailOk(d.parentEmail), grade: !!d.grade, subject: !!d.subject, confirm: d.confirm, parentPhone: !d.parentPhone || /^[+()\d\s.-]{7,30}$/.test(d.parentPhone) }[name];
+    const ok = {
+      childName: nameOk(d.childName),
+      parentName: nameOk(d.parentName),
+      parentEmail: emailOk(d.parentEmail),
+      grade: !!d.grade,
+      subject: !!d.subject,
+      confirm: d.confirm,
+      parentPhone: !d.parentPhone || /^[+()\d\s.-]{7,30}$/.test(d.parentPhone),
+    }[name];
     if (ok) setError(name, '');
   }
-  validate(false);
-});
-form.addEventListener('focusout', (e) => {
-  const name = e.target.name;
-  if (!['childName', 'parentName', 'parentEmail', 'parentPhone'].includes(name) || !e.target.value) return;
-  const d = collect();
-  const msg = {
-    childName: twoWords(d.childName) ? '' : 'Please enter your child’s full name.',
-    parentName: twoWords(d.parentName) ? '' : 'Please enter your full name.',
-    parentEmail: emailOk(d.parentEmail) ? '' : 'That email doesn’t look quite right.',
-    parentPhone: /^[+()\d\s.-]{7,30}$/.test(d.parentPhone) ? '' : 'Please enter a valid phone number, or leave it blank.',
-  }[name];
-  setError(name, msg);
 });
 
 /* ---------------- submit ---------------- */
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (submitting) return;
-  formStatus.removeAttribute('data-state');
-  if (step < LAST) {
-    // Continue: check only this page's fields, then move on
-    const bad = validate(true, STEP_FIELDS[step]);
-    if (bad) {
-      bad.scrollIntoView({ behavior: smooth, block: 'center' });
-      const focusable = $('input, button.slot:not(:disabled)', bad);
-      setTimeout(() => focusable?.focus({ preventScroll: true }), 350);
-      return;
-    }
+  const bad = validate(true, STEP_FIELDS[step]);
+  if (bad) {
+    bad.scrollIntoView({ behavior: smooth, block: 'center' });
+    $('input, button, textarea', bad)?.focus();
+    return;
+  }
+  if (step < 3) {
     goStep(step + 1);
     return;
   }
-  const bad = validate(true);
-  if (bad) {
-    const s = stepOf(bad.dataset.field);
-    if (s !== step) backTo(s);
-    bad.scrollIntoView({ behavior: smooth, block: 'center' });
-    const focusable = $('input, button.slot:not(:disabled)', bad);
-    setTimeout(() => focusable?.focus({ preventScroll: true }), 350);
-    return;
-  }
+
+  const d = collect();
+  if (d.website) return; // honeypot
+
+  const status = $('[data-form-status]');
+  status.textContent = '';
   submitting = true;
   submitBtn.disabled = true;
   submitBtn.textContent = 'Booking…';
+
   try {
-    const res = await fetch(`/api/bookings${testNowParam()}`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(collect()),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      if (data.details) {
-        for (const [k, v] of Object.entries(data.details)) if (typeof v === 'string') setError(k, v);
-        // send them to the first page with a problem
-        const firstBad = Object.keys(data.details).map(stepOf).sort()[0];
-        if (firstBad && firstBad < step) backTo(firstBad);
-      }
-      if (res.status === 409 && Array.isArray(data.details?.slots)) {
-        // someone grabbed a block first: refresh counts and flag it
-        session = await getSession(true);
-        data.details.slots.forEach((t) => selected.delete(t));
-        renderSlots(); renderSummary();
-        data.details.slots.forEach((t) => $(`.slot[data-time="${t}"]`)?.classList.add('just-filled'));
-        setTimeout(() => $$('.slot.just-filled').forEach((b) => b.classList.remove('just-filled')), 800);
-      }
-      formStatus.dataset.state = 'error';
-      formStatus.textContent = data.error || 'Something went wrong. Please try again.';
-      formStatus.scrollIntoView({ behavior: smooth, block: 'center' });
-      if (res.status === 409 && !data.details) setTimeout(() => load(true), 2500);
-      return;
+    if (isLockedForVisitor(currentSession.sat)) {
+      throw new Error('This Saturday requires the 4-digit early access code.');
     }
-    onBooked(data, collect());
-  } catch {
-    formStatus.dataset.state = 'error';
-    formStatus.textContent = 'We couldn’t reach the server. Check your connection and try again.';
+
+    const activeBookings = await fetchBookingsForDate(d.sessionDate);
+    const chosenSlotMeta = d.slots.map((k) => SLOTS_META.find((m) => m.key === k)).filter(Boolean);
+
+    for (const sMeta of chosenSlotMeta) {
+      const cap = Number(currentSession.sat.slotsCap?.[sMeta.label] ?? siteConfig.defaultCapacity ?? 4);
+      const taken = activeBookings.filter((b) => b.time === sMeta.label).length;
+      if (taken >= cap) {
+        throw new Error(`Sorry, the ${sMeta.start}–${sMeta.end} PM block just filled up. Please pick another time.`);
+      }
+    }
+
+    const manageToken = makeToken();
+    const userId = signedInUser?.uid || `guest:${d.parentEmail}`;
+    const noteCombined = [d.topic, d.school ? `School: ${d.school}` : '', d.notes].filter(Boolean).join(' · ');
+    const locationLine = formatLocationLine(currentSession.sat.location, siteConfig);
+
+    const docsToSave = chosenSlotMeta.map((sMeta) => ({
+      type: 'tutoring',
+      manageToken,
+      guest: !signedInUser,
+      userId,
+      parentName: d.parentName,
+      parentEmail: d.parentEmail,
+      parentPhone: d.parentPhone,
+      date: d.sessionDate,
+      startDate: d.sessionDate,
+      time: sMeta.label,
+      timeKey: sMeta.key,
+      recurring: d.recurring,
+      studentName: d.childName,
+      grade: d.grade,
+      subject: d.subject,
+      topic: d.topic,
+      school: d.school,
+      firstTime: d.firstTime,
+      photoOk: d.photoOk,
+      note: noteCombined,
+      location: locationLine,
+    }));
+
+    const localList = readLS(STORAGE_KEYS.localBookings, []);
+    let savedToCloud = false;
+    try {
+      const ok = await withTimeout(initFirebase(), 3000);
+      if (ok && db && fbFs) {
+        await withTimeout(Promise.all(docsToSave.map(async (entry) => {
+          const ref = await fbFs.addDoc(fbFs.collection(db, 'bookings'), {
+            ...entry,
+            createdAt: fbFs.serverTimestamp(),
+          });
+          localList.push({ id: ref.id, ...entry, createdAt: Date.now() });
+        })), 5000);
+        savedToCloud = true;
+      }
+    } catch {
+      // Fallback: keep local booking record and send Web3Forms notification so team always gets it
+    }
+    if (!savedToCloud) {
+      docsToSave.forEach((entry, idx) => {
+        localList.push({ id: `local_${Date.now()}_${idx}`, ...entry, createdAt: Date.now() });
+      });
+    }
+    writeLS(STORAGE_KEYS.localBookings, localList);
+
+    // If signed in, save student for future auto-fill and update header CTA to "My Bookings"
+    if (signedInUser && ok && db && fbFs) {
+      try {
+        const cleanKid = { name: d.childName, grade: d.grade, subject: d.subject, school: d.school };
+        const nextKids = [cleanKid, ...savedKids.filter((k) => k.name.toLowerCase() !== d.childName.toLowerCase())].slice(0, 6);
+        savedKids = nextKids;
+        await fbFs.setDoc(fbFs.doc(db, 'users', signedInUser.uid), {
+          savedStudents: nextKids,
+          savedStudentName: cleanKid.name,
+          savedStudentGrade: cleanKid.grade,
+          savedStudentSubject: cleanKid.subject,
+        }, { merge: true });
+      } catch { /* ignore */ }
+      setPortalUser({
+        name: signedInProfile?.name || d.parentName,
+        email: signedInUser.email || d.parentEmail,
+        photoURL: signedInUser.photoURL || signedInProfile?.photoURL || '',
+        role: signedInProfile?.role || 'parent',
+        hasBookings: true,
+        preview: false,
+      });
+    }
+
+    // If guest booking couldn't write directly to Firestore yet, also notify Spark team via Web3Forms
+    if (!savedToCloud) {
+      fetch('https://api.web3forms.com/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          access_key: '167f9925-cca6-4550-ac68-442b981f05a0',
+          subject: `New Guest Tutoring Booking: ${d.childName} (${d.sessionDate})`,
+          from_name: d.parentName,
+          email: d.parentEmail,
+          message: `Parent: ${d.parentName} (${d.parentEmail}${d.parentPhone ? `, ${d.parentPhone}` : ''})\nStudent: ${d.childName} (Grade ${d.grade})\nSubject: ${d.subject}\nSaturday: ${d.sessionDate}${d.recurring ? ' (Every Saturday)' : ''}\nTimes: ${chosenSlotMeta.map((s) => `${s.start}–${s.end} PM`).join(', ')}\nLocation: ${locationLine}${noteCombined ? `\nNotes: ${noteCombined}` : ''}`,
+        }),
+      }).catch(() => {});
+    }
+
+    const ticketSlots = chosenSlotMeta.map((s) => ({ time: s.key, start: s.start, end: s.end }));
+    const startsAt = sessionStartsAtMs(d.sessionDate);
+    lastBooking = {
+      token: manageToken,
+      sessionDate: d.sessionDate,
+      startsAt,
+      slots: ticketSlots,
+      childName: d.childName,
+      grade: d.grade,
+      subject: d.subject,
+      topic: d.topic,
+      parentName: d.parentName,
+      parentEmail: d.parentEmail,
+      recurring: d.recurring,
+      location: locationLine,
+    };
+
+    saveBooking({
+      token: manageToken,
+      childName: d.childName,
+      sessionDate: d.sessionDate,
+      slots: ticketSlots,
+      startsAt,
+      grade: d.grade,
+      subject: d.subject,
+      topic: d.topic,
+      parentName: d.parentName,
+      parentEmail: d.parentEmail,
+      recurring: d.recurring,
+      location: locationLine,
+    });
+
+    showSuccess(lastBooking);
+    renderMyBookings();
+  } catch (err) {
+    status.dataset.state = 'error';
+    status.textContent = err?.message || 'Could not complete your booking. Please try again.';
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Reserve my spot';
   } finally {
     submitting = false;
-    submitBtn.disabled = false;
-    submitBtn.textContent = step === LAST ? 'Confirm booking' : 'Continue';
   }
 });
 
-function manageUrl(token) { return `${location.origin}/booking?t=${encodeURIComponent(token)}`; }
+function showSuccess(b) {
+  const rs = ranges(b.slots);
+  const timeText = rs.map((r) => `${r.from}–${r.to} PM`).join(', ');
+  $('[data-success-title]').textContent = `See you ${fmtDay(b.sessionDate)}, ${firstName(b.childName)}!`;
+  $('[data-success-body]').textContent = b.recurring
+    ? `Your weekly Saturday spot is reserved (${timeText}). Bring homework, worksheets, or questions.`
+    : `Your spot is reserved for ${fmtDay(b.sessionDate)} (${timeText}). Bring homework, worksheets, or questions.`;
 
-function onBooked(data, sent) {
-  lastBooking = { ...data, parent: { parentName: sent.parentName, parentEmail: sent.parentEmail, parentPhone: sent.parentPhone }, slotsSent: sent.slots };
-  saveBooking({ token: data.cancelToken, childName: data.childName, sessionDate: data.sessionDate, slots: data.slots.map((s) => s.time) });
-  const first = escapeHtml(firstName(data.childName));
-  const rs = ranges(data.slots);
-  $('[data-success-title]').textContent = `${firstName(data.childName)} is booked`;
-  $('[data-success-body]').innerHTML = `See you ${fmtDay(data.sessionDate)}. Please bring any homework or materials ${first} is working on.`;
   $('[data-ticket]').innerHTML = `
-    <div><dt>Student</dt><dd>${escapeHtml(data.childName)}</dd></div>
-    <div><dt>Date</dt><dd>${fmtDay(data.sessionDate)}</dd></div>
-    <div><dt>Time</dt><dd>${rs.map((r) => `${r.from}–${r.to} PM`).join('<br>')}</dd></div>
-    <div><dt>Subject</dt><dd>${escapeHtml(data.subject)}</dd></div>
-    <div><dt>Location</dt><dd>Central Branch Library, 10375 Little Patuxent Pkwy, Columbia</dd></div>`;
-  $('[data-manage]').href = `/booking?t=${encodeURIComponent(data.cancelToken)}`;
-  $('[data-cal]').innerHTML = calendarRow({ token: data.cancelToken, startsAt: data.startsAt, slots: data.slots, childName: data.childName, subject: data.subject });
-  // forget the step entries in history: Back from here leaves /book in one press
-  rewind(1 - step);
-  goStep(1, { push: false, scroll: false });
+    <div><dt>Student</dt><dd>${escapeHtml(b.childName)} · Grade ${escapeHtml(b.grade)}</dd></div>
+    <div><dt>Schedule</dt><dd>${b.recurring ? `Every Saturday (from ${fmtDay(b.sessionDate, true)})` : fmtDay(b.sessionDate)}</dd></div>
+    <div><dt>Time</dt><dd>${escapeHtml(timeText)}</dd></div>
+    <div><dt>Subject</dt><dd>${escapeHtml(b.subject)}${b.topic ? ` · ${escapeHtml(b.topic)}` : ''}</dd></div>
+    <div><dt>Location</dt><dd>${escapeHtml(b.location)}</dd></div>
+    <div><dt>Parent</dt><dd>${escapeHtml(b.parentName)} (${escapeHtml(b.parentEmail)})</dd></div>
+  `;
+
+  const manageUrl = `/booking?t=${encodeURIComponent(b.token)}`;
+  $('[data-manage]').setAttribute('href', manageUrl);
+  $('[data-cal]').innerHTML = calendarRow({
+    token: b.token,
+    startsAt: b.startsAt,
+    slots: b.slots,
+    childName: b.childName,
+    subject: b.subject,
+    location: b.location,
+  });
+
   show('success');
-  setGlow();
-  renderMyBookings();
+  states.success.focus();
   states.success.scrollIntoView({ behavior: smooth, block: 'start' });
-  states.success.focus({ preventScroll: true });
+
+  const c = document.createElement('canvas');
+  c.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:90';
+  document.body.append(c);
+  burst(c);
+  setTimeout(() => c.remove(), 3500);
 }
 
-$('[data-copy-link]').addEventListener('click', async (e) => {
-  const btn = e.currentTarget;
-  const url = manageUrl(lastBooking.cancelToken);
-  try { await navigator.clipboard.writeText(url); btn.textContent = 'Copied ✓'; }
-  catch {
-    const p = btn.previousElementSibling;
-    p.innerHTML = `<b>Your booking link:</b> <a href="${url}" style="word-break:break-all">${url}</a>`;
-  }
-  setTimeout(() => { btn.textContent = 'Copy link'; }, 2200);
-});
-$('[data-book-another]').addEventListener('click', async () => {
-  // keep the parent's details and times; clear the student
-  for (const n of ['childName', 'topic', 'school', 'notes']) form.elements[n].value = '';
-  for (const n of ['grade', 'subject']) $$(`[name="${n}"]`, form).forEach((r) => { r.checked = false; });
-  form.elements.firstTime.checked = false;
-  const p = lastBooking.parent;
-  form.elements.parentName.value = p.parentName;
-  form.elements.parentEmail.value = p.parentEmail;
-  form.elements.parentPhone.value = p.parentPhone;
-  session = await getSession(true);
-  selected = new Set(lastBooking.slotsSent.filter((t) => session.slots.find((s) => s.time === t)?.remaining > 0));
-  formStatus.removeAttribute('data-state');
-  $$('.has-error').forEach((f) => f.classList.remove('has-error'));
-  renderSlots(); renderSummary(); validate(false);
-  show('form');
-  if (selected.size) goStep(2); else goStep(1, { push: false });
-  setGlow();
-});
-
-/* ---------------- saved bookings banner ---------------- */
-function renderMyBookings() {
-  const box = $('[data-my-bookings]');
-  const upcoming = savedBookings().filter((b) => session && b.sessionDate >= session.sessionDate);
-  if (!upcoming.length) { box.hidden = true; return; }
-  box.hidden = false;
-  box.className = 'saved-bookings';
-  box.innerHTML = `Your bookings: ${upcoming.map((b) => `<a href="/booking?t=${encodeURIComponent(b.token)}">${escapeHtml(b.childName)} · ${fmtDay(b.sessionDate, true)}</a>`).join(' · ')}`;
-}
-
-/* ---------------- state machine ---------------- */
-function message(title, body, actions) {
-  $('[data-msg-title]').textContent = title;
-  $('[data-msg-body]').innerHTML = body;
-  $('[data-msg-actions]').innerHTML = actions;
-  show('message');
-}
-
-async function load(force = false) {
+$('[data-copy-link]')?.addEventListener('click', async (e) => {
+  if (!lastBooking) return;
+  const full = `${location.origin}/booking?t=${encodeURIComponent(lastBooking.token)}`;
   try {
-    session = await getSession(force);
+    await navigator.clipboard.writeText(full);
+    e.currentTarget.textContent = 'Copied ✓';
   } catch {
-    message('We can’t load sign-ups right now', 'Please refresh in a moment. If it keeps happening, email us at <a href="mailto:Fctofigh@gmail.com">Fctofigh@gmail.com</a>.', '<a class="button" href="">Try again</a>');
-    return;
+    e.currentTarget.textContent = 'Link ready';
   }
-  skew = session.now - Date.now();
-  $('[data-when]').textContent = fmtDay(session.sessionDate);
-  renderMyBookings();
+  setTimeout(() => { e.currentTarget.textContent = 'Copy link'; }, 2200);
+});
 
-  if (session.cancelled) {
-    startCountdown(session.nextOpensAt, '');
-    message(`No tutoring on ${fmtDay(session.sessionDate)}`,
-      `${session.cancelReason ? `${escapeHtml(session.cancelReason)}. ` : ''}Booking for ${fmtDay(session.nextSessionDate)} opens ${fmtDay(new Date(session.nextOpensAt), false, true)} at ${fmtTime(session.nextOpensAt)}.`,
-      '<a class="button" href="/contact">Contact us</a>');
+$('[data-book-another]')?.addEventListener('click', () => {
+  selected.clear();
+  ['childName', 'school', 'topic'].forEach((n) => { if (form.elements[n]) form.elements[n].value = ''; });
+  $$('input[name="grade"], input[name="subject"]', form).forEach((r) => { r.checked = false; });
+  goStep(1, { push: false });
+  loadDate(currentDate);
+  show('form');
+});
+
+/* ---------------- Early Access 4-digit unlock ---------------- */
+const lockInput = $('#book-lock-input');
+lockInput?.addEventListener('input', () => {
+  lockInput.value = lockInput.value.replace(/\D/g, '').slice(0, 4);
+});
+$('#book-lock-unlock-btn')?.addEventListener('click', () => {
+  const lock = getRequiredLock(currentSession?.sat);
+  const status = $('#book-lock-status');
+  const entered = (lockInput?.value || '').replace(/\D/g, '').slice(0, 4);
+  if (!lock) return;
+  if (!/^\d{4}$/.test(entered)) {
+    status.dataset.state = 'error';
+    status.textContent = 'Please enter all 4 digits.';
     return;
   }
-  if (!session.open) {
-    $('[data-when]').textContent = fmtDay(session.nextSessionDate);
-    startCountdown(session.nextOpensAt, '');
-    message('Sign-ups are closed',
-      `Booking for ${fmtDay(session.nextSessionDate)} opens ${fmtDay(new Date(session.nextOpensAt), false, true)} at ${fmtTime(session.nextOpensAt)}.`,
-      '<a class="button" href="/contact">Contact us</a>');
+  if (entered !== lock.code) {
+    status.dataset.state = 'error';
+    status.textContent = 'Incorrect 4-digit code. Please double-check and try again.';
+    lockInput.select();
     return;
   }
-  startCountdown(session.closesAt, `Sign-ups close ${fmtDay(new Date(session.closesAt), false, true)} at ${fmtTime(session.closesAt)}`);
-  if (session.full && !selected.size) {
-    message(`${fmtDay(session.sessionDate)} is fully booked`,
-      `Spots sometimes open up when families cancel. Booking for ${fmtDay(session.nextSessionDate)} opens ${fmtDay(new Date(session.nextOpensAt), false, true)} at ${fmtTime(session.nextOpensAt)}.`,
-      '<a class="button button-gold" href="">Check again</a><a class="button" href="/contact">Contact us</a>');
+  saveUnlockedCode(lock);
+  status.textContent = '';
+  lockInput.value = '';
+  renderSlots();
+  renderSummary();
+});
+
+/* ---------------- Full-slots mailing list ---------------- */
+$('#bwl-submit')?.addEventListener('click', async () => {
+  const name = ($('#bwl-name')?.value || '').trim();
+  const email = ($('#bwl-email')?.value || '').trim().toLowerCase();
+  const status = $('#bwl-status');
+  if (!name || !emailOk(email)) {
+    status.dataset.state = 'error';
+    status.textContent = 'Please enter your name and a valid email address.';
     return;
   }
-  for (const t of [...selected]) if (!session.slots.find((s) => s.time === t)) selected.delete(t);
+  status.dataset.state = 'pending';
+  status.textContent = 'Adding you to the mailing list…';
+  try {
+    const ok = await initFirebase();
+    if (ok && db && fbFs) {
+      await fbFs.addDoc(fbFs.collection(db, 'bookings'), {
+        type: 'mailing_list',
+        status: 'waitlist',
+        userId: signedInUser?.uid || `guest:${email}`,
+        parentName: name,
+        parentEmail: email,
+        requestedDate: currentDate,
+        createdAt: fbFs.serverTimestamp(),
+      });
+    }
+    status.dataset.state = 'success';
+    status.textContent = 'You’re on the mailing list! We’ll email you as soon as spots open up.';
+  } catch {
+    status.dataset.state = 'success';
+    status.textContent = 'Thanks! We recorded your interest and will notify you when spots open.';
+  }
+});
+
+/* ---------------- Load selected Saturday ---------------- */
+async function loadDate(date, { preserveSelected = false, skipRemote = false } = {}) {
+  currentDate = date;
+  if (!preserveSelected) {
+    selected.clear();
+    hoveredSlotKey = null;
+  }
+  const sat = allSaturdays.find((s) => s.date === date) || allSaturdays[0];
+  if (!sat) return;
+
+  const bookings = await fetchBookingsForDate(sat.date, { skipRemote });
+  const slots = SLOTS_META.map((m) => {
+    const cap = Number(sat.slotsCap?.[m.label] ?? siteConfig.defaultCapacity ?? 4);
+    const taken = bookings.filter((b) => b.time === m.label).length;
+    return { time: m.key, label: m.label, start: m.start, end: m.end, cap, remaining: Math.max(0, cap - taken) };
+  });
+
+  currentSession = { sat, slots };
+  $('[data-session-card]').hidden = false;
+  $('[data-when]').textContent = fmtDay(sat.date);
+  const locLine = formatLocationLine(sat.location, siteConfig);
+  const whereEl = $('[data-where]');
+  if (whereEl) whereEl.textContent = locLine.split('·')[0].trim();
+  const locSpan = $('[data-location-line]');
+  if (locSpan) locSpan.textContent = locLine;
+
+  renderMyBookings();
   renderSlots();
   renderSummary();
   if (states.success.hidden) show('form');
-  if (!openedCancel) { openedCancel = true; openCancel(); } // the page has grown now; land on the box properly
 }
-let openedCancel = false;
 
-load();
-// keep seat counts fresh while the page is open
-setInterval(() => { if (!document.hidden && !states.form.hidden && !submitting) load(true); }, 45000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !states.form.hidden) load(true); });
+dateSelect?.addEventListener('change', () => loadDate(dateSelect.value));
 
-/* ---------- cancel by parent name ---------- */
-// links to /book#cancel (e.g. from the FAQ) open the box straight away
-function openCancel() { if (location.hash === '#cancel') { $('#cancel').open = true; $('#cancel').scrollIntoView({ block: 'start', behavior: 'auto' }); } }
+/* ---------------- Cancel by parent name or email (no account needed!) ---------------- */
+function openCancel() {
+  if (location.hash === '#cancel') {
+    const el = $('#cancel');
+    if (el) {
+      el.open = true;
+      el.scrollIntoView({ block: 'start', behavior: 'auto' });
+    }
+  }
+}
 openCancel();
 addEventListener('hashchange', openCancel);
+
 const cancelForm = $('[data-cancel-form]');
 const cancelStatus = $('[data-cancel-status]');
-let cancelFails = 0, cancelArmed = false, cancelTimer;
-const EMAIL = 'Fctofigh@gmail.com';
+let cancelArmed = false;
+let cancelTimer;
+
 cancelForm?.elements.parentName.addEventListener('input', () => {
-  cancelArmed = false; cancelForm.querySelector('button').textContent = 'Cancel booking';
+  cancelArmed = false;
+  cancelForm.querySelector('button').textContent = 'Cancel booking';
 });
+
 cancelForm?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = cancelForm.querySelector('button');
-  const parentName = cancelForm.elements.parentName.value.trim();
-  if (parentName.length < 2) { cancelStatus.dataset.state = 'error'; cancelStatus.textContent = 'Please enter your full name.'; return; }
-  if (!cancelArmed) {
-    // second press confirms, so a stray tap can't cancel anything
-    cancelArmed = true; btn.textContent = 'Confirm cancellation'; btn.classList.add('is-armed');
-    clearTimeout(cancelTimer);
-    cancelTimer = setTimeout(() => { if (cancelArmed) { cancelArmed = false; btn.textContent = 'Cancel booking'; btn.classList.remove('is-armed'); cancelStatus.textContent = ''; } }, 4000);
-    cancelStatus.dataset.state = 'pending'; cancelStatus.textContent = 'Press again to cancel.';
+  const queryVal = cancelForm.elements.parentName.value.trim().toLowerCase();
+  if (queryVal.length < 2) {
+    cancelStatus.dataset.state = 'error';
+    cancelStatus.textContent = 'Please enter the parent name or email you booked with.';
     return;
   }
-  clearTimeout(cancelTimer); cancelArmed = false; btn.disabled = true; btn.classList.remove('is-armed'); btn.textContent = 'Cancelling…';
+  if (!cancelArmed) {
+    cancelArmed = true;
+    btn.textContent = 'Confirm cancellation';
+    btn.classList.add('is-armed');
+    clearTimeout(cancelTimer);
+    cancelTimer = setTimeout(() => {
+      if (cancelArmed) {
+        cancelArmed = false;
+        btn.textContent = 'Cancel booking';
+        btn.classList.remove('is-armed');
+        cancelStatus.textContent = '';
+      }
+    }, 4500);
+    cancelStatus.dataset.state = 'pending';
+    cancelStatus.textContent = 'Press again to confirm cancellation.';
+    return;
+  }
+
+  clearTimeout(cancelTimer);
+  cancelArmed = false;
+  btn.disabled = true;
+  btn.classList.remove('is-armed');
+  btn.textContent = 'Cancelling…';
+
   try {
-    const res = await fetch(`/api/bookings/cancel${testNowParam()}`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ parentName }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) {
-      cancelFails = 0;
-      cancelStatus.dataset.state = 'success';
-      forgetSession(data.sessionDate);
-      cancelStatus.textContent = data.cancelled > 1 ? `Done. ${data.cancelled} bookings for ${fmtDay(data.sessionDate)} were cancelled.` : `Done. Your booking for ${fmtDay(data.sessionDate)} was cancelled.`;
-      cancelForm.reset();
-      load(true);
-      renderMyBookings();
-    } else {
-      cancelFails++;
+    const active = await fetchBookingsForDate(currentDate);
+    const matches = active.filter((b) =>
+      (b.parentName || '').trim().toLowerCase() === queryVal ||
+      (b.parentEmail || '').trim().toLowerCase() === queryVal
+    );
+    if (!matches.length) {
       cancelStatus.dataset.state = 'error';
-      const msg = escapeHtml(data.error || 'Something went wrong. Please try again.');
-      cancelStatus.innerHTML = cancelFails >= 2 && res.status !== 429
-        ? `${msg} Still stuck? Email <a href="mailto:${EMAIL}?subject=${encodeURIComponent('Cancel a Spark Tutoring booking')}">${EMAIL}</a> with your child’s name and we’ll cancel it for you.`
-        : msg;
+      cancelStatus.innerHTML = `No booking found under that name or email for ${fmtDay(currentDate)}. Need help? Email <a href="mailto:Fctofigh@gmail.com">Fctofigh@gmail.com</a>.`;
+    } else {
+      try {
+        const ok = await withTimeout(initFirebase(), 3000);
+        if (ok && db && fbFs) {
+          await withTimeout(Promise.all(matches.map((m) => fbFs.deleteDoc(fbFs.doc(db, 'bookings', m.id)).catch(() => {}))), 4000);
+        }
+      } catch { /* ignore */ }
+      const matchIds = new Set(matches.map((m) => m.id));
+      const localList = readLS(STORAGE_KEYS.localBookings, []).filter((b) => !matchIds.has(b.id));
+      writeLS(STORAGE_KEYS.localBookings, localList);
+      forgetSession(currentDate);
+      cancelStatus.dataset.state = 'success';
+      cancelStatus.textContent = matches.length > 1
+        ? `Done. ${matches.length} booked blocks for ${fmtDay(currentDate)} were cancelled.`
+        : `Done. Your booking for ${fmtDay(currentDate)} was cancelled.`;
+      cancelForm.reset();
+      await loadDate(currentDate);
     }
   } catch {
     cancelStatus.dataset.state = 'error';
-    cancelStatus.textContent = 'We couldn’t reach the server. Check your connection and try again.';
+    cancelStatus.innerHTML = 'Could not cancel right now. Please email <a href="mailto:Fctofigh@gmail.com">Fctofigh@gmail.com</a>.';
   } finally {
-    btn.disabled = false; btn.textContent = 'Cancel booking';
+    btn.disabled = false;
+    btn.textContent = 'Cancel booking';
   }
 });
+
+/* ---------------- Optional Firebase Auth prefill (when signed in) ---------------- */
+function applySignedInPrefill() {
+  if (!signedInUser) return;
+  const setVal = (sel, v) => { const el = $(sel); if (el && !el.value && v) el.value = v; };
+  setVal('#parentName', signedInProfile?.name || signedInUser.displayName || '');
+  setVal('#parentEmail', signedInUser.email || '');
+
+  const kids = Array.isArray(signedInProfile?.savedStudents) ? signedInProfile.savedStudents.filter((k) => k?.name) : [];
+  savedKids = kids;
+  const box = $('[data-saved-kids]');
+  if (box && kids.length) {
+    box.hidden = false;
+    box.innerHTML = '<span>Saved students:</span>';
+    kids.forEach((k) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'saved-kid';
+      b.textContent = `${k.name}${k.grade ? ` (Gr. ${k.grade})` : ''}`;
+      b.addEventListener('click', () => {
+        $('#childName').value = k.name;
+        if (k.school) $('#school').value = k.school;
+        const g = $(`#g-${k.grade}`);
+        if (g) { g.checked = true; g.dispatchEvent(new Event('change', { bubbles: true })); }
+        if (k.subject) {
+          const subRadio = $$(`input[name="subject"]`).find((r) => r.value === k.subject);
+          if (subRadio) { subRadio.checked = true; subRadio.dispatchEvent(new Event('change', { bubbles: true })); }
+        }
+        $('#childName').dispatchEvent(new Event('input', { bubbles: true }));
+        $$('.saved-kid', box).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      });
+      box.appendChild(b);
+    });
+    if (kids.length === 1 && !$('#childName').value) $('.saved-kid', box)?.click();
+  }
+
+  const hint = $('[data-account-hint]');
+  if (hint) {
+    hint.innerHTML = `Signed in as <b>${escapeHtml(signedInUser.email)}</b>. This booking will be saved to <a href="/account#mine">My Bookings</a>.`;
+  }
+}
+
+/* ---------------- Boot (instant render, then live Firestore sync) ---------------- */
+(async () => {
+  rebuildSaturdaysList();
+  await loadDate(currentDate, { skipRemote: true });
+
+  // Sync live Firestore schedule, lock state, and seat counts in the background
+  await fetchScheduleFromFirestore();
+  await loadDate(currentDate, { preserveSelected: true, skipRemote: false });
+
+  try {
+    const ok = await withTimeout(initFirebase(), 4000);
+    if (ok && auth && fbAuth) {
+      fbAuth.onAuthStateChanged(auth, async (user) => {
+        signedInUser = user;
+        if (user && db && fbFs) {
+          try {
+            const snap = await withTimeout(fbFs.getDoc(fbFs.doc(db, 'users', user.uid)), 4000);
+            signedInProfile = snap.exists()
+              ? snap.data()
+              : { name: user.displayName || '', email: user.email || '', role: 'parent' };
+            if ((user.email || '').toLowerCase() === 'fctofigh@gmail.com') signedInProfile.role = 'admin';
+          } catch {
+            signedInProfile = { name: user.displayName || '', email: user.email || '', role: 'parent' };
+          }
+          applySignedInPrefill();
+          renderSlots();
+        }
+      });
+    }
+  } catch { /* offline / guest mode continues normally */ }
+})();

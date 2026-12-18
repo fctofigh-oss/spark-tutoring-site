@@ -41,10 +41,6 @@ export default {
       });
     }
 
-    if (url.pathname === '/book' || url.pathname === '/book/' || url.pathname === '/booking' || url.pathname === '/booking/') {
-      return Response.redirect(new URL('/account', url.origin), 302);
-    }
-
     return env.ASSETS.fetch(request);
   },
 };

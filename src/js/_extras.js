@@ -33,16 +33,15 @@ const gDate = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\
  * "Add to calendar" choices. Google opens its own event form; Apple and Outlook
  * open a calendar file served by the worker, which phones hand straight to the calendar app.
  */
-export function calendarRow({ token, startsAt, slots, childName, subject }) {
+export function calendarRow({ token, startsAt, slots, childName, subject, location }) {
   const rs = ranges(slots);
   if (!rs.length) return '';
-  const manage = `${location.origin}/booking?t=${encodeURIComponent(token)}`;
+  const manage = `${locationOrigin()}/booking?t=${encodeURIComponent(token)}`;
   const title = `Spark Tutoring: ${childName} (${subject})`;
-  const where = 'Central Branch Library, 10375 Little Patuxent Pkwy, Columbia, MD 21044';
-  const about = `Free STEM tutoring. Bring homework or questions.\nView or cancel: ${manage}`;
+  const where = location || 'Central Branch Library, 10375 Little Patuxent Pkwy, Columbia, MD 21044';
+  const about = `Free STEM+ tutoring. Bring homework or questions.\nView or cancel: ${manage}`;
   const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}/, '');
   const span = (r) => [startsAt + r.startIndex * BLOCK_MS, startsAt + (r.endIndex + 1) * BLOCK_MS];
-  // Google and Outlook links hold one event each, so split bookings get one link per time range.
   const many = rs.length > 1;
   const links = rs.map((r) => {
     const [from, to] = span(r);
@@ -52,9 +51,28 @@ export function calendarRow({ token, startsAt, slots, childName, subject }) {
     return `<a class="button button-sm" href="https://calendar.google.com/calendar/render?${g}" target="_blank" rel="noopener">Google${label}</a>
       <a class="button button-sm" href="https://outlook.live.com/calendar/0/deeplink/compose?${o}" target="_blank" rel="noopener">Outlook${label}</a>`;
   }).join('');
-  const ics = `/api/bookings/${encodeURIComponent(token)}/calendar.ics`;
+  const icsEvents = rs.map((r, idx) => {
+    const [from, to] = span(r);
+    const escIcs = (v) => String(v || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+    return [
+      'BEGIN:VEVENT',
+      `UID:${token}-${idx}@sparktutoring.org`,
+      `DTSTAMP:${gDate(Date.now())}`,
+      `DTSTART:${gDate(from)}`,
+      `DTEND:${gDate(to)}`,
+      `SUMMARY:${escIcs(title)}`,
+      `LOCATION:${escIcs(where)}`,
+      `DESCRIPTION:${escIcs(about)}`,
+      'END:VEVENT',
+    ].join('\r\n');
+  }).join('\r\n');
+  const icsData = `data:text/calendar;charset=utf-8,${encodeURIComponent(`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Spark Tutoring//EN\r\n${icsEvents}\r\nEND:VCALENDAR`)}`;
   return `<div class="cal-row"><span>Add to calendar</span>${links}
-    <a class="button button-sm" href="${ics}">Apple &amp; others</a></div>`;
+    <a class="button button-sm" href="${icsData}" download="spark-tutoring.ics">Apple &amp; others</a></div>`;
+}
+
+function locationOrigin() {
+  try { return window.location.origin; } catch { return 'https://sparktutoring.org'; }
 }
 
 export const firstName = (n) => {

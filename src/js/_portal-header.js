@@ -68,29 +68,35 @@ export function renderPortalHeader(user) {
 
   const cta = header.querySelector('.header-cta');
   const mobileCta = header.querySelector('.nav-cta-mobile');
+  const signInLink = header.querySelector('.header-signin');
+  const mobileSignIn = header.querySelector('.nav-signin-mobile');
   header.querySelector('[data-profile]')?.remove();
 
   const onAccount = location.pathname.replace(/\/+$/, '') === '/account' || location.pathname.endsWith('/account.html');
 
   if (!user) {
+    if (signInLink) signInLink.hidden = false;
+    if (mobileSignIn) mobileSignIn.hidden = false;
     if (cta) {
       cta.hidden = false;
       cta.classList.remove('is-sessions');
-      cta.textContent = 'Log In / Make Account';
-      cta.setAttribute('href', '/account');
+      cta.textContent = 'Book a Session';
+      cta.setAttribute('href', '/book');
     }
     if (mobileCta) {
-      mobileCta.textContent = 'Log In / Make Account';
-      mobileCta.setAttribute('href', '/account');
+      mobileCta.textContent = 'Book a Session';
+      mobileCta.setAttribute('href', '/book');
     }
     return;
   }
 
-  // Signed in: show "My Bookings" (-> #mine) if they have active sessions, otherwise "Book a Session" (-> #book)
+  if (signInLink) signInLink.hidden = true;
+  if (mobileSignIn) mobileSignIn.hidden = true;
+
+  // Signed in: show "My Bookings" (-> /account#mine) if they have active sessions, otherwise "Book a Session" (-> /book)
   const hasBookings = Boolean(user.hasBookings);
   const ctaLabel = hasBookings ? 'My Bookings' : 'Book a Session';
-  const ctaTab = hasBookings ? 'mine' : 'book';
-  const ctaHref = `/account#${ctaTab}`;
+  const ctaHref = hasBookings ? '/account#mine' : '/book';
 
   if (cta) {
     cta.hidden = false;
@@ -121,7 +127,7 @@ export function renderPortalHeader(user) {
           <small>${esc(user.email || (user.preview ? 'Preview Mode' : ''))}</small>
         </div>
       </div>
-      <a role="menuitem" href="/account#book" data-portal-tab="book">Book a Session</a>
+      <a role="menuitem" href="/book">Book a Session</a>
       <a role="menuitem" href="/account#workshops" data-portal-tab="workshops">Workshops</a>
       <a role="menuitem" href="/account#sat" data-portal-tab="sat">SAT Tutoring ($25/hr)</a>
       <a role="menuitem" href="/account#mine" data-portal-tab="mine">My Bookings</a>
@@ -147,13 +153,13 @@ export function renderPortalHeader(user) {
     btn.setAttribute('aria-expanded', String(open));
   };
 
-  if (onAccount) {
+  if (onAccount && hasBookings) {
     [cta, mobileCta].forEach((el) => {
       el?.addEventListener('click', (e) => {
         e.preventDefault();
         setOpen(false);
         window.dispatchEvent(new CustomEvent('spark:close-menu'));
-        window.dispatchEvent(new CustomEvent('spark:open-tab', { detail: { tab: ctaTab } }));
+        window.dispatchEvent(new CustomEvent('spark:open-tab', { detail: { tab: 'mine' } }));
       }, { signal });
     });
   }

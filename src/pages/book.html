@@ -1,6 +1,6 @@
 <!--{
   "title": "Book a session",
-  "description": "Sign up for free Saturday STEM tutoring at Central Branch Library. Pick 30-minute blocks between 1 and 5 PM.",
+  "description": "Sign up for free Saturday K–8 STEM+ tutoring at Howard County Library. Pick 30-minute blocks between 1 and 5 PM — no account required.",
   "nav": "book",
   "scripts": ["book"],
   "sky": "book"
@@ -8,7 +8,7 @@
 <section class="page-hero book-head">
   <div class="container narrow">
     <h1>Book a session</h1>
-    <p class="lead" data-session-card hidden><span data-when></span> · 1–5&nbsp;PM · Central Branch Library</p>
+    <p class="lead" data-session-card hidden><span data-when></span> · 1–5&nbsp;PM · <span data-where>Central Branch Library</span></p>
     <p class="book-deadline" data-countdown-label></p>
   </div>
 </section>
@@ -34,7 +34,7 @@
       <p data-success-body></p>
       <dl class="ticket" data-ticket></dl>
       <div class="manage-link">
-        <p>Save this link to view or cancel your booking. We don’t send confirmation emails yet.</p>
+        <p>Save this link to view or cancel your booking anytime — even without an account.</p>
         <button class="button button-sm" type="button" data-copy-link>Copy link</button>
       </div>
       <div data-cal></div>
@@ -50,17 +50,63 @@
         <li data-step-tab="2"><button type="button" disabled><span class="n">2</span>Student</button></li>
         <li data-step-tab="3"><button type="button" disabled><span class="n">3</span>Parent</button></li>
       </ol>
+
       <fieldset class="book-section" data-step="1">
         <legend>Choose times</legend>
-        <p class="hint" data-slot-hint>Choose one or more 30-minute blocks.</p>
+
+        <div class="book-date-bar">
+          <div>
+            <label for="book-date-select">Saturday</label>
+            <select id="book-date-select" data-date-select></select>
+          </div>
+          <div class="book-loc-pill">
+            <strong>Location:</strong> <span data-location-line>Central Branch Library · 10375 Little Patuxent Pkwy, Columbia, MD 21044</span>
+          </div>
+        </div>
+
+        <!-- 4-DIGIT EARLY ACCESS LOCK GATE (SHOWN ONLY WHEN ADMIN LOCKS SESSIONS) -->
+        <div id="book-lock-box" class="lock-gate-card hidden" style="margin-top:0;margin-bottom:18px;">
+          <div class="lock-gate-icon" aria-hidden="true">&#128274;</div>
+          <h4 id="book-lock-title">Early Access Sessions Locked</h4>
+          <p id="book-lock-desc">Sessions are currently blocked off for early access. Enter your 4-digit code from Spark Tutoring to unlock and pick times.</p>
+          <div class="lock-code-form">
+            <label for="book-lock-input" class="sr-only">4-digit access code</label>
+            <input id="book-lock-input" class="input code-digit-input" type="text" inputmode="numeric" maxlength="4" placeholder="0000" aria-label="Enter 4-digit access code">
+            <button id="book-lock-unlock-btn" class="button button-gold" type="button">Unlock</button>
+          </div>
+          <p class="status-msg" id="book-lock-status" role="alert"></p>
+        </div>
+
+        <p class="hint" data-slot-hint>All times are PM. Choose one or more 30-minute blocks.</p>
         <div class="field" data-field="slots">
           <div class="slot-grid" data-slots role="group" aria-label="Available times"></div>
           <p class="field-error" data-error="slots"></p>
+        </div>
+
+        <!-- FULL SLOTS MAILING LIST SIGN-UP -->
+        <div id="book-waitlist-box" class="waitlist-card hidden" style="margin-top:16px;">
+          <h4>All slots are full for this Saturday</h4>
+          <p>Join our mailing list and we’ll email you as soon as spots open up or new sessions are announced.</p>
+          <div class="waitlist-form">
+            <div>
+              <label for="bwl-name">Your name</label>
+              <input id="bwl-name" class="input" type="text" placeholder="Full name">
+            </div>
+            <div>
+              <label for="bwl-email">Email address</label>
+              <input id="bwl-email" class="input" type="email" placeholder="you@example.com">
+            </div>
+            <div>
+              <button id="bwl-submit" class="button button-gold" type="button" style="width:100%;">Join Mailing List</button>
+            </div>
+          </div>
+          <p class="status-msg" id="bwl-status" role="status" aria-live="polite"></p>
         </div>
       </fieldset>
 
       <fieldset class="book-section" data-step="2" hidden>
         <legend>About the student</legend>
+        <div class="saved-kids" data-saved-kids hidden><span>Saved students:</span></div>
         <div class="field-row">
           <div class="field" data-field="childName">
             <label class="label" for="childName">Full name</label>
@@ -94,19 +140,23 @@
             <input type="radio" name="subject" id="sub-sci" value="Science"><label for="sub-sci">Science</label>
             <input type="radio" name="subject" id="sub-tech" value="Technology"><label for="sub-tech">Technology</label>
             <input type="radio" name="subject" id="sub-eng" value="Engineering"><label for="sub-eng">Engineering</label>
-            <input type="radio" name="subject" id="sub-hw" value="Homework help"><label for="sub-hw">Not sure</label>
+            <input type="radio" name="subject" id="sub-ela" value="English / Reading & Writing"><label for="sub-ela">English</label>
+            <input type="radio" name="subject" id="sub-lang" value="World Languages"><label for="sub-lang">Languages</label>
+            <input type="radio" name="subject" id="sub-hw" value="General STEM+"><label for="sub-hw">Not sure</label>
           </div>
           <p class="field-error" data-error="subject"></p>
         </fieldset>
         <div class="field">
           <label class="label" for="topic">What are they working on? <span class="opt">optional</span></label>
-          <input class="input" id="topic" name="topic" maxlength="200" placeholder="e.g. dividing fractions">
+          <input class="input" id="topic" name="topic" maxlength="200" placeholder="e.g. dividing fractions, essay draft, robotics">
         </div>
+        <label class="check"><input type="checkbox" name="recurring" checked><span>Reserve every Saturday automatically (sign up once — cancel anytime)</span></label>
         <label class="check"><input type="checkbox" name="firstTime"><span>This is their first time at Spark</span></label>
       </fieldset>
 
       <fieldset class="book-section" data-step="3" hidden>
         <legend>Parent or guardian</legend>
+        <p class="account-hint" data-account-hint>No account needed — just enter your email below. <a href="/account">Sign in</a> if you’d like to save your details and manage all bookings in one place (optional).</p>
         <div class="field" data-field="parentName">
           <label class="label" for="parentName">Full name</label>
           <input class="input" id="parentName" name="parentName" autocomplete="name" maxlength="100" required>
@@ -146,6 +196,15 @@
       </div>
     </form>
 
+    <!-- SUBTLE IN-PERSON SAT TUTORING CALLOUT -->
+    <div class="book-sat-banner">
+      <div>
+        <h3>Looking for High School SAT Tutoring?</h3>
+        <p>In-person 1-on-1 SAT tutoring at Howard County Library branches with <strong>1500+</strong> tutors — <strong>$25/hour</strong>. No account required to request a match.</p>
+      </div>
+      <a class="button button-sm" href="/sat">SAT Tutoring ($25/hr) &rarr;</a>
+    </div>
+
   </div>
 </section>
 
@@ -154,10 +213,10 @@
     <details class="cancel-box" id="cancel">
       <summary>Need to cancel a booking?</summary>
       <div class="cancel-body">
-        <p>Enter the parent or guardian name you booked with. This cancels this Saturday’s booking under that name.</p>
+        <p>Enter the parent or guardian name or email you booked with. This cancels your booking for the selected Saturday.</p>
         <form class="cancel-form" data-cancel-form novalidate>
-          <label class="sr-only" for="cancelName">Parent or guardian full name</label>
-          <input class="input" id="cancelName" name="parentName" autocomplete="name" maxlength="120" placeholder="Parent or guardian full name" required>
+          <label class="sr-only" for="cancelName">Parent name or email</label>
+          <input class="input" id="cancelName" name="parentName" autocomplete="name" maxlength="160" placeholder="Parent full name or email" required>
           <button class="button" type="submit">Cancel booking</button>
         </form>
         <p class="status-msg" data-cancel-status role="status" aria-live="polite"></p>
