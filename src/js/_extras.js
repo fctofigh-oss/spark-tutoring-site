@@ -33,20 +33,22 @@ const gDate = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\
  * "Add to calendar" choices. Google opens its own event form; Apple and Outlook
  * open a calendar file served by the worker, which phones hand straight to the calendar app.
  */
-export function calendarRow({ token, startsAt, slots, childName, subject, location }) {
+export function calendarRow({ token, startsAt, slots, childName, subject, location, recurring = true }) {
   const rs = ranges(slots);
   if (!rs.length) return '';
   const manage = `${locationOrigin()}/booking?t=${encodeURIComponent(token)}`;
   const title = `Spark Tutoring: ${childName} (${subject})`;
   const where = location || 'Central Branch Library, 10375 Little Patuxent Pkwy, Columbia, MD 21044';
-  const about = `Free STEM+ tutoring. Bring homework or questions.\nView or cancel: ${manage}`;
+  const about = `Free weekly STEM+ tutoring. Bring homework or questions.\nView or cancel: ${manage}`;
   const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}/, '');
   const span = (r) => [startsAt + r.startIndex * BLOCK_MS, startsAt + (r.endIndex + 1) * BLOCK_MS];
   const many = rs.length > 1;
   const links = rs.map((r) => {
     const [from, to] = span(r);
     const label = many ? ` ${r.from}` : '';
-    const g = new URLSearchParams({ action: 'TEMPLATE', text: title, dates: `${gDate(from)}/${gDate(to)}`, location: where, details: about });
+    const gParams = { action: 'TEMPLATE', text: title, dates: `${gDate(from)}/${gDate(to)}`, location: where, details: about };
+    if (recurring) gParams.recur = 'RRULE:FREQ=WEEKLY';
+    const g = new URLSearchParams(gParams);
     const o = new URLSearchParams({ path: '/calendar/action/compose', rru: 'addevent', subject: title, startdt: iso(from), enddt: iso(to), location: where, body: about });
     return `<a class="button button-sm" href="https://calendar.google.com/calendar/render?${g}" target="_blank" rel="noopener">Google${label}</a>
       <a class="button button-sm" href="https://outlook.live.com/calendar/0/deeplink/compose?${o}" target="_blank" rel="noopener">Outlook${label}</a>`;
@@ -54,17 +56,21 @@ export function calendarRow({ token, startsAt, slots, childName, subject, locati
   const icsEvents = rs.map((r, idx) => {
     const [from, to] = span(r);
     const escIcs = (v) => String(v || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
-    return [
+    const lines = [
       'BEGIN:VEVENT',
       `UID:${token}-${idx}@sparktutoring.org`,
       `DTSTAMP:${gDate(Date.now())}`,
       `DTSTART:${gDate(from)}`,
       `DTEND:${gDate(to)}`,
+    ];
+    if (recurring) lines.push('RRULE:FREQ=WEEKLY');
+    lines.push(
       `SUMMARY:${escIcs(title)}`,
       `LOCATION:${escIcs(where)}`,
       `DESCRIPTION:${escIcs(about)}`,
       'END:VEVENT',
-    ].join('\r\n');
+    );
+    return lines.join('\r\n');
   }).join('\r\n');
   const icsData = `data:text/calendar;charset=utf-8,${encodeURIComponent(`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Spark Tutoring//EN\r\n${icsEvents}\r\nEND:VCALENDAR`)}`;
   return `<div class="cal-row"><span>Add to calendar</span>${links}

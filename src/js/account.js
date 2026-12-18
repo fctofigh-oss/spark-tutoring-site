@@ -1717,7 +1717,6 @@ function openTutoringModal(date, timeOrTimes) {
   $("b-recurring-wrap").classList.remove("hidden");
   $("modal-submit-btn").textContent = times.length === 1 ? "Confirm Booking" : `Confirm Booking (${times.length} Spots)`;
   $("book-form").reset();
-  $("b-recurring").checked = true;
   prefillStudentFields();
   setMsg("modal-error", "");
   $("book-modal").classList.remove("hidden");
@@ -1763,7 +1762,7 @@ $("book-form").onsubmit = async (e) => {
   if (pendingBooking.mode === "tutoring") {
     const { date, times } = pendingBooking;
     const slotList = Array.isArray(times) ? times : [pendingBooking.time].filter(Boolean);
-    const recurring = $("b-recurring").checked;
+    const recurring = true;
     try {
       const session = allSaturdays.find((s) => s.date === date);
       if (isSessionLockedForCurrentUser(session)) {

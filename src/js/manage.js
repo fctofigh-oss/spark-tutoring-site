@@ -148,17 +148,17 @@ function render(b) {
     <div class="confirmation-ticket">
       <dl>
         <dt>Student</dt><dd>${escapeHtml(b.childName)}${b.grade ? ` · Grade ${escapeHtml(b.grade)}` : ''}</dd>
-        <dt>Schedule</dt><dd>${b.recurring ? `Every Saturday (from ${fmtDay(b.sessionDate, true)})` : fmtDay(b.sessionDate)}</dd>
+        <dt>Schedule</dt><dd>Every Saturday (starting ${fmtDay(b.sessionDate, true)})</dd>
         ${rs.length ? `<dt>Time</dt><dd>${rs.map((r) => `${r.from}–${r.to} PM`).join('<br>')}</dd>` : ''}
         <dt>Subject</dt><dd>${escapeHtml(b.subject)}${b.topic ? ` · <span style="font-weight:500">${escapeHtml(b.topic)}</span>` : ''}</dd>
         <dt>Location</dt><dd>${escapeHtml(b.location)}</dd>
         ${b.parentName ? `<dt>Parent</dt><dd>${escapeHtml(b.parentName)}${b.parentEmail ? ` (${escapeHtml(b.parentEmail)})` : ''}</dd>` : ''}
       </dl>
     </div>
-    ${cancelled ? '' : calendarRow({ token, startsAt: b.startsAt, slots: b.slots, childName: b.childName, subject: b.subject, location: b.location })}
+    ${cancelled ? '' : calendarRow({ token, startsAt: b.startsAt, slots: b.slots, childName: b.childName, subject: b.subject, location: b.location, recurring: true })}
     <div class="hero-actions" data-actions>
       ${cancelled ? '<a class="button button-gold" href="/book">Book a session</a>' : `
-        ${b.canCancel ? '<button class="button button-ghost" type="button" data-cancel>Cancel booking</button>' : ''}`}
+        ${b.canCancel ? '<button class="button button-ghost" type="button" data-cancel>Cancel weekly booking</button>' : ''}`}
     </div>
     <p class="status-msg" data-status role="status"></p>`;
 

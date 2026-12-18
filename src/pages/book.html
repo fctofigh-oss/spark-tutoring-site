@@ -8,7 +8,7 @@
 <section class="page-hero book-head">
   <div class="container narrow">
     <h1>Book a session</h1>
-    <p class="lead" data-session-card hidden><span data-when></span> · 1–5&nbsp;PM · <span data-where>Central Branch Library</span></p>
+    <p class="lead" data-session-card hidden>Every Saturday (starting <span data-when></span>) · 1–5&nbsp;PM · <span data-where>Central Branch Library</span></p>
     <p class="book-deadline" data-countdown-label></p>
   </div>
 </section>
@@ -52,11 +52,11 @@
       </ol>
 
       <fieldset class="book-section" data-step="1">
-        <legend>Choose times</legend>
+        <legend>Choose your weekly times</legend>
 
         <div class="book-date-bar">
           <div>
-            <label for="book-date-select">Saturday</label>
+            <label for="book-date-select">Starting Saturday</label>
             <select id="book-date-select" data-date-select></select>
           </div>
           <div class="book-loc-pill">
@@ -150,7 +150,7 @@
           <label class="label" for="topic">What are they working on? <span class="opt">optional</span></label>
           <input class="input" id="topic" name="topic" maxlength="200" placeholder="e.g. dividing fractions, essay draft, robotics">
         </div>
-        <label class="check"><input type="checkbox" name="recurring" checked><span>Reserve every Saturday automatically (sign up once — cancel anytime)</span></label>
+        <p class="account-hint" style="margin: 4px 0 14px;"><strong>Weekly Saturday spot:</strong> Sign up once — your time is reserved every Saturday automatically until you cancel.</p>
         <label class="check"><input type="checkbox" name="firstTime"><span>This is their first time at Spark</span></label>
       </fieldset>
 
@@ -213,7 +213,7 @@
     <details class="cancel-box" id="cancel">
       <summary>Need to cancel a booking?</summary>
       <div class="cancel-body">
-        <p>Enter the parent or guardian name or email you booked with. This cancels your booking for the selected Saturday.</p>
+        <p>Enter the parent or guardian name or email you booked with. This cancels your weekly Saturday booking under that name or email.</p>
         <form class="cancel-form" data-cancel-form novalidate>
           <label class="sr-only" for="cancelName">Parent name or email</label>
           <input class="input" id="cancelName" name="parentName" autocomplete="name" maxlength="160" placeholder="Parent full name or email" required>

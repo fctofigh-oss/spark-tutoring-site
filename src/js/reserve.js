@@ -456,7 +456,7 @@ $("reserve-form").onsubmit = async (e) => {
   const grade = $("r-grade").value;
   const subject = $("r-subject").value;
   const note = $("r-note").value.trim();
-  const recurring = $("r-recurring").checked;
+  const recurring = true;
   if (!studentName) return;
 
   const submitBtn = $("r-submit-btn");

@@ -386,15 +386,15 @@ function renderMyBookings() {
   const box = $('[data-my-bookings]');
   if (!box) return;
   const today = toYMD(new Date());
-  const upcoming = savedBookings().filter((b) => b && (!b.sessionDate || b.sessionDate >= today));
+  const upcoming = savedBookings().filter((b) => b && (b.recurring || !b.sessionDate || b.sessionDate >= today));
   if (!upcoming.length) {
     box.hidden = true;
     return;
   }
   box.hidden = false;
   box.className = 'saved-bookings';
-  box.innerHTML = `Your bookings: ${upcoming.map((b) =>
-    `<a href="/booking?t=${encodeURIComponent(b.token)}">${escapeHtml(b.childName)} · ${fmtDay(b.sessionDate, true)}</a>`
+  box.innerHTML = `Your weekly bookings: ${upcoming.map((b) =>
+    `<a href="/booking?t=${encodeURIComponent(b.token)}">${escapeHtml(b.childName)} · Every Sat (from ${fmtDay(b.sessionDate, true)})</a>`
   ).join(' · ')}`;
 }
 
@@ -526,7 +526,7 @@ function collect() {
     subject: fd.get('subject') || '',
     topic: (fd.get('topic') || '').trim(),
     school: (fd.get('school') || '').trim(),
-    recurring: fd.get('recurring') === 'on',
+    recurring: true,
     firstTime: fd.get('firstTime') === 'on',
     parentName: (fd.get('parentName') || '').trim(),
     parentEmail: (fd.get('parentEmail') || '').trim().toLowerCase(),
@@ -756,13 +756,11 @@ function showSuccess(b) {
   const rs = ranges(b.slots);
   const timeText = rs.map((r) => `${r.from}–${r.to} PM`).join(', ');
   $('[data-success-title]').textContent = `See you ${fmtDay(b.sessionDate)}, ${firstName(b.childName)}!`;
-  $('[data-success-body]').textContent = b.recurring
-    ? `Your weekly Saturday spot is reserved (${timeText}). Bring homework, worksheets, or questions.`
-    : `Your spot is reserved for ${fmtDay(b.sessionDate)} (${timeText}). Bring homework, worksheets, or questions.`;
+  $('[data-success-body]').textContent = `Your weekly Saturday spot is reserved (${timeText}), starting ${fmtDay(b.sessionDate)}. Bring homework, worksheets, or questions.`;
 
   $('[data-ticket]').innerHTML = `
     <div><dt>Student</dt><dd>${escapeHtml(b.childName)} · Grade ${escapeHtml(b.grade)}</dd></div>
-    <div><dt>Schedule</dt><dd>${b.recurring ? `Every Saturday (from ${fmtDay(b.sessionDate, true)})` : fmtDay(b.sessionDate)}</dd></div>
+    <div><dt>Schedule</dt><dd>Every Saturday (starting ${fmtDay(b.sessionDate, true)})</dd></div>
     <div><dt>Time</dt><dd>${escapeHtml(timeText)}</dd></div>
     <div><dt>Subject</dt><dd>${escapeHtml(b.subject)}${b.topic ? ` · ${escapeHtml(b.topic)}` : ''}</dd></div>
     <div><dt>Location</dt><dd>${escapeHtml(b.location)}</dd></div>
@@ -778,6 +776,7 @@ function showSuccess(b) {
     childName: b.childName,
     subject: b.subject,
     location: b.location,
+    recurring: true,
   });
 
   show('success');
@@ -985,8 +984,8 @@ cancelForm?.addEventListener('submit', async (e) => {
       forgetSession(currentDate);
       cancelStatus.dataset.state = 'success';
       cancelStatus.textContent = matches.length > 1
-        ? `Done. ${matches.length} booked blocks for ${fmtDay(currentDate)} were cancelled.`
-        : `Done. Your booking for ${fmtDay(currentDate)} was cancelled.`;
+        ? `Done. Your ${matches.length} weekly Saturday blocks were cancelled.`
+        : 'Done. Your weekly Saturday booking was cancelled.';
       cancelForm.reset();
       await loadDate(currentDate);
     }
