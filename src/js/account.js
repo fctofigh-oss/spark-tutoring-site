@@ -1418,11 +1418,20 @@ if ($("book-selected-btn")) {
     const date = $("date-select").value;
     const times = getSortedSelectedSlots();
     if (!times.length) return;
+    const session = allSaturdays.find((s) => s.date === date);
+    if (isSessionLockedForCurrentUser(session)) {
+      renderSlots();
+      return;
+    }
     if (currentDayMyCount + times.length > MAX_PER_DAY) {
       setMsg("book-status", `You can book up to ${MAX_PER_DAY} slots for ${formatDateLabel(date)}.`, true);
       return;
     }
-    openTutoringModal(date, times);
+    try {
+      sessionStorage.setItem("spark_pending_reserve", JSON.stringify({ date, times }));
+    } catch { /* ignore */ }
+    const url = `/reserve?date=${encodeURIComponent(date)}&times=${encodeURIComponent(times.join(","))}`;
+    window.location.href = url;
   };
 }
 
