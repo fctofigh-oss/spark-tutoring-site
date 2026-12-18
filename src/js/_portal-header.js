@@ -43,9 +43,16 @@ export function setPortalUser(user) {
   renderPortalHeader(user);
 }
 
+let menuAbort = null;
+
 export function renderPortalHeader(user) {
   const header = document.querySelector('[data-header]');
   if (!header) return;
+
+  if (menuAbort) {
+    menuAbort.abort();
+    menuAbort = null;
+  }
 
   const cta = header.querySelector('.header-cta');
   const mobileCta = header.querySelector('.nav-cta-mobile');
@@ -105,9 +112,12 @@ export function renderPortalHeader(user) {
     header.querySelector('.header-inner')?.appendChild(wrap);
   }
 
+  menuAbort = new AbortController();
+  const { signal } = menuAbort;
   const btn = wrap.querySelector('.profile-btn');
   const menu = wrap.querySelector('.profile-menu');
   const setOpen = (open) => {
+    if (open) window.dispatchEvent(new CustomEvent('spark:close-menu'));
     menu.hidden = !open;
     btn.setAttribute('aria-expanded', String(open));
   };
@@ -115,19 +125,20 @@ export function renderPortalHeader(user) {
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     setOpen(menu.hidden);
-    if (!menu.hidden) menu.querySelector('a')?.focus();
-  });
+  }, { signal });
 
   document.addEventListener('click', (e) => {
-    if (!wrap.contains(e.target)) setOpen(false);
-  });
+    if (!menu.hidden && !wrap.contains(e.target)) setOpen(false);
+  }, { signal });
+
+  window.addEventListener('spark:close-profile', () => setOpen(false), { signal });
 
   wrap.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       setOpen(false);
       btn.focus();
     }
-  });
+  }, { signal });
 
   menu.querySelectorAll('[data-portal-tab]').forEach((link) => {
     link.addEventListener('click', (e) => {
@@ -136,7 +147,7 @@ export function renderPortalHeader(user) {
         e.preventDefault();
         window.dispatchEvent(new CustomEvent('spark:open-tab', { detail: { tab: link.dataset.portalTab } }));
       }
-    });
+    }, { signal });
   });
 
   wrap.querySelector('[data-profile-signout]').addEventListener('click', () => {
@@ -147,7 +158,7 @@ export function renderPortalHeader(user) {
       setPortalUser(null);
       window.location.href = '/account#login';
     }
-  });
+  }, { signal });
 }
 
 export function initPortalHeader() {

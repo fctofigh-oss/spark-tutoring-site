@@ -239,35 +239,42 @@ export default async function start(host, mode = 'plain', starModules = null) {
   let path = [], branchPts = [];
 
   // --- layout ---
-  let W = 1, H = 1, halfH = 1;
+  let W = 0, H = 0, halfH = 1;
   const footer = document.querySelector('.site-footer');
   const layout = () => {
-    W = Math.max(1, host.clientWidth); H = Math.max(1, host.clientHeight);
+    const nextW = Math.max(1, host.clientWidth);
+    const nextH = Math.max(1, host.clientHeight);
+    if (nextW === W && nextH === H) return;
+    W = nextW; H = nextH;
     renderer.setSize(W, H, false);
     camera.aspect = W / H;
     camera.updateProjectionMatrix();
     bgMat.uniforms.uAspect.value = W / H;
-    if (!withStar) return;
-    composer.setSize(W, H);
-    bloom.resolution.set(W / 2, H / 2);
-    const hh = Math.tan(MathUtils.degToRad(camera.fov / 2)) * camera.position.z, hw = hh * camera.aspect;
-    halfH = hh;
-    const tall = W / H < 0.95;
-    const toWorld = ([x, y]) => new Vector3(x * hw, y * hh, 0);
-    path = (tall ? PATH_TALL : PATH_WIDE).map(toWorld);
-    branchPts = (tall ? BRANCH_TALL : BRANCH_WIDE).map(([i, p]) => [i, toWorld(p)]);
-    starGroup.userData.base = tall ? 0.62 : W < 1100 ? 0.78 : 1;
-    nodes.forEach((n, i) => {
-      const p = i < path.length ? path[i] : branchPts[i - path.length]?.[1];
-      n.visible = Boolean(p) && i > 0;
-      if (p) n.position.copy(p);
-      n.scale.setScalar(i >= path.length ? 0.22 : 0.3);
-    });
-    branches.forEach((l, k) => {
-      const [i, p] = branchPts[k];
-      l.geometry.attributes.position.array.set([...path[i].toArray(), ...p.toArray()]);
-      l.geometry.attributes.position.needsUpdate = true;
-    });
+    if (withStar) {
+      composer.setSize(W, H);
+      bloom.resolution.set(W / 2, H / 2);
+      const hh = Math.tan(MathUtils.degToRad(camera.fov / 2)) * camera.position.z, hw = hh * camera.aspect;
+      halfH = hh;
+      const tall = W / H < 0.95;
+      const toWorld = ([x, y]) => new Vector3(x * hw, y * hh, 0);
+      path = (tall ? PATH_TALL : PATH_WIDE).map(toWorld);
+      branchPts = (tall ? BRANCH_TALL : BRANCH_WIDE).map(([i, p]) => [i, toWorld(p)]);
+      starGroup.userData.base = tall ? 0.62 : W < 1100 ? 0.78 : 1;
+      nodes.forEach((n, i) => {
+        const p = i < path.length ? path[i] : branchPts[i - path.length]?.[1];
+        n.visible = Boolean(p) && i > 0;
+        if (p) n.position.copy(p);
+        n.scale.setScalar(i >= path.length ? 0.22 : 0.3);
+      });
+      branches.forEach((l, k) => {
+        const [i, p] = branchPts[k];
+        l.geometry.attributes.position.array.set([...path[i].toArray(), ...p.toArray()]);
+        l.geometry.attributes.position.needsUpdate = true;
+      });
+      composer.render();
+    } else {
+      renderer.render(scene, camera);
+    }
   };
   layout();
   new ResizeObserver(layout).observe(host);

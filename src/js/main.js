@@ -15,12 +15,14 @@ onScroll();
 
 const setMenu = (open) => {
   if (!toggle) return;
+  if (open) window.dispatchEvent(new CustomEvent('spark:close-profile'));
   header.classList.toggle('menu-open', open);
   toggle.setAttribute('aria-expanded', String(open));
   toggle.querySelector('.sr-only').textContent = open ? 'Close menu' : 'Menu';
   document.body.style.overflow = open ? 'hidden' : '';
 };
 toggle?.addEventListener('click', () => setMenu(toggle.getAttribute('aria-expanded') !== 'true'));
+window.addEventListener('spark:close-menu', () => setMenu(false));
 nav?.addEventListener('click', (e) => { if (e.target.closest('a')) setMenu(false); });
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && toggle?.getAttribute('aria-expanded') === 'true') { setMenu(false); toggle.focus(); }
@@ -41,16 +43,15 @@ if ('IntersectionObserver' in window && !reduceMotion) {
 } else reveals.forEach((el) => el.classList.add('is-in'));
 
 /* ---------- night sky ---------- */
-// The WebGL sky (three.js, ~150 KB gzipped) loads only when it can run smoothly.
-// Otherwise the CSS gradient and static stars on .sky stay as they are.
+// The WebGL sky (three.js) runs on desktop/landscape screens only.
+// On phones and touch devices we keep the CSS gradient + stars so mobile scrolling never flashes.
 const sky = document.querySelector('[data-sky]');
 const webglOK = () => {
   try { return !!(window.WebGL2RenderingContext && document.createElement('canvas').getContext('webgl2')); } catch { return false; }
 };
 const skyMode = document.body.dataset.skyMode;
-// On phones the animated sky only runs on the home and booking pages; other pages keep the CSS sky.
-// The booking page also gets it on phones, for the gold glow that rises when a time is picked.
-const skyWanted = skyMode === 'star' || skyMode === 'book' || !matchMedia('(max-width: 760px)').matches;
+const isMobileOrTouch = matchMedia('(max-width: 900px)').matches || matchMedia('(pointer: coarse)').matches;
+const skyWanted = !isMobileOrTouch;
 if (sky && skyWanted && !reduceMotion && !navigator.connection?.saveData && webglOK()) {
   // on the home page, fetch the star's extra modules alongside the sky instead of after it
   const starModules = skyMode === 'star' ? Promise.all([
@@ -63,7 +64,7 @@ if (sky && skyWanted && !reduceMotion && !navigator.connection?.saveData && webg
   starModules?.catch(() => {});
   import('./_sky.js').then((m) => m.default(sky, skyMode, starModules)).catch(() => document.documentElement.classList.remove('sky-3d'));
 } else {
-  // the head script guessed the 3D sky would run; it won't, so bring back the static star
+  // CSS night sky + static star stay visible immediately with zero flash
   document.documentElement.classList.remove('sky-3d');
 }
 
