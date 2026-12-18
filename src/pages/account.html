@@ -227,11 +227,11 @@
       <div class="portal-card">
         <div class="admin-card-head">
           <div>
-            <h3>1-on-1 SAT Tutoring <span class="badge-soft" style="margin-left:6px;">$25 / hour · 1500+ Tutors</span></h3>
+            <h3>In-Person SAT Tutoring <span class="badge-soft" style="margin-left:6px;">$25 / hour · 1500+ Tutors</span></h3>
           </div>
-          <a class="btn btn-outline btn-sm" href="/sat">Full SAT Info &rarr;</a>
+          <a class="btn btn-outline btn-sm" href="/sat">SAT Info &rarr;</a>
         </div>
-        <p class="admin-help">Work one-on-one with Spark tutors who scored <strong>at least 1500</strong> on the SAT for Digital SAT Math, Reading &amp; Writing, and Desmos strategy — in person at a Howard County Library or online.</p>
+        <p class="admin-help">In-person, one-on-one SAT tutoring at a Howard County Library branch with Spark tutors who scored <strong>at least 1500</strong> — working directly on Math and Reading &amp; Writing questions.</p>
 
         <form id="portal-sat-form">
           <div class="portal-row">
@@ -260,11 +260,15 @@
           </div>
           <div class="portal-row" style="margin-top:12px;">
             <div>
-              <label for="psat-format">Format</label>
-              <select id="psat-format" required>
-                <option value="In-Person (Howard County Library)">In-Person (Howard County Library)</option>
-                <option value="Online (Zoom / Google Meet)">Online (Zoom / Google Meet)</option>
-                <option value="Either In-Person or Online">Either In-Person or Online</option>
+              <label for="psat-location">Preferred Library Branch</label>
+              <select id="psat-location" required>
+                <option value="Central Branch Library">Central Branch Library</option>
+                <option value="Miller Branch Library">Miller Branch Library</option>
+                <option value="East Columbia Branch Library">East Columbia Branch Library</option>
+                <option value="Elkridge Branch Library">Elkridge Branch Library</option>
+                <option value="Glenwood Branch Library">Glenwood Branch Library</option>
+                <option value="Savage Branch Library">Savage Branch Library</option>
+                <option value="Any Howard County Library">Any Howard County Library</option>
               </select>
             </div>
             <div>
@@ -287,11 +291,11 @@
             </div>
             <div>
               <label for="psat-notes">Topics / Notes <span class="opt">(optional)</span></label>
-              <input id="psat-notes" type="text" placeholder="e.g., Desmos math shortcuts, grammar rules">
+              <input id="psat-notes" type="text" placeholder="e.g., Algebra word problems, grammar rules">
             </div>
           </div>
           <div style="margin-top:16px;">
-            <button class="btn" type="submit">Request SAT Tutoring ($25/hr)</button>
+            <button class="btn" type="submit">Request In-Person SAT Tutoring ($25/hr)</button>
           </div>
         </form>
         <div id="portal-sat-status" class="msg" role="status" aria-live="polite"></div>

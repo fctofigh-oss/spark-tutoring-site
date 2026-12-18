@@ -2192,13 +2192,13 @@ function renderAdminPhotosList() {
   });
 }
 
-// ---------- SAT Tutoring ($25/hr · 1500+ Tutors) Portal & Admin Management ----------
+// ---------- SAT Tutoring ($25/hr · 1500+ Tutors · In-Person) Portal & Admin Management ----------
 $("portal-sat-form").onsubmit = async (e) => {
   e.preventDefault();
   const studentName = $("psat-student").value.trim();
   const grade = $("psat-grade").value;
   const focus = $("psat-focus").value;
-  const format = $("psat-format").value;
+  const location = $("psat-location").value;
   const duration = $("psat-duration").value;
   const availability = $("psat-availability").value.trim();
   const scores = $("psat-scores").value.trim();
@@ -2215,7 +2215,7 @@ $("portal-sat-form").onsubmit = async (e) => {
     studentName,
     grade,
     focus,
-    format,
+    location,
     duration,
     availability,
     scores,
@@ -2237,16 +2237,16 @@ $("portal-sat-form").onsubmit = async (e) => {
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({
         access_key: "167f9925-cca6-4550-ac68-442b981f05a0",
-        subject: `SAT Tutoring Request ($25/hr): ${studentName} (${focus})`,
+        subject: `In-Person SAT Tutoring Request ($25/hr): ${studentName} (${focus})`,
         from_name: entry.parentName,
         email: entry.parentEmail,
-        message: `Parent: ${entry.parentName} (${entry.parentEmail})\nStudent: ${studentName} (Grade ${grade})\nFocus: ${focus}\nFormat: ${format}\nLength: ${duration}\nAvailability: ${availability}${scores ? `\nScores: ${scores}` : ""}${notes ? `\nNotes: ${notes}` : ""}`
+        message: `Parent: ${entry.parentName} (${entry.parentEmail})\nStudent: ${studentName} (Grade ${grade})\nFocus: ${focus}\nLibrary Branch: ${location}\nLength: ${duration}\nAvailability: ${availability}${scores ? `\nScores: ${scores}` : ""}${notes ? `\nNotes: ${notes}` : ""}`
       })
     }).catch(() => {});
   }
 
   $("portal-sat-form").reset();
-  setMsg("portal-sat-status", `SAT tutoring request saved for ${studentName} (${duration})! We'll match you with a 1500+ tutor and email ${entry.parentEmail || "you"} to confirm.`);
+  setMsg("portal-sat-status", `In-person SAT tutoring request saved for ${studentName} at ${location} (${duration})! We'll match you with a 1500+ tutor and email ${entry.parentEmail || "you"} to confirm.`);
   renderMySatRequests();
   if (userProfile?.role === "admin") renderAdminSatRequests();
 };
@@ -2262,23 +2262,24 @@ function renderMySatRequests() {
   list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
   if (!list.length) {
-    container.innerHTML = "<p style='color:var(--muted);'>No SAT tutoring requests yet. Use the form above to request a 1-on-1 session ($25/hour, 1500+ tutors).</p>";
+    container.innerHTML = "<p style='color:var(--muted);'>No SAT tutoring requests yet. Use the form above to request an in-person 1-on-1 session ($25/hour, 1500+ tutors).</p>";
     return;
   }
 
   container.innerHTML = `
     <table>
-      <thead><tr><th>Student</th><th>Focus &amp; Format</th><th>Session</th><th>Availability</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Student</th><th>Focus &amp; Library</th><th>Session</th><th>Availability</th><th>Status</th><th></th></tr></thead>
       <tbody>
         ${list.map((r) => {
           const isConfirmed = r.status === "confirmed";
           const statusTag = isConfirmed
             ? `<span class="tag-signed-up">Confirmed</span>`
             : `<span class="tag-waitlist">Pending Match</span>`;
+          const locLabel = r.location || r.format || "Central Branch Library";
           return `
             <tr>
               <td><strong>${esc(r.studentName)}</strong> (Gr. ${esc(r.grade)})</td>
-              <td>${esc(r.focus)}<br><span style="font-size:12px;color:var(--muted);">${esc(r.format)}</span></td>
+              <td>${esc(r.focus)}<br><span style="font-size:12px;color:var(--muted);">${esc(locLabel)}</span></td>
               <td>${esc(r.duration || "1 hour ($25)")}</td>
               <td>${esc(r.availability)}${r.scores ? `<br><span style="font-size:12px;color:var(--muted);">${esc(r.scores)}</span>` : ""}</td>
               <td>${statusTag}</td>
@@ -2321,18 +2322,19 @@ function renderAdminSatRequests() {
 
   container.innerHTML = `
     <table>
-      <thead><tr><th>Parent</th><th>Student</th><th>Focus &amp; Format</th><th>Availability / Goals</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Parent</th><th>Student</th><th>Focus &amp; Library</th><th>Availability / Goals</th><th>Status</th><th></th></tr></thead>
       <tbody>
         ${list.map((r) => {
           const isConfirmed = r.status === "confirmed";
           const statusTag = isConfirmed
             ? `<span class="tag-signed-up">Confirmed</span>`
             : `<span class="tag-waitlist">Pending</span>`;
+          const locLabel = r.location || r.format || "Central Branch Library";
           return `
             <tr>
               <td><strong>${esc(r.parentName || "Parent")}</strong><br><span style="font-size:12px;color:var(--muted);">${esc(r.parentEmail || "")}</span></td>
               <td>${esc(r.studentName)} (Gr. ${esc(r.grade)})<br><span style="font-size:12px;color:var(--muted);">${esc(r.duration || "1 hour ($25)")}</span></td>
-              <td>${esc(r.focus)}<br><span style="font-size:12px;color:var(--muted);">${esc(r.format)}</span></td>
+              <td>${esc(r.focus)}<br><span style="font-size:12px;color:var(--muted);">${esc(locLabel)}</span></td>
               <td>${esc(r.availability)}${r.scores ? `<br><span style="font-size:12px;color:var(--muted);">${esc(r.scores)}</span>` : ""}${r.notes ? `<br><span style="font-size:12px;color:var(--muted);">${esc(r.notes)}</span>` : ""}</td>
               <td>${statusTag}</td>
               <td>
