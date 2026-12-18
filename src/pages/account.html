@@ -156,9 +156,10 @@
       <button id="logout-btn" class="btn btn-outline btn-sm" type="button">Log Out</button>
     </div>
 
-    <div class="portal-tabs dashboard-tabs" role="tablist" aria-label="Dashboard sections">
+    <div class="portal-tabs dashboard-tabs" role="tablist" aria-label="Dashboard sections" style="max-width:780px;">
       <button id="nav-book" class="active" type="button" role="tab" aria-selected="true">Weekly Sessions</button>
       <button id="nav-workshops" type="button" role="tab" aria-selected="false">Workshops<span id="workshops-count" class="tab-count hidden">0</span></button>
+      <button id="nav-sat" type="button" role="tab" aria-selected="false">SAT Tutoring</button>
       <button id="nav-mine" type="button" role="tab" aria-selected="false">My Bookings</button>
       <button id="nav-admin" class="hidden" type="button" role="tab" aria-selected="false">Admin Panel</button>
     </div>
@@ -221,6 +222,87 @@
       <div id="workshops-container" class="workshop-grid"></div>
     </div>
 
+    <!-- SAT TUTORING TAB -->
+    <div id="panel-sat" class="hidden">
+      <div class="portal-card">
+        <div class="admin-card-head">
+          <div>
+            <h3>1-on-1 SAT Tutoring <span class="badge-soft" style="margin-left:6px;">$25 / hour · 1500+ Tutors</span></h3>
+          </div>
+          <a class="btn btn-outline btn-sm" href="/sat">Full SAT Info &rarr;</a>
+        </div>
+        <p class="admin-help">Work one-on-one with Spark tutors who scored <strong>at least 1500</strong> on the SAT for Digital SAT Math, Reading &amp; Writing, and Desmos strategy — in person at a Howard County Library or online.</p>
+
+        <form id="portal-sat-form">
+          <div class="portal-row">
+            <div>
+              <label for="psat-student">Student Name</label>
+              <input id="psat-student" type="text" placeholder="e.g., Maya" required>
+            </div>
+            <div>
+              <label for="psat-grade">Grade</label>
+              <select id="psat-grade" required>
+                <option value="9">9th Grade</option>
+                <option value="10">10th Grade</option>
+                <option value="11" selected>11th Grade</option>
+                <option value="12">12th Grade</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label for="psat-focus">SAT Focus</label>
+              <select id="psat-focus" required>
+                <option value="Full SAT (Math + Reading & Writing)">Full SAT (Math + R&amp;W)</option>
+                <option value="SAT Math">SAT Math</option>
+                <option value="SAT Reading & Writing">SAT Reading &amp; Writing</option>
+              </select>
+            </div>
+          </div>
+          <div class="portal-row" style="margin-top:12px;">
+            <div>
+              <label for="psat-format">Format</label>
+              <select id="psat-format" required>
+                <option value="In-Person (Howard County Library)">In-Person (Howard County Library)</option>
+                <option value="Online (Zoom / Google Meet)">Online (Zoom / Google Meet)</option>
+                <option value="Either In-Person or Online">Either In-Person or Online</option>
+              </select>
+            </div>
+            <div>
+              <label for="psat-duration">Session Length</label>
+              <select id="psat-duration" required>
+                <option value="1 hour ($25)">1 hour ($25)</option>
+                <option value="1.5 hours ($37.50)">1.5 hours ($37.50)</option>
+                <option value="2 hours ($50)">2 hours ($50)</option>
+              </select>
+            </div>
+            <div>
+              <label for="psat-availability">Preferred Days &amp; Times</label>
+              <input id="psat-availability" type="text" placeholder="e.g., Weeknights 5 PM or Saturday" required>
+            </div>
+          </div>
+          <div class="portal-row" style="margin-top:12px;">
+            <div>
+              <label for="psat-scores">Current / Goal Score <span class="opt">(optional)</span></label>
+              <input id="psat-scores" type="text" placeholder="e.g., 1280 → 1480+">
+            </div>
+            <div>
+              <label for="psat-notes">Topics / Notes <span class="opt">(optional)</span></label>
+              <input id="psat-notes" type="text" placeholder="e.g., Desmos math shortcuts, grammar rules">
+            </div>
+          </div>
+          <div style="margin-top:16px;">
+            <button class="btn" type="submit">Request SAT Tutoring ($25/hr)</button>
+          </div>
+        </form>
+        <div id="portal-sat-status" class="msg" role="status" aria-live="polite"></div>
+      </div>
+
+      <div class="portal-card">
+        <h3>My SAT Tutoring Requests</h3>
+        <div id="my-sat-list" class="portal-table-wrap"></div>
+      </div>
+    </div>
+
     <!-- MY BOOKINGS TAB -->
     <div id="panel-mine" class="portal-card hidden">
       <h3>My Bookings</h3>
@@ -233,6 +315,7 @@
       <div class="admin-subtabs" role="tablist" aria-label="Admin sections">
         <button id="admin-tab-sessions" class="active" type="button" role="tab" aria-selected="true">Sessions</button>
         <button id="admin-tab-workshops" type="button" role="tab" aria-selected="false">Workshops<span id="admin-ws-count" class="tab-count hidden">0</span></button>
+        <button id="admin-tab-sat" type="button" role="tab" aria-selected="false">SAT Requests<span id="admin-sat-count" class="tab-count hidden">0</span></button>
         <button id="admin-tab-emails" type="button" role="tab" aria-selected="false">Mailing List &amp; Emails<span id="admin-emails-count" class="tab-count hidden">0</span></button>
         <button id="admin-tab-team" type="button" role="tab" aria-selected="false">Team<span id="admin-team-count" class="tab-count hidden">0</span></button>
         <button id="admin-tab-photos" type="button" role="tab" aria-selected="false">Photos<span id="admin-photos-count" class="tab-count hidden">0</span></button>
@@ -489,6 +572,19 @@
             <a class="btn btn-outline btn-sm" href="/photos">View Photos Page &rarr;</a>
           </div>
           <div id="admin-photos-list"></div>
+        </div>
+      </div>
+
+      <!-- ADMIN SUB-TAB 6: SAT TUTORING REQUESTS -->
+      <div id="admin-pane-sat" class="hidden">
+        <div class="portal-card">
+          <div class="admin-card-head">
+            <h3>SAT Tutoring Requests <span class="badge-soft" style="margin-left:6px;">$25 / hour · 1500+ Tutors</span></h3>
+            <a class="btn btn-outline btn-sm" href="/sat">View SAT Page &rarr;</a>
+          </div>
+          <p class="admin-help">Manage incoming 1-on-1 SAT tutoring requests submitted from the SAT Prep page or Portal. Mark requests as Confirmed once a 1500+ tutor is matched.</p>
+          <div id="admin-sat-status" class="msg" role="status" aria-live="polite"></div>
+          <div id="admin-sat-list" class="portal-table-wrap"></div>
         </div>
       </div>
     </div>

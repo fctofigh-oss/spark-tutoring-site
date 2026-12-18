@@ -1,0 +1,172 @@
+<!--{
+  "title": "SAT Tutoring",
+  "description": "One-on-one Digital SAT tutoring for $25/hour from Spark tutors who scored 1500+ on the SAT. Reading & Writing, Math, and Desmos strategy in Howard County or online.",
+  "nav": "sat",
+  "scripts": ["sat"]
+}-->
+<section class="page-hero">
+  <div class="container">
+    <p class="eyebrow">1500+ Scored Tutors · $25 / Hour</p>
+    <h1>1-on-1 SAT Tutoring</h1>
+    <p class="lead">Personalized Digital SAT prep in Reading &amp; Writing and Math, taught by high school tutors who scored <strong>1500 or higher</strong> on the SAT — for <strong>$25/hour</strong>.</p>
+    <div class="sat-pills" aria-label="SAT program highlights">
+      <span class="sat-pill"><strong>1500+</strong> Verified Tutor Scores</span>
+      <span class="sat-pill"><strong>$25 / hour</strong> · No Contracts</span>
+      <span class="sat-pill">Digital SAT &amp; Desmos Prep</span>
+      <span class="sat-pill">In-Person or Online</span>
+    </div>
+    <div class="actions" style="margin-top:24px;">
+      <a class="button button-gold" href="#request">Book SAT Tutoring</a>
+      <a class="button" href="/account#sat">Open in Portal</a>
+    </div>
+  </div>
+</section>
+
+<section class="section-tight">
+  <div class="container">
+    <div class="sat-grid reveal">
+      <article class="portal-card">
+        <span class="member-badge is-exec">Reading &amp; Writing</span>
+        <h3>Grammar, Logic &amp; Pacing</h3>
+        <p style="color:var(--text);margin:0;">Master Standard English Conventions, rhetorical synthesis, transitions, and evidence-based reading strategies built specifically for the adaptive Digital SAT.</p>
+      </article>
+      <article class="portal-card">
+        <span class="member-badge is-exec">SAT Math</span>
+        <h3>Algebra, Geometry &amp; Desmos</h3>
+        <p style="color:var(--text);margin:0;">Build speed and accuracy across algebra, advanced math, data analysis, and trigonometry — plus high-leverage Desmos graphing calculator shortcuts.</p>
+      </article>
+      <article class="portal-card">
+        <span class="member-badge is-exec">Score Strategy</span>
+        <h3>Practice Tests &amp; Error Logs</h3>
+        <p style="color:var(--text);margin:0;">Review official College Board Bluebook practice tests question by question, identify recurring mistake patterns, and focus study time where points grow fastest.</p>
+      </article>
+    </div>
+
+    <div class="sat-price-banner reveal" style="margin-top:32px;">
+      <div>
+        <p class="eyebrow" style="margin-bottom:6px;">Simple, Transparent Pricing</p>
+        <h2 style="font-size:clamp(26px,3.2vw,36px);margin:0 0 8px;">$25 per hour — 1-on-1 with a 1500+ tutor</h2>
+        <p style="color:var(--text);margin:0;max-width:680px;">Pay per session with zero long-term contracts or expensive prep bundles. Every tutor has a verified <strong>1500+ SAT score</strong>, and proceeds help fund Spark Tutoring’s free K–8 tutoring sessions and supplies across Howard County.</p>
+      </div>
+      <div class="sat-price-tag" aria-label="$25 per hour">
+        <strong>$25</strong>
+        <span>per hour</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="spark-rule" aria-hidden="true"><i></i></div>
+
+<section class="section" id="request">
+  <div class="container narrow">
+    <div class="portal-card auth-card reveal">
+      <p class="eyebrow">Request a 1-on-1 Session</p>
+      <h2 style="font-size:clamp(26px,3vw,34px);margin:0 0 8px;">Book SAT Tutoring</h2>
+      <p class="admin-help">Tell us your student’s goals and availability. We’ll match them with a 1500+ tutor and email you to confirm your first $25/hr session.</p>
+
+      <form id="sat-request-form">
+        <input type="hidden" name="access_key" value="167f9925-cca6-4550-ac68-442b981f05a0">
+        <input type="hidden" name="subject" value="New SAT Tutoring Request ($25/hr) — Spark Tutoring">
+        <input type="checkbox" name="botcheck" style="display:none;" tabindex="-1" autocomplete="off">
+
+        <div class="portal-row">
+          <div>
+            <label for="sat-parent">Parent / Guardian Name</label>
+            <input id="sat-parent" name="parentName" type="text" placeholder="e.g., Jordan Rivera" required>
+          </div>
+          <div>
+            <label for="sat-email">Email Address</label>
+            <input id="sat-email" name="email" type="email" placeholder="you@example.com" required>
+          </div>
+        </div>
+
+        <div class="portal-row" style="margin-top:14px;">
+          <div>
+            <label for="sat-student">Student Name</label>
+            <input id="sat-student" name="studentName" type="text" placeholder="e.g., Maya" required>
+          </div>
+          <div>
+            <label for="sat-grade">Grade</label>
+            <select id="sat-grade" name="grade" required>
+              <option value="9">9th Grade</option>
+              <option value="10">10th Grade</option>
+              <option value="11" selected>11th Grade</option>
+              <option value="12">12th Grade</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="portal-row" style="margin-top:14px;">
+          <div>
+            <label for="sat-focus">SAT Focus</label>
+            <select id="sat-focus" name="focus" required>
+              <option value="Full SAT (Math + Reading & Writing)">Full SAT (Math + Reading &amp; Writing)</option>
+              <option value="SAT Math">SAT Math</option>
+              <option value="SAT Reading & Writing">SAT Reading &amp; Writing</option>
+            </select>
+          </div>
+          <div>
+            <label for="sat-format">Preferred Format</label>
+            <select id="sat-format" name="format" required>
+              <option value="In-Person (Howard County Library)">In-Person (Howard County Library)</option>
+              <option value="Online (Zoom / Google Meet)">Online (Zoom / Google Meet)</option>
+              <option value="Either In-Person or Online">Either In-Person or Online</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="portal-row" style="margin-top:14px;">
+          <div>
+            <label for="sat-duration">Session Length</label>
+            <select id="sat-duration" name="duration" required>
+              <option value="1 hour ($25)">1 hour ($25)</option>
+              <option value="1.5 hours ($37.50)">1.5 hours ($37.50)</option>
+              <option value="2 hours ($50)">2 hours ($50)</option>
+            </select>
+          </div>
+          <div>
+            <label for="sat-availability">Preferred Days &amp; Times</label>
+            <input id="sat-availability" name="availability" type="text" placeholder="e.g., Weeknights after 5 PM or Saturday afternoon" required>
+          </div>
+        </div>
+
+        <div class="portal-row" style="margin-top:14px;">
+          <div>
+            <label for="sat-target-date">Target SAT Test Date <span class="opt">(optional)</span></label>
+            <input id="sat-target-date" name="targetDate" type="text" placeholder="e.g., March / May / August SAT">
+          </div>
+          <div>
+            <label for="sat-scores">Current / Goal Score <span class="opt">(optional)</span></label>
+            <input id="sat-scores" name="scores" type="text" placeholder="e.g., 1280 PSAT → 1480+ goal">
+          </div>
+        </div>
+
+        <div style="margin-top:14px;">
+          <label for="sat-notes">Anything else we should know? <span class="opt">(optional)</span></label>
+          <textarea id="sat-notes" name="notes" placeholder="Topics you want to focus on, recent practice test sections, or questions about scheduling."></textarea>
+        </div>
+
+        <div style="margin-top:18px;">
+          <button id="sat-submit-btn" class="btn btn-full" type="submit" style="margin-top:0;">Request SAT Tutoring ($25/hr)</button>
+        </div>
+        <div id="sat-form-status" class="msg" role="status" aria-live="polite"></div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section class="section-tight">
+  <div class="container narrow">
+    <div class="section-head reveal">
+      <h2 class="h2">SAT Tutoring FAQ</h2>
+    </div>
+    <div class="faq reveal">
+      <details><summary>Who are the SAT tutors?</summary><div><p>Every Spark SAT tutor is a high-achieving student tutor who scored <strong>at least 1500</strong> on the SAT and has experience breaking down tricky Reading, Writing, and Math problems clearly.</p></div></details>
+      <details><summary>How much does SAT tutoring cost?</summary><div><p>SAT tutoring is <strong>$25 per hour</strong> for one-on-one instruction. There are no upfront packages or subscriptions — you only pay for the sessions you book. (Our K–8 STEM+ Saturday tutoring remains 100% free.)</p></div></details>
+      <details><summary>Where do SAT sessions take place?</summary><div><p>Sessions can be held in person at a Howard County Library branch (such as Central Branch or Miller Branch) or online over Zoom / Google Meet.</p></div></details>
+      <details><summary>Can I manage my SAT requests in the portal?</summary><div><p>Yes! You can also submit and view your SAT tutoring requests inside the <a href="/account#sat">Account Portal</a>.</p></div></details>
+    </div>
+  </div>
+</section>

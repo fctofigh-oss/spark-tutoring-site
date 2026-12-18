@@ -69,7 +69,8 @@ const STORAGE_KEYS = {
   previewSessions: "spark_preview_sessions_v1",
   previewBookings: "spark_preview_bookings_v1",
   customTeam: "spark_custom_team",
-  customPhotos: "spark_custom_photos"
+  customPhotos: "spark_custom_photos",
+  satRequests: "spark_sat_requests"
 };
 
 const HOCO_LIBRARIES = [
@@ -99,6 +100,7 @@ let allSaturdays = [];
 let allWorkshops = [];
 let allTeamMembers = [];
 let allGalleryPhotos = [];
+let allSatRequests = [];
 let pendingBooking = null; // { mode: 'tutoring', date, time } | { mode: 'workshop', workshop }
 let latestMailingList = [];
 let activeEmailFilter = "all"; // 'all' | 'signed_up' | 'waitlist'
@@ -644,17 +646,19 @@ document.querySelectorAll("[data-toggle-password]").forEach((btn) => {
 
 // ---------- Dashboard tabs ----------
 function showTab(name) {
-  ["book", "workshops", "mine", "admin"].forEach((t) => {
+  ["book", "workshops", "sat", "mine", "admin"].forEach((t) => {
     const isActive = t === name;
     $("nav-" + t).classList.toggle("active", isActive);
     $("nav-" + t).setAttribute("aria-selected", String(isActive));
     $("panel-" + t).classList.toggle("hidden", !isActive);
   });
   if (name === "workshops") renderWorkshops();
+  if (name === "sat") renderMySatRequests();
   if (name === "mine") loadMyBookings();
   if (name === "admin") {
     loadAdminRoster();
     renderAdminWorkshops();
+    renderAdminSatRequests();
     loadAdminMailingList();
     renderAdminTeamList();
     renderAdminPhotosList();
@@ -662,13 +666,14 @@ function showTab(name) {
 }
 $("nav-book").onclick = () => showTab("book");
 $("nav-workshops").onclick = () => showTab("workshops");
+$("nav-sat").onclick = () => showTab("sat");
 $("nav-mine").onclick = () => showTab("mine");
 $("nav-admin").onclick = () => showTab("admin");
 $("view-workshops-btn").onclick = () => showTab("workshops");
 
-// Admin sub-tabs (Sessions, Workshops, Mailing List & Emails, Team, Photos)
+// Admin sub-tabs (Sessions, Workshops, SAT Requests, Mailing List & Emails, Team, Photos)
 function showAdminTab(name) {
-  ["sessions", "workshops", "emails", "team", "photos"].forEach((t) => {
+  ["sessions", "workshops", "sat", "emails", "team", "photos"].forEach((t) => {
     const isActive = t === name;
     $("admin-tab-" + t).classList.toggle("active", isActive);
     $("admin-tab-" + t).setAttribute("aria-selected", String(isActive));
@@ -676,12 +681,14 @@ function showAdminTab(name) {
   });
   if (name === "sessions") loadAdminRoster();
   if (name === "workshops") renderAdminWorkshops();
+  if (name === "sat") renderAdminSatRequests();
   if (name === "emails") loadAdminMailingList();
   if (name === "team") renderAdminTeamList();
   if (name === "photos") renderAdminPhotosList();
 }
 $("admin-tab-sessions").onclick = () => showAdminTab("sessions");
 $("admin-tab-workshops").onclick = () => showAdminTab("workshops");
+$("admin-tab-sat").onclick = () => showAdminTab("sat");
 $("admin-tab-emails").onclick = () => showAdminTab("emails");
 $("admin-tab-team").onclick = () => showAdminTab("team");
 $("admin-tab-photos").onclick = () => showAdminTab("photos");
@@ -741,7 +748,7 @@ $("back-to-preview-btn").onclick = () => enterPreviewDashboard(previewRole);
 
 function openRequestedHashTab() {
   const h = window.location.hash.replace(/^#/, "");
-  if (h === "book" || h === "workshops" || h === "mine") {
+  if (h === "book" || h === "workshops" || h === "sat" || h === "mine") {
     showTab(h);
   } else if (h === "admin" && userProfile?.role === "admin") {
     showTab("admin");
@@ -914,6 +921,7 @@ async function loadScheduleAndWorkshops() {
   const workshops = [];
   const remoteTeam = [];
   const remotePhotos = [];
+  const remoteSat = [];
   let loadedConfig = { ...DEFAULT_CONFIG };
 
   docs.forEach((data) => {
@@ -926,20 +934,25 @@ async function loadScheduleAndWorkshops() {
       remoteTeam.push(data);
     } else if (data.type === "gallery_photo" || id.startsWith("photo_")) {
       remotePhotos.push(data);
+    } else if (data.type === "sat_request" || id.startsWith("sat_")) {
+      remoteSat.push(data);
     } else if (data.date || /^\d{4}-\d{2}-\d{2}$/.test(id)) {
       const dateKey = data.date || id;
       sessionDocsByDate.set(dateKey, { ...data, date: dateKey });
     }
   });
 
-  // Sync Team & Gallery Photos with localStorage so /team and /photos stay instant & consistent
+  // Sync Team, Gallery Photos & SAT Requests with localStorage so /team, /photos, /sat and /account stay consistent
   const localTeam = readLS(STORAGE_KEYS.customTeam, []);
   const localPhotos = readLS(STORAGE_KEYS.customPhotos, []);
+  const localSat = readLS(STORAGE_KEYS.satRequests, []);
   allTeamMembers = previewMode ? localTeam : mergeById(remoteTeam, localTeam);
   allGalleryPhotos = previewMode ? localPhotos : mergeById(remotePhotos, localPhotos);
+  allSatRequests = previewMode ? localSat : mergeById(remoteSat, localSat);
   if (!previewMode) {
     writeLS(STORAGE_KEYS.customTeam, allTeamMembers);
     writeLS(STORAGE_KEYS.customPhotos, allGalleryPhotos);
+    writeLS(STORAGE_KEYS.satRequests, allSatRequests);
   }
 
   siteConfig = loadedConfig;
@@ -1001,9 +1014,11 @@ async function loadScheduleAndWorkshops() {
 
   await renderSlots();
   await renderWorkshops();
+  renderMySatRequests();
   if (userProfile?.role === "admin") {
     await loadAdminRoster();
     renderAdminWorkshops();
+    renderAdminSatRequests();
     await loadAdminMailingList();
     renderAdminTeamList();
     renderAdminPhotosList();
@@ -2173,6 +2188,194 @@ function renderAdminPhotosList() {
       }
       setMsg("admin-photo-status", "Photo removed from gallery.");
       renderAdminPhotosList();
+    };
+  });
+}
+
+// ---------- SAT Tutoring ($25/hr · 1500+ Tutors) Portal & Admin Management ----------
+$("portal-sat-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const studentName = $("psat-student").value.trim();
+  const grade = $("psat-grade").value;
+  const focus = $("psat-focus").value;
+  const format = $("psat-format").value;
+  const duration = $("psat-duration").value;
+  const availability = $("psat-availability").value.trim();
+  const scores = $("psat-scores").value.trim();
+  const notes = $("psat-notes").value.trim();
+  if (!studentName || !availability) return;
+
+  const id = `sat_${Date.now()}`;
+  const entry = {
+    id,
+    type: "sat_request",
+    userId: currentUser?.uid || "",
+    parentName: userProfile?.name || "Parent",
+    parentEmail: (currentUser?.email || "").toLowerCase(),
+    studentName,
+    grade,
+    focus,
+    format,
+    duration,
+    availability,
+    scores,
+    notes,
+    status: "pending",
+    createdAt: Date.now()
+  };
+
+  allSatRequests = [entry, ...allSatRequests];
+  writeLS(STORAGE_KEYS.satRequests, allSatRequests);
+  if (!previewMode && db) {
+    try { await dbSetSessionDoc(id, entry, false); } catch { /* local fallback kept */ }
+  }
+
+  // Send non-blocking Web3Forms notification in live mode
+  if (!previewMode) {
+    fetch("https://api.web3forms.com/submit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        access_key: "167f9925-cca6-4550-ac68-442b981f05a0",
+        subject: `SAT Tutoring Request ($25/hr): ${studentName} (${focus})`,
+        from_name: entry.parentName,
+        email: entry.parentEmail,
+        message: `Parent: ${entry.parentName} (${entry.parentEmail})\nStudent: ${studentName} (Grade ${grade})\nFocus: ${focus}\nFormat: ${format}\nLength: ${duration}\nAvailability: ${availability}${scores ? `\nScores: ${scores}` : ""}${notes ? `\nNotes: ${notes}` : ""}`
+      })
+    }).catch(() => {});
+  }
+
+  $("portal-sat-form").reset();
+  setMsg("portal-sat-status", `SAT tutoring request saved for ${studentName} (${duration})! We'll match you with a 1500+ tutor and email ${entry.parentEmail || "you"} to confirm.`);
+  renderMySatRequests();
+  if (userProfile?.role === "admin") renderAdminSatRequests();
+};
+
+function renderMySatRequests() {
+  const container = $("my-sat-list");
+  if (!container) return;
+  const myEmail = (currentUser?.email || "").toLowerCase();
+  const list = allSatRequests.filter((r) =>
+    (currentUser?.uid && r.userId === currentUser.uid) ||
+    (myEmail && (r.parentEmail || "").toLowerCase() === myEmail)
+  );
+  list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+  if (!list.length) {
+    container.innerHTML = "<p style='color:var(--muted);'>No SAT tutoring requests yet. Use the form above to request a 1-on-1 session ($25/hour, 1500+ tutors).</p>";
+    return;
+  }
+
+  container.innerHTML = `
+    <table>
+      <thead><tr><th>Student</th><th>Focus &amp; Format</th><th>Session</th><th>Availability</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        ${list.map((r) => {
+          const isConfirmed = r.status === "confirmed";
+          const statusTag = isConfirmed
+            ? `<span class="tag-signed-up">Confirmed</span>`
+            : `<span class="tag-waitlist">Pending Match</span>`;
+          return `
+            <tr>
+              <td><strong>${esc(r.studentName)}</strong> (Gr. ${esc(r.grade)})</td>
+              <td>${esc(r.focus)}<br><span style="font-size:12px;color:var(--muted);">${esc(r.format)}</span></td>
+              <td>${esc(r.duration || "1 hour ($25)")}</td>
+              <td>${esc(r.availability)}${r.scores ? `<br><span style="font-size:12px;color:var(--muted);">${esc(r.scores)}</span>` : ""}</td>
+              <td>${statusTag}</td>
+              <td><button class="btn btn-danger btn-sm" type="button" data-sat-cancel="${esc(r.id)}">Cancel</button></td>
+            </tr>
+          `;
+        }).join("")}
+      </tbody>
+    </table>
+  `;
+  container.querySelectorAll("[data-sat-cancel]").forEach((btn) => {
+    btn.onclick = async () => {
+      if (!confirm("Cancel this SAT tutoring request?")) return;
+      const id = btn.dataset.satCancel;
+      allSatRequests = allSatRequests.filter((r) => r.id !== id);
+      writeLS(STORAGE_KEYS.satRequests, allSatRequests);
+      if (!previewMode && db) {
+        try { await dbDeleteSessionDoc(id); } catch { /* ignore */ }
+      }
+      renderMySatRequests();
+      if (userProfile?.role === "admin") renderAdminSatRequests();
+    };
+  });
+}
+
+function renderAdminSatRequests() {
+  const countEl = $("admin-sat-count");
+  if (countEl) {
+    countEl.textContent = String(allSatRequests.length);
+    countEl.classList.toggle("hidden", allSatRequests.length === 0);
+  }
+  const container = $("admin-sat-list");
+  if (!container) return;
+
+  const list = [...allSatRequests].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  if (!list.length) {
+    container.innerHTML = "<p style='color:var(--muted);'>No SAT tutoring requests yet. Requests submitted on /sat or the Portal SAT tab will appear here.</p>";
+    return;
+  }
+
+  container.innerHTML = `
+    <table>
+      <thead><tr><th>Parent</th><th>Student</th><th>Focus &amp; Format</th><th>Availability / Goals</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        ${list.map((r) => {
+          const isConfirmed = r.status === "confirmed";
+          const statusTag = isConfirmed
+            ? `<span class="tag-signed-up">Confirmed</span>`
+            : `<span class="tag-waitlist">Pending</span>`;
+          return `
+            <tr>
+              <td><strong>${esc(r.parentName || "Parent")}</strong><br><span style="font-size:12px;color:var(--muted);">${esc(r.parentEmail || "")}</span></td>
+              <td>${esc(r.studentName)} (Gr. ${esc(r.grade)})<br><span style="font-size:12px;color:var(--muted);">${esc(r.duration || "1 hour ($25)")}</span></td>
+              <td>${esc(r.focus)}<br><span style="font-size:12px;color:var(--muted);">${esc(r.format)}</span></td>
+              <td>${esc(r.availability)}${r.scores ? `<br><span style="font-size:12px;color:var(--muted);">${esc(r.scores)}</span>` : ""}${r.notes ? `<br><span style="font-size:12px;color:var(--muted);">${esc(r.notes)}</span>` : ""}</td>
+              <td>${statusTag}</td>
+              <td>
+                <div class="inline-actions">
+                  <button class="btn btn-outline btn-sm" type="button" data-sat-toggle="${esc(r.id)}">${isConfirmed ? "Set Pending" : "Confirm"}</button>
+                  <button class="btn btn-danger btn-sm" type="button" data-sat-del="${esc(r.id)}">Remove</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join("")}
+      </tbody>
+    </table>
+  `;
+
+  container.querySelectorAll("[data-sat-toggle]").forEach((btn) => {
+    btn.onclick = async () => {
+      const id = btn.dataset.satToggle;
+      const target = allSatRequests.find((r) => r.id === id);
+      if (!target) return;
+      target.status = target.status === "confirmed" ? "pending" : "confirmed";
+      writeLS(STORAGE_KEYS.satRequests, allSatRequests);
+      if (!previewMode && db) {
+        try { await dbSetSessionDoc(id, { status: target.status }, true); } catch { /* ignore */ }
+      }
+      setMsg("admin-sat-status", `Updated ${target.studentName}'s SAT request to ${target.status === "confirmed" ? "Confirmed" : "Pending"}.`);
+      renderAdminSatRequests();
+      renderMySatRequests();
+    };
+  });
+
+  container.querySelectorAll("[data-sat-del]").forEach((btn) => {
+    btn.onclick = async () => {
+      if (!confirm("Remove this SAT tutoring request?")) return;
+      const id = btn.dataset.satDel;
+      allSatRequests = allSatRequests.filter((r) => r.id !== id);
+      writeLS(STORAGE_KEYS.satRequests, allSatRequests);
+      if (!previewMode && db) {
+        try { await dbDeleteSessionDoc(id); } catch { /* ignore */ }
+      }
+      setMsg("admin-sat-status", "SAT request removed.");
+      renderAdminSatRequests();
+      renderMySatRequests();
     };
   });
 }

@@ -26,6 +26,7 @@ const JSONLD = `<script type="application/ld+json">${JSON.stringify({
 }).replace(/</g, '\\u003c')}</script>`;
 const NAV = [
   ['home', '/', 'About'],
+  ['sat', '/sat', 'SAT Prep'],
   ['team', '/team', 'Team'],
   ['photos', '/photos', 'Photos'],
   ['donate', '/donate', 'Donate'],
