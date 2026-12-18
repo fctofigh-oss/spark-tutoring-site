@@ -64,7 +64,7 @@ const TIME_SLOTS = [
 ];
 const MAX_PER_DAY = 3;
 const WEEKLY_WEEKS_AHEAD = 8;
-const CONFIG_DOC_ID = "__config__";
+const CONFIG_DOC_ID = "site_config";
 
 const STORAGE_KEYS = {
   previewSessions: "spark_preview_sessions_v1",
