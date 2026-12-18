@@ -617,7 +617,7 @@ document.querySelectorAll("[data-switch-tab]").forEach((btn) => {
   btn.addEventListener("click", () => setAuthMode(btn.dataset.switchTab));
 });
 
-// If already on /account, clicking the header CTA switches to Sign Up (or opens dashboard in preview)
+// If already on /account, clicking the header CTA switches to Sign Up (when logged out) or Weekly Sessions (when signed in)
 document.querySelectorAll(".header-cta, .nav-cta-mobile").forEach((link) => {
   link.addEventListener("click", (e) => {
     if (window.location.pathname.replace(/\/+$/, "") === "/account" || window.location.pathname.endsWith("/account.html")) {
@@ -625,6 +625,8 @@ document.querySelectorAll(".header-cta, .nav-cta-mobile").forEach((link) => {
       if (!$("auth-view").classList.contains("hidden")) {
         setAuthMode("signup");
         $("signup-name")?.focus();
+      } else {
+        showTab("book");
       }
     }
   });

@@ -63,6 +63,7 @@ export function renderPortalHeader(user) {
   if (!user) {
     if (cta) {
       cta.hidden = false;
+      cta.classList.remove('is-sessions');
       cta.textContent = 'Sign Up / Login';
       cta.setAttribute('href', '/account');
     }
@@ -73,11 +74,16 @@ export function renderPortalHeader(user) {
     return;
   }
 
-  // Signed in: keep mobile CTA pointing to portal, hide desktop CTA pill in favor of the profile avatar menu
-  if (cta) cta.hidden = true;
+  // Signed in: show "Your Sessions" button in the header right beside the profile avatar icon
+  if (cta) {
+    cta.hidden = false;
+    cta.classList.add('is-sessions');
+    cta.textContent = 'Your Sessions';
+    cta.setAttribute('href', '/account#book');
+  }
   if (mobileCta) {
-    mobileCta.textContent = 'Open My Portal';
-    mobileCta.setAttribute('href', '/account');
+    mobileCta.textContent = 'Your Sessions';
+    mobileCta.setAttribute('href', '/account#book');
   }
 
   const isAdmin = user.role === 'admin';
@@ -98,7 +104,7 @@ export function renderPortalHeader(user) {
           <small>${esc(user.email || (user.preview ? 'Preview Mode' : ''))}</small>
         </div>
       </div>
-      <a role="menuitem" href="/account#book" data-portal-tab="book">My Portal · Weekly Sessions</a>
+      <a role="menuitem" href="/account#book" data-portal-tab="book">Your Sessions · Weekly</a>
       <a role="menuitem" href="/account#workshops" data-portal-tab="workshops">Workshops</a>
       <a role="menuitem" href="/account#sat" data-portal-tab="sat">SAT Tutoring ($25/hr)</a>
       <a role="menuitem" href="/account#mine" data-portal-tab="mine">My Bookings</a>
