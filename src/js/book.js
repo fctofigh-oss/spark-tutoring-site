@@ -278,6 +278,13 @@ function buildWeekendCandidate(date, isMain) {
   };
 }
 
+function weeklyDayLabel(ymd) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
+  if (!m) return 'Every Saturday';
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.getDay() === 0 ? 'Every Sunday' : 'Every Saturday';
+}
+
 function renderWeekendDaySwitch() {
   const openDays = weekendDays.filter((d) => !d.closed);
   let bar = $('[data-day-switch]');
@@ -295,7 +302,7 @@ function renderWeekendDaySwitch() {
   }
   bar.innerHTML = openDays.map((d) => `
     <button type="button" class="day-switch-btn${d.date === currentDate ? ' is-active' : ''}" data-pick-day="${d.date}" aria-pressed="${d.date === currentDate}">
-      ${fmtDay(d.date)}
+      ${weeklyDayLabel(d.date)}
     </button>
   `).join('');
   bar.querySelectorAll('[data-pick-day]').forEach((btn) => {
@@ -406,7 +413,7 @@ function renderMyBookings() {
   box.hidden = false;
   box.className = 'saved-bookings';
   box.innerHTML = `<p>Your bookings: ${upcoming.map((b) =>
-    `<a href="/booking?t=${encodeURIComponent(b.token)}">${escapeHtml(b.childName)} · ${fmtDay(b.sessionDate, true)}</a>`
+    `<a href="/booking?t=${encodeURIComponent(b.token)}">${escapeHtml(b.childName)} · ${weeklyDayLabel(b.sessionDate)}</a>`
   ).join(' · ')}</p>${calendarButton(upcoming)}`;
 }
 
@@ -786,12 +793,13 @@ form.addEventListener('submit', async (e) => {
 function showSuccess(b) {
   const rs = ranges(b.slots);
   const timeText = rs.map((r) => `${r.from}–${r.to} PM`).join(', ');
-  $('[data-success-title]').textContent = `See you ${fmtDay(b.sessionDate)}, ${firstName(b.childName)}!`;
-  $('[data-success-body]').textContent = `Your spot is reserved for ${fmtDay(b.sessionDate)} (${timeText}). Bring homework, worksheets, or questions.`;
+  const dayLabel = weeklyDayLabel(b.sessionDate);
+  $('[data-success-title]').textContent = `You’re booked, ${firstName(b.childName)}!`;
+  $('[data-success-body]').textContent = `Your weekly spot is reserved for ${dayLabel} (${timeText}). Bring homework, worksheets, or questions.`;
 
   $('[data-ticket]').innerHTML = `
     <div><dt>Student</dt><dd>${escapeHtml(b.childName)} · Grade ${escapeHtml(b.grade)}</dd></div>
-    <div><dt>Schedule</dt><dd>${fmtDay(b.sessionDate)}</dd></div>
+    <div><dt>Schedule</dt><dd>${dayLabel}</dd></div>
     <div><dt>Time</dt><dd>${escapeHtml(timeText)}</dd></div>
     <div><dt>Subject</dt><dd>${escapeHtml(b.subject)}${b.topic ? ` · ${escapeHtml(b.topic)}` : ''}</dd></div>
     <div><dt>Location</dt><dd>${escapeHtml(b.location)}</dd></div>
@@ -915,7 +923,7 @@ async function loadDate(date, { preserveSelected = false } = {}) {
 
   currentSession = { sat, slots };
   $('[data-session-card]').hidden = false;
-  $('[data-when]').textContent = fmtDay(sat.date);
+  $('[data-when]').textContent = weeklyDayLabel(sat.date);
   const locLine = formatLocationLine(sat.location, siteConfig);
   const whereEl = $('[data-where]');
   if (whereEl) whereEl.textContent = locLine.split('·')[0].trim();
@@ -994,7 +1002,7 @@ cancelForm?.addEventListener('submit', async (e) => {
       cancelStatus.textContent = 'More than one family booked under that name. Please enter the email you booked with instead.';
     } else if (!matches.length) {
       cancelStatus.dataset.state = 'error';
-      cancelStatus.innerHTML = `No booking found under that name or email for ${fmtDay(currentDate)}. Need help? Email <a href="mailto:Fctofigh@gmail.com">Fctofigh@gmail.com</a>.`;
+      cancelStatus.innerHTML = `No weekly booking found under that name or email. Need help? Email <a href="mailto:Fctofigh@gmail.com">Fctofigh@gmail.com</a>.`;
     } else {
       // only say "cancelled" if the live booking was really removed
       const live = matches.filter((m) => !String(m.id).startsWith('local_'));
@@ -1033,8 +1041,8 @@ cancelForm?.addEventListener('submit', async (e) => {
       forgetSession(currentDate);
       cancelStatus.dataset.state = 'success';
       cancelStatus.textContent = matches.length > 1
-        ? `Done. ${matches.length} booked blocks for ${fmtDay(currentDate)} were cancelled.`
-        : `Done. Your booking for ${fmtDay(currentDate)} was cancelled.`;
+        ? `Done. ${matches.length} weekly booked blocks were cancelled.`
+        : `Done. Your weekly booking was cancelled.`;
       cancelForm.reset();
       await loadDate(currentDate);
     }
