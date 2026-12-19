@@ -1,0 +1,101 @@
+<!--{
+  "title": "Become a Tutor",
+  "description": "Apply to volunteer as a Spark Tutoring student tutor in Howard County, MD. Earn volunteer hours helping K–8 students with math, science, coding, and STEM+.",
+  "nav": "apply",
+  "scripts": ["apply"]
+}-->
+<section class="page-hero">
+  <div class="container">
+    <h1>Become a Spark tutor.</h1>
+    <p class="lead">Join Howard County high schoolers volunteering every Saturday (1–5 PM) to help K–8 students build confidence in math, science, coding, and English.</p>
+  </div>
+</section>
+
+<section class="section-tight">
+  <div class="container">
+    <div class="contact-page-grid">
+      <div class="panel contact-form-panel reveal">
+        <h2>Tutor sign-up form</h2>
+        <p>Fill out your info below — we’ll review your application and follow up by email with shift details.</p>
+
+        <form id="tutor-apply-form" class="contact-form">
+          <div class="field">
+            <label class="label" for="ta-name">Full name</label>
+            <input class="input" id="ta-name" name="name" autocomplete="name" maxlength="120" placeholder="Your full name" required>
+          </div>
+          <div class="field">
+            <label class="label" for="ta-email">Email address</label>
+            <input class="input" id="ta-email" type="email" name="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required>
+          </div>
+          <div class="field">
+            <label class="label" for="ta-phone">Phone number <span class="opt">(optional)</span></label>
+            <input class="input" id="ta-phone" type="tel" name="phone" autocomplete="tel" maxlength="40" placeholder="410-555-0123">
+          </div>
+          <div class="field">
+            <label class="label" for="ta-school">School</label>
+            <input class="input" id="ta-school" name="school" maxlength="120" placeholder="e.g., River Hill High School" required>
+          </div>
+          <div class="field">
+            <label class="label" for="ta-grade">Grade</label>
+            <select class="select" id="ta-grade" name="grade" required>
+              <option value="">Select grade</option>
+              <option>9th Grade</option>
+              <option>10th Grade</option>
+              <option>11th Grade</option>
+              <option>12th Grade</option>
+              <option>College / Alumni</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="label">Subjects you can tutor</label>
+            <div style="display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:6px;">
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;"><input type="checkbox" name="subjects" value="Math" checked> Math</label>
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;"><input type="checkbox" name="subjects" value="Science"> Science</label>
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;"><input type="checkbox" name="subjects" value="Coding / CS"> Coding / CS</label>
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;"><input type="checkbox" name="subjects" value="Engineering"> Engineering</label>
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;"><input type="checkbox" name="subjects" value="English & Writing"> English &amp; Writing</label>
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;"><input type="checkbox" name="subjects" value="SAT Tutoring (1500+)"> SAT Tutoring (1500+)</label>
+            </div>
+          </div>
+          <div class="field">
+            <label class="label" for="ta-shift">Preferred Saturday shift</label>
+            <select class="select" id="ta-shift" name="shift" required>
+              <option value="Either (1–3 PM or 3–5 PM)">Either shift (1–3 PM or 3–5 PM)</option>
+              <option value="1:00–3:00 PM">1:00–3:00 PM</option>
+              <option value="3:00–5:00 PM">3:00–5:00 PM</option>
+              <option value="Full day (1–5 PM)">Full day (1:00–5:00 PM)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="label" for="ta-sat">SAT score <span class="opt">(optional — only if applying for SAT tutoring)</span></label>
+            <input class="input" id="ta-sat" name="satScore" maxlength="30" placeholder="e.g., 1540 (790 Math / 750 R&amp;W)">
+          </div>
+          <div class="field">
+            <label class="label" for="ta-notes">Why do you want to tutor? <span class="opt">(optional)</span></label>
+            <textarea class="textarea" id="ta-notes" name="notes" rows="4" maxlength="2000" placeholder="Share any tutoring experience, favorite subjects, or availability notes…"></textarea>
+          </div>
+          <div>
+            <button id="ta-submit" class="button button-gold" type="submit">Submit Tutor Application</button>
+          </div>
+          <p id="ta-status" class="contact-form-status" role="status" aria-live="polite" tabindex="-1"></p>
+        </form>
+      </div>
+
+      <div class="contact-guidance reveal" style="--d:.08s">
+        <article>
+          <h2>What tutors do</h2>
+          <p>Work one-on-one with K–8 students in 30-minute blocks at the Central Branch Library. You’ll help with homework, math contests, coding, science, or reading — no formal teaching experience required.</p>
+        </article>
+        <article>
+          <h2>Volunteer hours &amp; leadership</h2>
+          <p>Every shift counts toward volunteer/SSL hours and shows up on the Spark Tutor Leaderboard. Active tutors can also step up as Shift MODs or Workshop Hosts.</p>
+        </article>
+        <dl class="facts contact-facts">
+          <div><dt>Schedule</dt><dd>Saturdays · 1–3 PM or 3–5 PM</dd></div>
+          <div><dt>Location</dt><dd>Central Branch Library, Columbia, MD</dd></div>
+          <div><dt>Questions</dt><dd><a href="mailto:Fctofigh@gmail.com">Fctofigh@gmail.com</a></dd></div>
+        </dl>
+      </div>
+    </div>
+  </div>
+</section>

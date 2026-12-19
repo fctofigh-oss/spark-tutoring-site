@@ -3,6 +3,7 @@ import { setPortalUser } from './_portal-header.js';
 import { getA11yPrefs, saveA11yPrefs, resetA11yPrefs } from './_a11y.js';
 import { BUILTIN_TEAM, resolveTeamList } from './_team-defaults.js';
 import { SEED_SESSION_LOGS, LEGACY_TUTOR_HOURS } from './_seed-logs.js';
+import { sendAutoEmail, getEmailBotStatus } from './_email.js';
 
 // Toggle this flag to true only when previewing the dashboard without Firebase Auth
 const PAUSE_AUTH_FOR_PREVIEW = false;
@@ -832,8 +833,14 @@ function showAdminTab(name, { scroll = true } = {}) {
   if (name === "logs") renderAdminSessionLogs({ prefillIfEmpty: true });
   if (name === "roles") loadAdminRoles();
   if (name === "sat") renderAdminSatRequests();
-  if (name === "emails") loadAdminMailingList();
-  if (name === "team") renderAdminTeamList();
+  if (name === "emails") {
+    loadAdminMailingList();
+    refreshEmailBotBadge();
+  }
+  if (name === "team") {
+    renderAdminTeamList();
+    loadTutorApplications();
+  }
   if (name === "photos") renderAdminPhotosList();
   if (scroll) keepMenuInPlace();
 }
@@ -4138,6 +4145,133 @@ if ($("admin-workshop-form")) {
   };
 }
 
+// ---------- Resend Email Bot & Parent Migration Broadcast (Executive) ----------
+async function refreshEmailBotBadge() {
+  const el = $("email-bot-badge");
+  if (!el) return;
+  const st = await getEmailBotStatus();
+  if (st?.configured) {
+    el.textContent = `Resend active · sending from ${st.from || "Spark Tutoring"}`;
+  } else {
+    el.textContent = "Resend API key not added yet — add RESEND_API_KEY in Cloudflare Workers → Settings → Variables and Secrets to activate automatic emails.";
+  }
+}
+
+function fillBroadcastRecipients(statusFilter = "all") {
+  const emails = (latestMailingList || [])
+    .filter((entry) => statusFilter === "all" || entry.status === statusFilter)
+    .map((entry) => entry.email)
+    .filter(Boolean);
+  if ($("bc-recipients")) $("bc-recipients").value = emails.join(", ");
+  setMsg("admin-bc-status", emails.length
+    ? `Filled ${emails.length} email${emails.length === 1 ? "" : "s"} from ${statusFilter === "all" ? "the full mailing list" : statusFilter.replace("_", " ")}.`
+    : "No emails found in that mailing list tab yet.");
+}
+if ($("bc-fill-all")) $("bc-fill-all").onclick = () => fillBroadcastRecipients("all");
+if ($("bc-fill-signed")) $("bc-fill-signed").onclick = () => fillBroadcastRecipients("signed_up");
+if ($("bc-fill-waitlist")) $("bc-fill-waitlist").onclick = () => fillBroadcastRecipients("waitlist");
+
+if ($("admin-broadcast-form")) {
+  $("admin-broadcast-form").onsubmit = async (e) => {
+    e.preventDefault();
+    if (!isExecutive()) return;
+    const raw = ($("bc-recipients")?.value || "").trim();
+    const recipients = Array.from(new Set(
+      raw.split(/[\s,;]+/).map((s) => s.trim().toLowerCase()).filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))
+    ));
+    if (!recipients.length) {
+      setMsg("admin-bc-status", "Please enter at least one valid email address.", true);
+      return;
+    }
+    const subject = ($("bc-subject")?.value || "").trim();
+    const ctaLabel = ($("bc-cta-label")?.value || "").trim();
+    const message = ($("bc-message")?.value || "").trim();
+    const btn = $("bc-send-btn");
+    btn.disabled = true;
+    btn.textContent = `Sending to ${recipients.length}…`;
+    try {
+      let sent = 0;
+      for (let i = 0; i < recipients.length; i += 50) {
+        const chunk = recipients.slice(i, i + 50);
+        const res = await sendAutoEmail("parent_invite", { recipients: chunk, subject, message, ctaLabel });
+        if (!res.ok) {
+          throw new Error(res.configured === false
+            ? "RESEND_API_KEY is not set in Cloudflare Workers Secrets yet."
+            : (res.error || "Resend could not send this batch."));
+        }
+        sent += res.sent || chunk.length;
+      }
+      setMsg("admin-bc-status", `Sent via Resend to ${sent} parent${sent === 1 ? "" : "s"}!`);
+    } catch (err) {
+      setMsg("admin-bc-status", err.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Send via Resend";
+    }
+  };
+}
+
+// ---------- Tutor Applications Review (from /apply) ----------
+async function loadTutorApplications() {
+  const box = $("admin-tapps-list");
+  if (!box || !isExecutive()) return;
+  let apps = [];
+  if (!previewMode && db) {
+    try {
+      apps = await dbGetBookingsByField("type", "tutor_application");
+    } catch { apps = []; }
+  }
+  apps.sort((a, b) => (b.submittedAt || 0) - (a.submittedAt || 0));
+  if (!apps.length) {
+    box.innerHTML = emptyNote("No tutor applications yet. Share sparktutoring.org/apply with prospective tutors!");
+    return;
+  }
+  box.innerHTML = `<ul class="dash-list">${apps.map((a) => {
+    const isApproved = a.status === "approved";
+    const tag = isApproved
+      ? `<span class="tag-signed-up">Approved</span>`
+      : `<span class="tag-waitlist">Pending</span>`;
+    const lines = [
+      [a.email, a.phone].filter(Boolean).join(" · "),
+      [a.school, a.grade, a.shift].filter(Boolean).join(" · "),
+      `Subjects: ${(a.subjects || []).join(", ") || "STEM+"}${a.satScore ? ` · SAT: ${a.satScore}` : ""}`,
+      a.notes || ""
+    ].filter(Boolean);
+    const actions = `<div class="inline-actions">
+      ${!isApproved ? `<button class="btn btn-sm" type="button" data-tapp-approve="${esc(a.id)}" data-tapp-email="${esc(a.email || "")}" data-tapp-name="${esc(a.name || "")}">Approve as Tutor</button>` : ""}
+      <button class="link-danger" type="button" data-tapp-del="${esc(a.id)}">Remove</button>
+    </div>`;
+    return listRow({ lead: avatar(a.name || a.email), title: a.name || a.email, tag, lines, actions });
+  }).join("")}</ul>`;
+
+  box.querySelectorAll("[data-tapp-approve]").forEach((btn) => {
+    btn.onclick = async () => {
+      const id = btn.dataset.tappApprove;
+      const email = (btn.dataset.tappEmail || "").trim().toLowerCase();
+      const name = btn.dataset.tappName || "";
+      btn.disabled = true;
+      btn.textContent = "Approving…";
+      try {
+        if (email) await saveRoleAssignment(email, "tutor", name);
+        if (!previewMode && db) await dbUpdateBooking(id, { status: "approved" });
+        setMsg("admin-tapps-status", `Approved ${name || email} and granted them the Tutor role!`);
+        loadTutorApplications();
+        renderAdminRolesList();
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = "Approve as Tutor";
+        setMsg("admin-tapps-status", "Could not approve: " + err.message, true);
+      }
+    };
+  });
+  box.querySelectorAll("[data-tapp-del]").forEach((btn) => confirmTwice(btn, "Tap again to remove", async () => {
+    const id = btn.dataset.tappDel;
+    if (!previewMode && db) await dbDeleteBooking(id);
+    setMsg("admin-tapps-status", "Application removed.");
+    loadTutorApplications();
+  }, removing("admin-tapps-status")));
+}
+
 // ---------- SAT Tutoring ($25/hr · 1500+ Tutors · In-Person) Portal & Admin Management ----------
 $("portal-sat-form").onsubmit = async (e) => {
   e.preventDefault();
@@ -4176,8 +4310,9 @@ $("portal-sat-form").onsubmit = async (e) => {
     try { await setDoc(doc(db, "bookings", id), { ...entry, createdAt: serverTimestamp() }); } catch { /* local fallback kept */ }
   }
 
-  // Send non-blocking Web3Forms notification in live mode
+  // Send non-blocking Resend + Web3Forms notification in live mode
   if (!previewMode) {
+    sendAutoEmail("sat_request", entry);
     fetch("https://api.web3forms.com/submit", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },

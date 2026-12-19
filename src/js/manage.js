@@ -1,5 +1,6 @@
 import { fmtDay } from './_session.js';
 import { ranges, calendarButton, savedBookings, forgetBooking, escapeHtml } from './_extras.js';
+import { sendAutoEmail } from './_email.js';
 
 const FIREBASE_VER = '13.5.1';
 const firebaseConfig = {
@@ -236,6 +237,13 @@ function render(b) {
       const nextLocal = readLocalGuestBookings().filter((item) => item.manageToken !== token);
       writeLocalGuestBookings(nextLocal);
       forgetBooking(token);
+      if (b.parentEmail) {
+        sendAutoEmail('booking_cancel', {
+          parentName: b.parentName,
+          parentEmail: b.parentEmail,
+          childName: b.childName,
+        });
+      }
       render({ ...b, status: 'cancelled', slots: [] });
     } catch {
       status.dataset.state = 'error';

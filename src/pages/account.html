@@ -650,9 +650,60 @@
           <div id="admin-add-email-status" class="msg" role="status" aria-live="polite"></div>
         </div>
       </section>
+
+      <section id="admin-email-broadcast" class="dash-band portal-card" aria-labelledby="h-broadcast">
+        <div class="dash-band-head">
+          <h2 id="h-broadcast">Migrate parents &amp; send emails (Resend)</h2>
+          <p id="email-bot-badge">Checking Resend email bot status…</p>
+          <div class="inline-actions">
+            <button id="bc-fill-all" class="btn btn-outline btn-sm" type="button">Fill all</button>
+            <button id="bc-fill-signed" class="btn btn-outline btn-sm" type="button">Fill signed up</button>
+            <button id="bc-fill-waitlist" class="btn btn-outline btn-sm" type="button">Fill waitlist</button>
+          </div>
+        </div>
+        <div class="dash-band-body">
+          <form id="admin-broadcast-form">
+            <label for="bc-recipients">Recipient emails <span class="opt">(paste comma or newline separated, up to 50 at once)</span></label>
+            <textarea id="bc-recipients" rows="3" placeholder="parent1@example.com, parent2@example.com" required></textarea>
+            <div class="portal-row" style="margin-top:12px;">
+              <div>
+                <label for="bc-subject">Email subject</label>
+                <input id="bc-subject" type="text" value="Spark Tutoring has moved to our new website!" required>
+              </div>
+              <div>
+                <label for="bc-cta-label">Button label</label>
+                <input id="bc-cta-label" type="text" value="Book Your Weekly Spot">
+              </div>
+            </div>
+            <div style="margin-top:12px;">
+              <label for="bc-message">Message</label>
+              <textarea id="bc-message" rows="5" required>Hi Spark Tutoring families!
+
+We’ve launched our new website at sparktutoring.org to make signing up for free K–8 STEM+ tutoring faster and easier.
+
+Sessions repeat every Saturday (1:00–5:00 PM at Central Branch Library), so you only need to book your weekly spot once — and you can manage or cancel anytime online.</textarea>
+            </div>
+            <div class="inline-actions" style="margin-top:14px;">
+              <button id="bc-send-btn" class="btn" type="submit">Send via Resend</button>
+            </div>
+          </form>
+          <div id="admin-bc-status" class="msg" role="status" aria-live="polite"></div>
+        </div>
+      </section>
       </div>
 
       <div id="admin-pane-team" class="hidden">
+      <section id="admin-tutor-apps" class="dash-band portal-card" aria-labelledby="h-tapps">
+        <div class="dash-band-head">
+          <h2 id="h-tapps">Tutor applications</h2>
+          <p>Students who applied on <a href="/apply">/apply</a> — approve to automatically grant them the Tutor role.</p>
+        </div>
+        <div class="dash-band-body">
+          <div id="admin-tapps-status" class="msg" role="status" aria-live="polite"></div>
+          <div id="admin-tapps-list"></div>
+        </div>
+      </section>
+
       <section id="admin-team" class="dash-band portal-card" aria-labelledby="h-team">
         <div class="dash-band-head">
           <h2 id="h-team">Team</h2>

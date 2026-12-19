@@ -1,6 +1,7 @@
 import { fmtDay } from './_session.js';
 import { ranges, minutesLabel, calendarButton, savedBookings, saveBooking, forgetSession, escapeHtml, firstName } from './_extras.js';
 import { setPortalUser } from './_portal-header.js';
+import { sendAutoEmail } from './_email.js';
 
 const FIREBASE_VER = '13.5.1';
 const firebaseConfig = {
@@ -457,13 +458,11 @@ function renderSlots() {
       b.addEventListener('click', () => toggleSlot(s.time));
       slotWrap.append(b);
     }
-    const past = slotHasStarted(currentSession.sat.date, s.time);
-    if (past) selected.delete(s.time);
     const full = s.remaining <= 0 && !selected.has(s.time);
-    b.disabled = full || past;
+    b.disabled = full;
     b.setAttribute('aria-pressed', String(selected.has(s.time)));
-    $('.slot-left', b).textContent = past ? 'Already started' : full ? 'Full' : `${s.remaining} ${s.remaining === 1 ? 'spot' : 'spots'} left`;
-    b.setAttribute('aria-label', `${s.start} to ${s.end} PM, ${past ? 'already started' : full ? 'full' : `${s.remaining} spot${s.remaining === 1 ? '' : 's'} left`}${selected.has(s.time) ? ', selected' : ''}`);
+    $('.slot-left', b).textContent = full ? 'Full' : `${s.remaining} ${s.remaining === 1 ? 'spot' : 'spots'} left`;
+    b.setAttribute('aria-label', `${s.start} to ${s.end} PM, ${full ? 'full' : `${s.remaining} spot${s.remaining === 1 ? '' : 's'} left`}${selected.has(s.time) ? ', selected' : ''}`);
   });
 
   if (totalRemaining === 0 && wlBox) {
@@ -632,7 +631,6 @@ form.addEventListener('submit', async (e) => {
     }
 
     for (const sMeta of chosenSlotMeta) {
-      if (slotHasStarted(d.sessionDate, sMeta.key)) throw new Error(`The ${sMeta.start}–${sMeta.end} PM block has already started. Please pick another time.`);
       const cap = Number(currentSession.sat.slotsCap?.[sMeta.label] ?? siteConfig.defaultCapacity ?? 4);
       const taken = activeBookings.filter((b) => b.time === sMeta.label).length;
       if (taken >= cap) {
@@ -715,6 +713,18 @@ form.addEventListener('submit', async (e) => {
         preview: false,
       });
     }
+
+    // Send automatic Resend confirmation email (non-blocking)
+    sendAutoEmail('booking_confirm', {
+      parentName: d.parentName,
+      parentEmail: d.parentEmail,
+      childName: d.childName,
+      grade: d.grade,
+      subject: d.subject,
+      timeText: chosenSlotMeta.map((s) => `${s.start}–${s.end} PM`).join(', '),
+      location: locationLine,
+      manageToken,
+    });
 
     // If guest booking couldn't write directly to Firestore yet, also notify Spark team via Web3Forms
     if (!savedToCloud) {
@@ -877,6 +887,7 @@ $('#bwl-submit')?.addEventListener('click', async (e) => {
       requestedDate: currentDate,
       createdAt: fbFs.serverTimestamp(),
     });
+    sendAutoEmail('waitlist_join', { name, email });
     status.dataset.state = 'success';
     status.textContent = 'You’re on the mailing list! We’ll email you as soon as spots open up.';
   } catch {

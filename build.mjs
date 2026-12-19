@@ -27,6 +27,7 @@ const JSONLD = `<script type="application/ld+json">${JSON.stringify({
 const NAV = [
   ['home', '/', 'About'],
   ['team', '/team', 'Team'],
+  ['apply', '/apply', 'Become a Tutor'],
   ['photos', '/photos', 'Photos'],
   ['donate', '/donate', 'Donate'],
   ['contact', '/contact', 'Contact'],
@@ -73,7 +74,7 @@ function renderPages(version) {
       .map((s) => `<script type="module" src="/js/${s}.js?v=${version}"></script>`).join('');
     const preloads = pageScripts
       .map((s) => `<link rel="modulepreload" href="/js/${s}.js?v=${version}">`).join('\n');
-    const usesFirebase = (meta.scripts || []).some((s) => ['account', 'book', 'manage', 'team', 'photos', 'sat'].includes(s));
+    const usesFirebase = (meta.scripts || []).some((s) => ['account', 'book', 'manage', 'team', 'photos', 'sat', 'apply'].includes(s));
     const preconnects = usesFirebase
       ? '<link rel="preconnect" href="https://www.gstatic.com" crossorigin>\n<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>'
       : '';
