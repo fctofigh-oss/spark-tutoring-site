@@ -960,12 +960,12 @@
         <section id="admin-log-board" class="dash-band portal-card" aria-labelledby="h-logboard">
           <div class="dash-band-head">
             <h2 id="h-logboard">Tutor leaderboard &amp; totals</h2>
-            <p>Ranked by total hours across student sessions and shift attendance.</p>
+            <p>Ranked by legacy hours plus shift attendance &amp; outreach (individual sessions are not added to tutor hours).</p>
             <div class="inline-actions">
               <div class="email-filter-tabs" role="group" aria-label="Leaderboard source">
-                <button id="lb-filter-all" class="active" type="button">All</button>
-                <button id="lb-filter-sessions" type="button">Sessions</button>
-                <button id="lb-filter-shifts" type="button">Shifts (SSL)</button>
+                <button id="lb-filter-all" class="active" type="button">All (Legacy + Shifts)</button>
+                <button id="lb-filter-shifts" type="button">New Shifts</button>
+                <button id="lb-filter-legacy" type="button">Legacy</button>
               </div>
               <button id="log-export-tutors-btn" class="btn btn-outline btn-sm" type="button">Export Tutor CSV</button>
             </div>

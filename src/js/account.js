@@ -2,7 +2,7 @@ import { calendarButton, forgetBooking } from "./_extras.js";
 import { setPortalUser } from './_portal-header.js';
 import { getA11yPrefs, saveA11yPrefs, resetA11yPrefs } from './_a11y.js';
 import { BUILTIN_TEAM, resolveTeamList } from './_team-defaults.js';
-import { SEED_SESSION_LOGS } from './_seed-logs.js';
+import { SEED_SESSION_LOGS, LEGACY_TUTOR_HOURS } from './_seed-logs.js';
 
 // Toggle this flag to true only when previewing the dashboard without Firebase Auth
 const PAUSE_AUTH_FOR_PREVIEW = false;
@@ -3098,14 +3098,14 @@ if ($("admin-shift-form")) {
 
 function setLeaderboardFilter(f) {
   activeLbFilter = f;
-  [["all", "lb-filter-all"], ["sessions", "lb-filter-sessions"], ["shifts", "lb-filter-shifts"]].forEach(([k, id]) => {
+  [["all", "lb-filter-all"], ["shifts", "lb-filter-shifts"], ["legacy", "lb-filter-legacy"]].forEach(([k, id]) => {
     $(id)?.classList.toggle("active", k === f);
   });
   renderAdminSessionLogs();
 }
 if ($("lb-filter-all")) $("lb-filter-all").onclick = () => setLeaderboardFilter("all");
-if ($("lb-filter-sessions")) $("lb-filter-sessions").onclick = () => setLeaderboardFilter("sessions");
 if ($("lb-filter-shifts")) $("lb-filter-shifts").onclick = () => setLeaderboardFilter("shifts");
+if ($("lb-filter-legacy")) $("lb-filter-legacy").onclick = () => setLeaderboardFilter("legacy");
 
 function setHistoryFilter(f) {
   activeHistFilter = f;
@@ -3126,42 +3126,65 @@ function computeTutorTotals(logs, filter = "all") {
     if (k) teamByKey.set(k, m);
   });
 
-  logs.forEach((log) => {
-    const isShift = log.type === "shift_log";
-    if (filter === "sessions" && isShift) return;
-    if (filter === "shifts" && !isShift) return;
-
-    (log.tutors || []).forEach((t) => {
-      const name = (t.name || "").trim();
-      const key = name.toLowerCase();
-      if (!key) return;
-      const hrs = Number(t.hours) || 0;
-      const cur = byTutor.get(key) || {
+  const getOrCreate = (rawName) => {
+    const name = String(rawName || "").trim();
+    const key = name.toLowerCase();
+    if (!key) return null;
+    if (!byTutor.has(key)) {
+      byTutor.set(key, {
         key,
         name: teamByKey.get(key)?.name || name,
         photo: teamByKey.get(key)?.photoDataUrl || "",
-        sessionHours: 0,
+        legacyHours: 0,
         sessionCount: 0,
         shiftHours: 0,
         shiftCount: 0,
         totalHours: 0,
         lastDate: ""
-      };
+      });
+    }
+    return byTutor.get(key);
+  };
+
+  // 1. Seed legacy baseline hours
+  LEGACY_TUTOR_HOURS.forEach((entry) => {
+    const cur = getOrCreate(entry.name);
+    if (!cur) return;
+    cur.legacyHours = Math.round((cur.legacyHours + (Number(entry.hours) || 0)) * 100) / 100;
+  });
+
+  // 2. Add new shift/outreach hours only (individual sessions are tracked for count, NOT added to tutor time)
+  logs.forEach((log) => {
+    const isShift = log.type === "shift_log";
+    (log.tutors || []).forEach((t) => {
+      const cur = getOrCreate(t.name);
+      if (!cur) return;
+      const hrs = Number(t.hours) || 0;
       if (isShift) {
         cur.shiftHours = Math.round((cur.shiftHours + hrs) * 100) / 100;
         cur.shiftCount += 1;
       } else {
         cur.sessionCount += toSessionBlocks(hrs, true);
-        cur.sessionHours = Math.round((cur.sessionCount / 2) * 100) / 100;
       }
-      cur.totalHours = Math.round((cur.sessionHours + cur.shiftHours) * 100) / 100;
       if (log.date && log.date > cur.lastDate) cur.lastDate = log.date;
-      byTutor.set(key, cur);
     });
   });
 
-  return Array.from(byTutor.values()).sort((a, b) =>
-    b.totalHours - a.totalHours || (b.sessionCount + b.shiftCount) - (a.sessionCount + a.shiftCount) || a.name.localeCompare(b.name)
+  const list = Array.from(byTutor.values()).map((cur) => {
+    const totalHours = filter === "shifts"
+      ? cur.shiftHours
+      : filter === "legacy"
+        ? cur.legacyHours
+        : Math.round((cur.legacyHours + cur.shiftHours) * 100) / 100;
+    return { ...cur, totalHours };
+  }).filter((cur) => {
+    if (filter === "shifts") return cur.shiftHours > 0;
+    if (filter === "legacy") return cur.legacyHours > 0;
+    return cur.totalHours > 0;
+  });
+
+  return list.sort((a, b) =>
+    b.totalHours - a.totalHours || b.shiftCount - a.shiftCount || b.sessionCount - a.sessionCount || a.name.localeCompare(b.name)
   );
 }
 
@@ -3216,8 +3239,8 @@ if ($("log-export-tutors-btn")) {
       return;
     }
     const rows = [
-      ["Rank", "Tutor", "Tutoring Session Hours", "30-Min Sessions", "Shift SSL Hours", "Shifts", "Total Combined Hours", "Last Active"],
-      ...totals.map((t, idx) => [idx + 1, t.name, t.sessionHours, t.sessionCount, t.shiftHours, t.shiftCount, t.totalHours, t.lastDate])
+      ["Rank", "Tutor", "Legacy Hours", "New Shift Hours", "Shifts", "Total Tutor Hours", "30-Min Sessions Assisted", "Last Active"],
+      ...totals.map((t, idx) => [idx + 1, t.name, t.legacyHours, t.shiftHours, t.shiftCount, t.totalHours, t.sessionCount, t.lastDate])
     ];
     downloadCsv(`spark-tutor-hours-${toYMD(new Date())}.csv`, rows);
     setMsg("admin-log-status", `Exported ${totals.length} tutor total${totals.length === 1 ? "" : "s"} to CSV.`);
@@ -3270,13 +3293,15 @@ function renderAdminSessionLogs({ prefillIfEmpty = false } = {}) {
   const shiftLogs = allSessionLogs.filter((l) => l.type === "shift_log");
   const totalThirtyMinSessions = countThirtyMinStudentSessions(allSessionLogs);
   const sessionHours = Math.round((totalThirtyMinSessions / 2) * 100) / 100;
+  const legacyHoursTotal = Math.round(LEGACY_TUTOR_HOURS.reduce((s, t) => s + (Number(t.hours) || 0), 0) * 100) / 100;
   const shiftHours = Math.round(shiftLogs.reduce((s, l) => s + (Number(l.totalHours) || 0), 0) * 100) / 100;
+  const combinedTutorHours = Math.round((legacyHoursTotal + shiftHours) * 100) / 100;
 
   if ($("log-stats")) {
     $("log-stats").innerHTML = [
       [fmtHours(sessionHours), "tutoring hrs"],
-      [fmtHours(shiftHours), "shift attendance hrs"],
       [totalThirtyMinSessions, totalThirtyMinSessions === 1 ? "30-min session" : "30-min sessions"],
+      [fmtHours(combinedTutorHours), "tutor hrs (legacy + shifts)"],
       [allTotals.length, allTotals.length === 1 ? "active tutor" : "active tutors"],
     ].map(([n, label]) => `<div><dt>${label}</dt><dd>${esc(String(n))}</dd></div>`).join("");
   }
@@ -3285,15 +3310,16 @@ function renderAdminSessionLogs({ prefillIfEmpty = false } = {}) {
   const boardEl = $("log-leaderboard");
   if (boardEl) {
     if (!filteredTotals.length) {
-      boardEl.innerHTML = emptyNote("No tutor hours logged for this filter yet. Submit a session or shift above.");
+      boardEl.innerHTML = emptyNote("No tutor hours logged for this filter yet.");
     } else {
       const topHours = Math.max(0.25, filteredTotals[0].totalHours);
       boardEl.innerHTML = `<ol class="log-leader-list">${filteredTotals.map((t, idx) => {
         const rank = idx + 1;
         const pct = Math.min(100, Math.round((t.totalHours / topHours) * 100));
         const parts = [];
-        if (t.sessionCount) parts.push(`${fmtSessionBlocks(t.sessionCount)} (${fmtHours(t.sessionHours)})`);
+        if (t.legacyHours) parts.push(`${fmtHours(t.legacyHours)} legacy`);
         if (t.shiftCount) parts.push(`${t.shiftCount} shift${t.shiftCount === 1 ? "" : "s"} (${fmtHours(t.shiftHours)})`);
+        if (t.sessionCount) parts.push(`${fmtSessionBlocks(t.sessionCount)} assisted`);
         if (t.lastDate) parts.push(`Last: ${formatDateLabel(t.lastDate)}`);
         const rankClass = rank === 1 ? " is-gold" : rank === 2 ? " is-silver" : rank === 3 ? " is-bronze" : "";
         return `

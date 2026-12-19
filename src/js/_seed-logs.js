@@ -1,3 +1,25 @@
+// Legacy tutor baseline hours from the prior timesheet (added to new shift/outreach hours on the leaderboard).
+// Note: "Nehemiah" (2 hrs) is merged into Nehemiah Shin (3 + 2 = 5 hrs); Jake Ryan and Andrew Ryan remain separate;
+// the 2-hr "[Unknown tutor on cropped sheet]" line is omitted until assigned.
+export const LEGACY_TUTOR_HOURS = [
+  { name: "Finn Tofigh", hours: 13 },
+  { name: "Avi Dhaliwal", hours: 9 },
+  { name: "Tej Dhaliwal", hours: 9 },
+  { name: "Somesh Ambarkar", hours: 5 },
+  { name: "Jakub Halasko", hours: 5 },
+  { name: "Nehemiah Shin", hours: 5 },
+  { name: "Avi O.", hours: 4 },
+  { name: "Sankarsh Velga", hours: 3.5 },
+  { name: "Jacob Lee", hours: 3 },
+  { name: "Reed Rimmer", hours: 2 },
+  { name: "Johnanathan Kim", hours: 2 },
+  { name: "Olivia Ahn", hours: 2 },
+  { name: "Jake Ryan", hours: 2 },
+  { name: "Andrew Ryan", hours: 2 },
+  { name: "Joel Park", hours: 1 },
+  { name: "Adil Ozturk", hours: 0.5 },
+];
+
 // Complete historical tutoring sessions (Sept 5 – Dec 13, 2026), shift attendance, and school outreach imported from Spark Tutoring's Google Sheet.
 export const SEED_SESSION_LOGS = [
   {
