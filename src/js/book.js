@@ -96,13 +96,17 @@ function parseYMD(ymd) {
   return dt;
 }
 
-function getClosestUpcomingSaturday(now = new Date()) {
+function getClosestUpcomingWeekday(targetDay = 6, now = new Date()) {
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const day = start.getDay();
-  let daysUntilSat = (6 - day + 7) % 7;
-  if (day === 6 && now.getHours() >= 17) daysUntilSat = 7;
-  start.setDate(start.getDate() + daysUntilSat);
+  let delta = (targetDay - day + 7) % 7;
+  if (day === targetDay && now.getHours() >= 17) delta = 7;
+  start.setDate(start.getDate() + delta);
   return toYMD(start);
+}
+
+function getClosestUpcomingSaturday(now = new Date()) {
+  return getClosestUpcomingWeekday(6, now);
 }
 
 function formatDateShort(ymd) {
@@ -255,19 +259,75 @@ function withTimeout(promise, ms = 4000) {
   ]);
 }
 
-function rebuildSaturday() {
-  currentDate = getClosestUpcomingSaturday();
-  const ov = sessionDocsByDate.get(currentDate);
+let weekendDays = [];
+
+function buildWeekendCandidate(date, isMain) {
+  const ov = sessionDocsByDate.get(date);
   const cap = Number(siteConfig.defaultCapacity) || 4;
   const defaultSlots = {};
   SLOTS_META.forEach((s) => { defaultSlots[s.label] = cap; });
-  thisSaturday = {
-    date: currentDate,
+  const closed = ov && typeof ov.closed === 'boolean' ? ov.closed : !isMain;
+  return {
+    date,
+    isMain,
     slotsCap: ov?.slots ? { ...defaultSlots, ...ov.slots } : defaultSlots,
     location: ov?.location || '',
-    closed: Boolean(ov?.closed),
+    closed,
     accessCode: /^\d{4}$/.test(ov?.accessCode || '') ? ov.accessCode : '',
   };
+}
+
+function renderWeekendDaySwitch() {
+  const openDays = weekendDays.filter((d) => !d.closed);
+  let bar = $('[data-day-switch]');
+  if (openDays.length <= 1) {
+    if (bar) bar.remove();
+    return;
+  }
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.className = 'day-switch';
+    bar.dataset.daySwitch = '';
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', 'Choose session day');
+    slotWrap?.parentElement?.insertBefore(bar, slotWrap);
+  }
+  bar.innerHTML = openDays.map((d) => `
+    <button type="button" class="day-switch-btn${d.date === currentDate ? ' is-active' : ''}" data-pick-day="${d.date}" aria-pressed="${d.date === currentDate}">
+      ${fmtDay(d.date)}
+    </button>
+  `).join('');
+  bar.querySelectorAll('[data-pick-day]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.pickDay;
+      if (!next || next === currentDate) return;
+      currentDate = next;
+      thisSaturday = weekendDays.find((d) => d.date === currentDate) || thisSaturday;
+      renderWeekendDaySwitch();
+      loadDate(currentDate);
+    });
+  });
+}
+
+function rebuildSaturday() {
+  const mainDay = Number(siteConfig.defaultDay) === 0 ? 0 : 6;
+  const satDate = getClosestUpcomingWeekday(6);
+  const sunDate = getClosestUpcomingWeekday(0);
+  const pair = [
+    buildWeekendCandidate(satDate, mainDay === 6),
+    buildWeekendCandidate(sunDate, mainDay === 0),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+  weekendDays = pair;
+
+  const openDays = pair.filter((d) => !d.closed);
+  const picked = openDays.find((d) => d.date === currentDate)
+    || openDays.find((d) => d.isMain)
+    || openDays[0]
+    || pair.find((d) => d.isMain)
+    || pair[0];
+  thisSaturday = picked;
+  currentDate = picked.date;
+  renderWeekendDaySwitch();
 }
 
 /** Loads the live schedule. Returns false when it can't be read, so nothing is offered on a guess. */
@@ -931,11 +991,30 @@ cancelForm?.addEventListener('submit', async (e) => {
         if (!(await withTimeout(initFirebase(), 4000)) || !db) throw new Error('offline');
         await withTimeout(Promise.all(live.map((m) => {
           const ref = fbFs.doc(db, 'bookings', m.id);
-          // an older every-week booking only skips this Saturday
+          // an older every-week booking only skips this session
           return m.recurring
             ? fbFs.setDoc(ref, { cancelledDates: [...(m.cancelledDates || []), currentDate] }, { merge: true })
             : fbFs.deleteDoc(ref);
         })), 6000);
+        const sample = live[0];
+        const email = (sample?.parentEmail || '').trim().toLowerCase();
+        if (email) {
+          try {
+            await fbFs.addDoc(fbFs.collection(db, 'bookings'), {
+              type: 'mailing_list',
+              status: 'cancelled',
+              parentName: sample.parentName || 'Parent',
+              parentEmail: email,
+              studentName: sample.studentName || '',
+              grade: sample.grade || '',
+              cancelledDate: currentDate,
+              cancelledTime: sample.time || '',
+              cancelledBy: 'parent',
+              cancelledAt: Date.now(),
+              createdAt: fbFs.serverTimestamp(),
+            });
+          } catch { /* non-blocking */ }
+        }
       }
       const matchIds = new Set(matches.map((m) => m.id));
       const localList = readLS(STORAGE_KEYS.localBookings, []).filter((b) => !matchIds.has(b.id));

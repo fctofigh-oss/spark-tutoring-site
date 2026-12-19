@@ -16,6 +16,14 @@ const esc = (str) => String(str ?? "")
   .replace(/"/g, "&quot;")
   .replace(/'/g, "&#39;");
 
+function formatPhotoDate(ymd) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd || "")) return "";
+  const [y, m, d] = ymd.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return "";
+  return dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
 function readLocalPhotos() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -37,14 +45,18 @@ function renderDynamicPhotos(photos) {
   const firstStatic = grid.firstElementChild;
   sorted.forEach((p) => {
     if (!p?.photoDataUrl) return;
+    const desc = (p.description || p.caption || "").trim();
+    const dateStr = formatPhotoDate(p.dateTaken);
+    const lightboxText = [desc, dateStr].filter(Boolean).join(" · ");
     const fig = document.createElement("figure");
-    fig.className = "gallery-item reveal is-in";
+    fig.className = "gallery-item reveal is-in" + (desc || dateStr ? " has-meta" : "");
     fig.dataset.dynamicPhoto = p.id || "";
     fig.innerHTML = `
       <button type="button" data-gallery>
-        <img src="${esc(p.photoDataUrl)}" alt="${esc(p.caption || "Spark Tutoring photo")}" loading="lazy">
+        <img src="${esc(p.photoDataUrl)}" alt="${esc(desc || (dateStr ? `Spark Tutoring photo from ${dateStr}` : "Spark Tutoring photo"))}" loading="lazy" decoding="async">
+        ${(desc || dateStr) ? `<span class="photo-meta">${dateStr ? `<span class="photo-date-tag">${esc(dateStr)}</span>` : ""}${desc ? `<span class="photo-desc-text">${esc(desc)}</span>` : ""}</span>` : ""}
       </button>
-      ${p.caption ? `<figcaption class="sr-only">${esc(p.caption)}</figcaption>` : ""}
+      ${lightboxText ? `<figcaption class="sr-only">${esc(lightboxText)}</figcaption>` : ""}
     `;
     grid.insertBefore(fig, firstStatic);
   });

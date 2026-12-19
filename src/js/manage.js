@@ -216,6 +216,22 @@ function render(b) {
         // only say "cancelled" if the live booking was really removed
         if (!ok || !db) throw new Error('offline');
         await Promise.all(live.map((id) => fbFs.deleteDoc(fbFs.doc(db, 'bookings', id))));
+        if (b.parentEmail) {
+          try {
+            await fbFs.addDoc(fbFs.collection(db, 'bookings'), {
+              type: 'mailing_list',
+              status: 'cancelled',
+              parentName: b.parentName || 'Parent',
+              parentEmail: b.parentEmail.trim().toLowerCase(),
+              studentName: b.childName || '',
+              grade: b.grade || '',
+              cancelledDate: b.sessionDate || '',
+              cancelledBy: 'parent',
+              cancelledAt: Date.now(),
+              createdAt: fbFs.serverTimestamp(),
+            });
+          } catch { /* non-blocking */ }
+        }
       }
       const nextLocal = readLocalGuestBookings().filter((item) => item.manageToken !== token);
       writeLocalGuestBookings(nextLocal);

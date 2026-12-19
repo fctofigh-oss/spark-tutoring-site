@@ -486,7 +486,7 @@
       <div id="admin-pane-sessions">
         <div class="board-top portal-card">
           <div class="board-pick">
-            <label for="admin-date-select">Saturday</label>
+            <label for="admin-date-select">Session day</label>
             <select id="admin-date-select"></select>
           </div>
           <div class="board-actions">
@@ -494,7 +494,7 @@
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 20h16"/></svg>
               <span>Download sign-in sheet</span>
             </button>
-            <button id="toggle-day-closed-btn" class="btn btn-danger" type="button">Close this Saturday</button>
+            <button id="toggle-day-closed-btn" class="btn btn-danger" type="button">Close this session</button>
           </div>
         </div>
         <div id="roster-status" class="msg" role="status" aria-live="polite"></div>
@@ -503,8 +503,8 @@
 
       <section id="admin-day" class="dash-band portal-card" aria-labelledby="h-day">
         <div class="dash-band-head">
-          <h2 id="h-day">Plan this Saturday</h2>
-          <p>Set the place, room notes and number of spots for the date picked above.</p>
+          <h2 id="h-day">Plan this session</h2>
+          <p>Set the place, room notes, and spots for the Saturday or Sunday picked above. Saturdays are open by default; pick any Sunday above to open it.</p>
         </div>
         <div class="dash-band-body">
 <form id="add-day-form">
@@ -516,6 +516,13 @@
               <div>
                 <label for="admin-cap">Spots per half hour</label>
                 <input id="admin-cap" type="number" min="1" max="30" value="4" required>
+              </div>
+              <div>
+                <label for="admin-default-day">Main tutoring day</label>
+                <select id="admin-default-day">
+                  <option value="6">Saturday (main)</option>
+                  <option value="0">Sunday</option>
+                </select>
               </div>
             </div>
             <div id="admin-day-preset-preview" class="location-preset-preview"></div>
@@ -543,7 +550,7 @@
             </div>
             <div class="portal-checkbox" style="margin-top:14px;">
               <input id="admin-apply-default" type="checkbox">
-              <label for="admin-apply-default">Use this place and spot count for every Saturday from now on</label>
+              <label for="admin-apply-default">Use this place, spot count, and main day for upcoming sessions</label>
             </div>
             <button class="btn" type="submit" style="margin-top:18px;">Save changes</button>
           </form>
@@ -601,7 +608,7 @@
       <section id="admin-mail" class="dash-band portal-card" aria-labelledby="h-mail">
         <div class="dash-band-head">
           <h2 id="h-mail">Mailing list</h2>
-          <p>Families move to Signed up when they book, and back to the waitlist when they cancel.</p>
+          <p>Families move to Signed up when they book, Cancelled when a booking is cancelled, and Waitlist when added to the waitlist.</p>
         </div>
         <div class="dash-band-body">
           <div class="board-top">
@@ -609,6 +616,7 @@
               <button id="email-tab-all" class="active" type="button">All <span id="email-count-all">(0)</span></button>
               <button id="email-tab-signed" type="button">Signed up <span id="email-count-signed">(0)</span></button>
               <button id="email-tab-waitlist" type="button">Waitlist <span id="email-count-waitlist">(0)</span></button>
+              <button id="email-tab-cancelled" type="button">Cancelled <span id="email-count-cancelled">(0)</span></button>
             </div>
             <button id="copy-waitlist-btn" class="btn btn-outline btn-sm" type="button">Copy emails</button>
           </div>
@@ -645,7 +653,7 @@
       <section id="admin-team" class="dash-band portal-card" aria-labelledby="h-team">
         <div class="dash-band-head">
           <h2 id="h-team">Team</h2>
-          <p>Tutors and executives added here show on the Team page.</p>
+          <p>Edit or remove any board member or tutor — changes update live on the Team page.</p>
           <a href="/team">Team page</a>
         </div>
         <div class="dash-band-body">
@@ -657,10 +665,11 @@
       <section id="admin-team-add" class="dash-band portal-card" aria-labelledby="h-teamadd">
         <div class="dash-band-head">
           <h2 id="h-teamadd">Add a person</h2>
-          <p>A photo helps families recognize them.</p>
+          <p id="tm-form-sub">A photo helps families recognize them.</p>
         </div>
         <div class="dash-band-body">
 <form id="admin-team-form">
+            <input id="tm-edit-id" type="hidden" value="">
             <div class="portal-row">
               <div>
                 <label for="tm-group">Category</label>
@@ -696,8 +705,9 @@
               <img id="tm-photo-preview-img" alt="Selected team member photo preview">
               <span id="tm-photo-preview-note"></span>
             </div>
-            <div style="margin-top:16px;">
-              <button class="btn" type="submit">Add Team Member</button>
+            <div class="inline-actions" style="margin-top:16px;">
+              <button id="tm-submit-btn" class="btn" type="submit">Add Team Member</button>
+              <button id="tm-cancel-edit-btn" class="btn btn-outline hidden" type="button">Cancel edit</button>
             </div>
           </form>
         </div>
@@ -720,10 +730,11 @@
       <section id="admin-photo-add" class="dash-band portal-card" aria-labelledby="h-photoadd">
         <div class="dash-band-head">
           <h2 id="h-photoadd">Add a photo</h2>
-          <p>Choose a file or paste a link.</p>
+          <p id="ph-form-sub">Choose a file or paste a link. Description and date taken are optional.</p>
         </div>
         <div class="dash-band-body">
 <form id="admin-photo-form">
+            <input id="ph-edit-id" type="hidden" value="">
             <div class="portal-row">
               <div class="file-input-wrap">
                 <label for="ph-file">Upload Photo</label>
@@ -738,12 +749,20 @@
               <img id="ph-photo-preview-img" alt="Selected gallery photo preview">
               <span id="ph-photo-preview-note"></span>
             </div>
-            <div style="margin-top:12px;">
-              <label for="ph-caption">Caption / Description</label>
-              <input id="ph-caption" type="text" placeholder="e.g., Students working on math and essay drafts at Central Branch Library" required>
+            <div class="portal-row" style="margin-top:12px; align-items:start;">
+              <div>
+                <label for="ph-caption">Description <span class="opt">(optional)</span></label>
+                <input id="ph-caption" type="text" placeholder="e.g., Students working on math and essay drafts at Central Branch Library">
+              </div>
+              <div>
+                <label for="ph-date">Date taken <span class="opt">(optional)</span></label>
+                <input id="ph-date" type="date">
+                <p id="ph-date-hint" class="admin-help" style="margin:6px 0 0; font-size:12.5px;"></p>
+              </div>
             </div>
-            <div style="margin-top:16px;">
-              <button class="btn" type="submit">Add Photo to Gallery</button>
+            <div class="inline-actions" style="margin-top:16px;">
+              <button id="ph-submit-btn" class="btn" type="submit">Add Photo to Gallery</button>
+              <button id="ph-cancel-edit-btn" class="btn btn-outline hidden" type="button">Cancel edit</button>
             </div>
           </form>
         </div>

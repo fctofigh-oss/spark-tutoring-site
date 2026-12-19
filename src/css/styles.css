@@ -689,6 +689,7 @@ fieldset.field > legend { padding: 0; }
 
 .tag-signed-up { display: inline-flex; align-items: center; padding: 3px 10px; font-size: 12px; font-weight: 700; border-radius: 999px; background: rgba(127, 224, 181, 0.16); color: #9ff0cb; border: 1px solid rgba(127, 224, 181, 0.4); }
 .tag-waitlist { display: inline-flex; align-items: center; padding: 3px 10px; font-size: 12px; font-weight: 700; border-radius: 999px; background: rgba(255, 192, 0, 0.16); color: var(--gold-2); border: 1px solid rgba(255, 214, 102, 0.4); }
+.tag-cancelled { display: inline-flex; align-items: center; padding: 3px 10px; font-size: 12px; font-weight: 700; border-radius: 999px; background: rgba(255, 107, 107, 0.16); color: #ffb3b3; border: 1px solid rgba(255, 120, 120, 0.4); }
 
 .location-preset-preview { margin-top: 10px; padding: 10px 14px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--line); font-size: 14px; color: var(--muted); }
 .location-preset-preview strong { color: var(--ink); }
@@ -1336,3 +1337,29 @@ html.a11y-underline-links a {
   .dash-row-main { flex-basis: 180px; }
   .dash-row-actions { margin-left: auto; }
 }
+
+/* Weekend day switcher on /book when both Saturday and Sunday are open */
+.day-switch { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+.day-switch-btn {
+  min-height: 40px; padding: 0 16px; border-radius: 999px;
+  border: 1px solid var(--line-2); background: rgba(255, 255, 255, 0.04);
+  color: var(--text); font: 600 14.5px/1.2 var(--font-body); cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+.day-switch-btn:hover { border-color: rgba(255, 214, 102, 0.55); color: var(--ink); }
+.day-switch-btn.is-active { background: rgba(255, 192, 0, 0.18); border-color: var(--gold); color: var(--gold-2); }
+
+/* Optional photo description & date taken overlay on /photos and admin tiles */
+.gallery-item.has-meta button { position: relative; }
+.photo-meta {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 28px 14px 12px;
+  background: linear-gradient(to top, rgba(4, 10, 28, 0.88), rgba(4, 10, 28, 0.45) 65%, transparent);
+  text-align: left; pointer-events: none;
+}
+.photo-date-tag {
+  display: inline-block; font-size: 11.5px; font-weight: 700;
+  letter-spacing: 0.05em; text-transform: uppercase; color: var(--gold-2);
+}
+.photo-desc-text { font-size: 13.5px; line-height: 1.35; color: var(--ink); }

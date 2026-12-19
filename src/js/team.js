@@ -1,3 +1,5 @@
+import { BUILTIN_TEAM, resolveTeamList } from './_team-defaults.js';
+
 const STORAGE_KEY = "spark_custom_team";
 const FIREBASE_VER = "13.5.1";
 const firebaseConfig = {
@@ -37,8 +39,9 @@ function buildMemberCard(m) {
   const article = document.createElement("article");
   article.className = "member reveal is-in";
   article.dataset.dynamicMember = m.id || "";
+  if (m.builtinId) article.id = m.builtinId;
   const mediaHtml = m.photoDataUrl
-    ? `<figure><img src="${esc(m.photoDataUrl)}" alt="${esc(m.name)}" loading="lazy"></figure>`
+    ? `<figure><img src="${esc(m.photoDataUrl)}" alt="${esc(m.name)}" loading="lazy" decoding="async"></figure>`
     : `<figure><div class="member-placeholder" aria-hidden="true">${esc(getInitials(m.name))}</div></figure>`;
   article.innerHTML = `
     ${mediaHtml}
@@ -50,19 +53,21 @@ function buildMemberCard(m) {
   return article;
 }
 
-function renderDynamicTeam(members) {
+function renderTeam(savedMembers) {
   const execGrid = document.getElementById("executives-grid");
   const tutorsGrid = document.getElementById("tutors-grid");
   const emptyNote = document.getElementById("tutors-empty-note");
   if (!execGrid || !tutorsGrid) return;
 
-  // Remove previously rendered dynamic cards so re-renders after Firestore merge stay clean
-  execGrid.querySelectorAll("[data-dynamic-member]").forEach((el) => el.remove());
-  tutorsGrid.innerHTML = "";
+  const resolved = resolveTeamList(savedMembers);
+  const execs = resolved.filter((m) => m.group === "executive")
+    .sort((a, b) => (a.order || 999) - (b.order || 999) || (a.createdAt || 0) - (b.createdAt || 0));
+  const tutors = resolved.filter((m) => m.group !== "executive")
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
-  const sorted = [...members].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-  const execs = sorted.filter((m) => m.group === "executive");
-  const tutors = sorted.filter((m) => m.group !== "executive");
+  // Replace grids cleanly so edited/deleted built-in executives reflect immediately
+  execGrid.innerHTML = "";
+  tutorsGrid.innerHTML = "";
 
   execs.forEach((m) => execGrid.appendChild(buildMemberCard(m)));
   tutors.forEach((m) => tutorsGrid.appendChild(buildMemberCard(m)));
@@ -90,10 +95,10 @@ async function fetchRemoteTeam() {
 }
 
 const localMembers = readLocalTeam();
-renderDynamicTeam(localMembers);
+if (localMembers.length) renderTeam(localMembers);
 
 fetchRemoteTeam().then((remoteMembers) => {
   if (remoteMembers === null) return;
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(remoteMembers)); } catch { /* ignore */ }
-  renderDynamicTeam(remoteMembers);
+  renderTeam(remoteMembers);
 });

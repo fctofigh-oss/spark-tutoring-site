@@ -1,6 +1,7 @@
 import { calendarButton, forgetBooking } from "./_extras.js";
 import { setPortalUser } from './_portal-header.js';
 import { getA11yPrefs, saveA11yPrefs, resetA11yPrefs } from './_a11y.js';
+import { BUILTIN_TEAM, resolveTeamList } from './_team-defaults.js';
 
 // Toggle this flag to true only when previewing the dashboard without Firebase Auth
 const PAUSE_AUTH_FOR_PREVIEW = false;
@@ -164,23 +165,41 @@ function isSaturdayYMD(ymd) {
   return Boolean(dt && dt.getDay() === 6);
 }
 
+function isWeekendYMD(ymd) {
+  const dt = parseYMD(ymd);
+  return Boolean(dt && (dt.getDay() === 6 || dt.getDay() === 0));
+}
+
+function dayNameYMD(ymd) {
+  const dt = parseYMD(ymd);
+  return dt?.getDay() === 0 ? "Sunday" : "Saturday";
+}
+
+function getDefaultDayOfWeek() {
+  return Number(siteConfig?.defaultDay) === 0 ? 0 : 6; // 6 = Saturday (main), 0 = Sunday
+}
+
 function formatDateLabel(ymd) {
   const dt = parseYMD(ymd);
   if (!dt) return ymd || "";
   return dt.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
 }
 
-// Detects the current day/time and finds the closest upcoming Saturday.
-// On Saturday before 5:00 PM (end of tutoring), returns today; at/after 5:00 PM, advances to next Saturday.
-function getClosestUpcomingSaturday(now = new Date()) {
+// Detects the current day/time and finds the closest upcoming Saturday (or target dayOfWeek: 6=Sat, 0=Sun).
+// On that day before 5:00 PM (end of tutoring), returns today; at/after 5:00 PM, advances to next week.
+function getClosestUpcomingWeekday(targetDay = 6, now = new Date()) {
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const day = start.getDay(); // 0 = Sun ... 6 = Sat
-  let daysUntilSat = (6 - day + 7) % 7;
-  if (day === 6 && now.getHours() >= 17) {
-    daysUntilSat = 7;
+  let delta = (targetDay - day + 7) % 7;
+  if (day === targetDay && now.getHours() >= 17) {
+    delta = 7;
   }
-  start.setDate(start.getDate() + daysUntilSat);
+  start.setDate(start.getDate() + delta);
   return start;
+}
+
+function getClosestUpcomingSaturday(now = new Date()) {
+  return getClosestUpcomingWeekday(6, now);
 }
 
 function getUpcomingSaturdays(count = WEEKLY_WEEKS_AHEAD) {
@@ -192,6 +211,22 @@ function getUpcomingSaturdays(count = WEEKLY_WEEKS_AHEAD) {
     list.push(toYMD(sat));
   }
   return list;
+}
+
+// Returns upcoming Saturdays AND Sundays chronologically for the next `count` weekends.
+function getUpcomingWeekendDates(count = WEEKLY_WEEKS_AHEAD) {
+  const satStart = getClosestUpcomingWeekday(6);
+  const sunStart = getClosestUpcomingWeekday(0);
+  const set = new Set();
+  for (let i = 0; i < count; i++) {
+    const sat = new Date(satStart);
+    sat.setDate(satStart.getDate() + i * 7);
+    set.add(toYMD(sat));
+    const sun = new Date(sunStart);
+    sun.setDate(sunStart.getDate() + i * 7);
+    set.add(toYMD(sun));
+  }
+  return Array.from(set).sort((a, b) => a.localeCompare(b));
 }
 
 // ---------- Storage abstraction (Preview localStorage <-> Live Firestore) ----------
@@ -1084,40 +1119,51 @@ async function loadSchedule() {
   siteConfig = loadedConfig;
   applyLocationUI();
 
-  // Auto-generate upcoming weekly Saturdays starting from the closest upcoming Saturday
-  // and strictly filter any overrides so ONLY Saturdays ever appear.
-  const upcomingWeekly = getUpcomingSaturdays(WEEKLY_WEEKS_AHEAD);
-  const closestSat = upcomingWeekly[0];
-  const dateSet = new Set(upcomingWeekly);
+  // Auto-generate upcoming Saturdays & Sundays; main day (Saturday by default, or Sunday if set) is open unless closed.
+  const mainDay = getDefaultDayOfWeek();
+  const upcomingWeekend = getUpcomingWeekendDates(WEEKLY_WEEKS_AHEAD);
+  const dateSet = new Set(upcomingWeekend);
   sessionDocsByDate.forEach((_, dateKey) => {
-    if (isSaturdayYMD(dateKey)) dateSet.add(dateKey);
+    if (isWeekendYMD(dateKey)) dateSet.add(dateKey);
   });
   const sortedDates = Array.from(dateSet).sort((a, b) => a.localeCompare(b));
 
   const today = toYMD(new Date());
   allSaturdays = sortedDates.map((date) => {
     const override = sessionDocsByDate.get(date);
+    const dt = parseYMD(date);
+    const isMain = dt ? dt.getDay() === mainDay : true;
     const cap = Number(siteConfig.defaultCapacity) || 4;
     const defaultSlots = {};
     TIME_SLOTS.forEach((t) => (defaultSlots[t] = cap));
+    const closed = override && typeof override.closed === "boolean"
+      ? override.closed
+      : !isMain;
     return {
       date,
       slots: override?.slots ? { ...defaultSlots, ...override.slots } : defaultSlots,
       location: override?.location || "",
-      closed: Boolean(override?.closed),
+      closed,
+      isMainDay: isMain,
       accessCode: /^\d{4}$/.test(override?.accessCode || "") ? override.accessCode : "",
       isCustom: Boolean(override)
     };
   });
 
+  const nextOpen = allSaturdays.find((s) => s.date >= today && !s.closed)?.date
+    || toYMD(getClosestUpcomingWeekday(mainDay));
+  if ($("admin-default-day")) $("admin-default-day").value = String(mainDay);
+
   const select = $("admin-date-select");
   const prevDate = select.value;
   select.innerHTML = allSaturdays.map((s) => {
-    const tag = s.date === closestSat ? (s.date === today ? " (today)" : " (next)") : "";
-    const note = s.closed ? ", closed" : getRequiredAccessCode(s) ? ", code needed" : "";
+    const tag = s.date === nextOpen ? (s.date === today ? " (today)" : " (next)") : "";
+    const note = s.closed
+      ? (s.isMainDay ? ", closed" : ", off")
+      : (!s.isMainDay ? ", open" : "") + (getRequiredAccessCode(s) ? ", code needed" : "");
     return `<option value="${esc(s.date)}">${esc(formatDateLabel(s.date))}${tag}${note}</option>`;
   }).join("");
-  select.value = allSaturdays.some((s) => s.date === prevDate) ? prevDate : closestSat;
+  select.value = allSaturdays.some((s) => s.date === prevDate) ? prevDate : nextOpen;
   loadAdminDayFormForDate(select.value);
 
   await loadMyBookings();
@@ -1272,6 +1318,42 @@ async function getActiveTutoringBookingsForDate(date) {
   return candidates.filter((b) => (b.type || "tutoring") === "tutoring" && b.status !== "cancelled" && isOn(b, date));
 }
 
+// Helper: record a cancelled parent email on the Cancelled mailing list (unless they still have another active booking)
+async function recordCancelledEmail({ parentEmail, parentName = "", studentName = "", grade = "", date = "", time = "", cancelledBy = "parent" } = {}) {
+  const email = (parentEmail || "").trim().toLowerCase();
+  if (!email) return;
+  try {
+    let existingDocs = [];
+    try {
+      const list = await dbGetBookingsByField("type", "mailing_list");
+      existingDocs = list.filter((d) => (d.parentEmail || "").trim().toLowerCase() === email);
+    } catch { existingDocs = []; }
+
+    const payload = {
+      status: "cancelled",
+      parentName: parentName || existingDocs[0]?.parentName || "Parent",
+      parentEmail: email,
+      studentName: studentName || existingDocs[0]?.studentName || "",
+      grade: grade || existingDocs[0]?.grade || "",
+      cancelledDate: date || "",
+      cancelledTime: time || "",
+      cancelledBy,
+      cancelledAt: Date.now()
+    };
+
+    if (existingDocs.length) {
+      await Promise.all(existingDocs.map((w) => dbUpdateBookingDoc(w.id, payload).catch(() => {})));
+    } else {
+      await dbAddBookingDoc({
+        type: "mailing_list",
+        userId: currentUser?.uid || "",
+        requestedDate: date || "",
+        ...payload
+      });
+    }
+  } catch { /* non-blocking */ }
+}
+
 // Helper: sync mailing_list status tag automatically when a user books or cancels
 async function syncWaitlistTagForEmail(rawEmail) {
   if (!rawEmail) return;
@@ -1294,15 +1376,15 @@ async function syncWaitlistTagForEmail(rawEmail) {
         if (b.recurring || !b.date || b.date >= today) hasActiveBooking = true;
       }
     });
-    const desiredStatus = hasActiveBooking ? "signed_up" : "waitlist";
     await Promise.all(waitlistDocs.map((w) => {
+      const desiredStatus = hasActiveBooking ? "signed_up" : (w.status === "cancelled" ? "cancelled" : "waitlist");
       if (w.status === desiredStatus) return Promise.resolve();
       return dbUpdateBookingDoc(w.id, { status: desiredStatus });
     }));
   } catch { /* non-blocking if user lacks collection-wide read */ }
 }
 
-// ---------- Overview: this Saturday's booking and past sessions ----------
+// ---------- Overview: upcoming weekend booking and past sessions ----------
 let myBookings = [];
 let bookingsFailed = false;
 
@@ -1311,8 +1393,13 @@ function longDate(ymd) {
   return dt ? dt.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) : ymd || "";
 }
 
-// A booking is for one Saturday. Older "every week" bookings only ever count up to the coming one.
-const thisSaturdayYMD = () => toYMD(getClosestUpcomingSaturday());
+// A booking is for one session day (Saturday by default, or Sunday when scheduled).
+const thisSaturdayYMD = () => {
+  const today = toYMD(new Date());
+  const nextOpen = allSaturdays.find((s) => s.date >= today && !s.closed);
+  if (nextOpen) return nextOpen.date;
+  return toYMD(getClosestUpcomingWeekday(getDefaultDayOfWeek()));
+};
 function isOn(b, date) {
   if (!b.recurring) return b.date === date;
   return (b.startDate || b.date || "") <= date && date <= thisSaturdayYMD() && !b.cancelledDates?.includes(date);
@@ -1331,7 +1418,7 @@ function toCalendar(b) {
   const i = TIME_SLOTS.indexOf(b.time);
   return {
     token: b.manageToken, childName: b.studentName || "Student", subject: b.subject, location: b.location,
-    startsAt: parseYMD(thisSaturdayYMD()).setHours(13, 0, 0, 0),
+    startsAt: parseYMD(b.date || thisSaturdayYMD()).setHours(13, 0, 0, 0),
     slots: i < 0 ? [] : [{ time: `${13 + Math.floor(i / 2)}:${i % 2 ? "30" : "00"}`, start, end }],
   };
 }
@@ -1370,7 +1457,7 @@ function renderOverview() {
 
   if (session?.closed) {
     box.innerHTML = `${stub}<div class="pass-body">
-      <h2>No tutoring this Saturday</h2>
+      <h2>No tutoring this ${esc(dayNameYMD(sat))}</h2>
       <p>${booked.length ? `The session on ${esc(longDate(sat))} isn’t running, so please don’t travel to the library for it.` : "Please check back next week."}</p>${rows}</div>`;
   } else if (booked.length) {
     box.innerHTML = `${stub}<div class="pass-body">
@@ -1391,7 +1478,16 @@ function renderOverview() {
     const gone = myBookings.find((b) => b.id === btn.dataset.cancel);
     await dbDeleteBookingDoc(btn.dataset.cancel);
     if (gone?.manageToken && !myBookings.some((b) => b !== gone && b.manageToken === gone.manageToken)) forgetBooking(gone.manageToken);
-    await syncWaitlistTagForEmail(currentUser.email);
+    await recordCancelledEmail({
+      parentEmail: gone?.parentEmail || currentUser.email,
+      parentName: gone?.parentName || userProfile?.name || "Parent",
+      studentName: gone?.studentName || "",
+      grade: gone?.grade || "",
+      date: gone?.date || sat,
+      time: gone?.time || "",
+      cancelledBy: "parent"
+    });
+    await syncWaitlistTagForEmail(gone?.parentEmail || currentUser.email);
     await loadMyBookings();
     setMsg("mine-status", "Booking cancelled. The spot is open for another student.");
     $("h-mine").focus({ preventScroll: true });
@@ -1424,15 +1520,16 @@ async function loadMyBookings() {
     : "";
 }
 
-// ---------- ADMIN: Customize a Specific Saturday ----------
+// ---------- ADMIN: Customize a Specific Saturday or Sunday ----------
 $("add-day-form").onsubmit = async (e) => {
   e.preventDefault();
   const date = $("admin-date-select").value;
-  if (!isSaturdayYMD(date)) {
-    setMsg("admin-status", "Please choose a Saturday.", true);
+  if (!isWeekendYMD(date)) {
+    setMsg("admin-status", "Please choose a Saturday or Sunday.", true);
     return;
   }
   const cap = parseInt($("admin-cap").value, 10) || siteConfig.defaultCapacity || 4;
+  const chosenDefaultDay = Number($("admin-default-day")?.value) === 0 ? 0 : 6;
   const presetVal = $("admin-day-loc-preset").value;
   const isCustom = presetVal === "custom";
   const presetLib = !isCustom ? findLibraryPreset(presetVal) : null;
@@ -1441,7 +1538,7 @@ $("add-day-form").onsubmit = async (e) => {
   const locationNotes = $("admin-day-notes").value.trim();
   const dayAccessCode = ($("admin-day-access-code")?.value || "").replace(/\D/g, "").slice(0, 4);
   if (dayAccessCode && !/^\d{4}$/.test(dayAccessCode)) {
-    setMsg("admin-status", "Saturday access code must be 4 digits (or leave it blank).", true);
+    setMsg("admin-status", "Session access code must be 4 digits (or leave it blank).", true);
     return;
   }
   const applyDefault = $("admin-apply-default").checked;
@@ -1470,28 +1567,32 @@ $("add-day-form").onsubmit = async (e) => {
       closed: false
     }, true);
 
-    if (applyDefault) {
-      await dbSetSessionDoc(CONFIG_DOC_ID, {
-        type: "config",
-        locationPreset: isCustom ? "custom" : presetVal,
-        locationName,
-        locationAddress,
-        locationNotes,
-        defaultCapacity: cap
-      }, true);
+    if (applyDefault || chosenDefaultDay !== getDefaultDayOfWeek()) {
+      const cfgPatch = { type: "config", defaultDay: chosenDefaultDay };
+      if (applyDefault) {
+        Object.assign(cfgPatch, {
+          locationPreset: isCustom ? "custom" : presetVal,
+          locationName,
+          locationAddress,
+          locationNotes,
+          defaultCapacity: cap
+        });
+      }
+      await dbSetSessionDoc(CONFIG_DOC_ID, cfgPatch, true);
     }
 
     $("admin-apply-default").checked = false;
     const codeNote = dayAccessCode ? ` · Locked with code ${dayAccessCode}` : "";
+    const mainLabel = chosenDefaultDay === 0 ? "Sunday" : "Saturday";
     setMsg("admin-status", applyDefault
-      ? `Saved ${formatDateLabel(date)} (${locationName}, ${cap} spots${codeNote}) and set as default for all upcoming Saturdays!`
+      ? `Saved ${formatDateLabel(date)} (${locationName}, ${cap} spots${codeNote}) and set ${mainLabel} as the main day!`
       : `Saved ${formatDateLabel(date)} (${locationName}, ${cap} spots per block${codeNote}).`
     );
     await loadSchedule();
   } catch (err) { setMsg("admin-status", err.message, true); }
 };
 
-// ADMIN: the board for the picked Saturday, time by time
+// ADMIN: the board for the picked session day, time by time
 const studentKey = (b) => `${(b.parentEmail || "").toLowerCase()}|${(b.studentName || "").trim().toLowerCase()}`;
 // "1:30 PM" -> "13:30"
 const to24h = (label) => label.replace(/^(\d+):(\d+) PM$/, (_, h, m) => `${(Number(h) % 12) + 12}:${m}`);
@@ -1501,15 +1602,16 @@ async function loadAdminRoster() {
   const sat = allSaturdays.find((s) => s.date === date);
   if (!sat) return;
 
+  const dayWord = dayNameYMD(date);
   const toggle = $("toggle-day-closed-btn");
-  toggle.textContent = sat.closed ? "Reopen this Saturday" : "Close this Saturday";
+  toggle.textContent = sat.closed ? `Open this ${dayWord}` : `Close this ${dayWord}`;
   toggle.className = sat.closed ? "btn btn-outline" : "btn btn-danger";
-  confirmTwice(toggle, sat.closed ? "Tap again to reopen" : "Tap again to close", async () => {
+  confirmTwice(toggle, sat.closed ? "Tap again to open" : "Tap again to close", async () => {
     await dbSetSessionDoc(date, { type: "session", date, closed: !sat.closed }, true);
     await loadSchedule();
-    setMsg("roster-status", sat.closed ? `${longDate(date)} is open for booking again.` : `${longDate(date)} is closed. Families can’t book it.`);
+    setMsg("roster-status", sat.closed ? `${longDate(date)} is open for booking.` : `${longDate(date)} is closed. Families can’t book it.`);
   }, { busy: "Saving…", status: "roster-status", failed: "That couldn’t be saved. Please try again." });
-  $("admin-day").classList.toggle("hidden", date < thisSaturdayYMD()); // past days can't be planned
+  $("admin-day").classList.toggle("hidden", date < toYMD(new Date())); // past days can't be planned
 
   let list;
   try {
@@ -1519,7 +1621,7 @@ async function loadAdminRoster() {
     $("admin-roster").innerHTML = emptyNote("The roster didn’t load. Refresh the page to try again.");
     return;
   }
-  if ($("admin-date-select").value !== date) return; // another Saturday was picked meanwhile
+  if ($("admin-date-select").value !== date) return; // another day was picked meanwhile
   list.sort((a, b) => byTime(a, b) || (a.studentName || "").localeCompare(b.studentName || ""));
 
   const cap = (t) => Number(sat.slots[t] || 0);
@@ -1552,9 +1654,20 @@ async function loadAdminRoster() {
   $("admin-roster").querySelectorAll("[data-del]").forEach((btn) => confirmTwice(btn, "Tap again to remove", async () => {
     const gone = list.find((b) => b.id === btn.dataset.del);
     await dbDeleteBookingDoc(btn.dataset.del);
+    if (gone?.parentEmail) {
+      await recordCancelledEmail({
+        parentEmail: gone.parentEmail,
+        parentName: gone.parentName || "Parent",
+        studentName: gone.studentName || "",
+        grade: gone.grade || "",
+        date: gone.date || date,
+        time: gone.time || "",
+        cancelledBy: "admin"
+      });
+    }
     await syncWaitlistTagForEmail(gone?.parentEmail);
     await Promise.all([loadAdminRoster(), loadMyBookings(), loadAdminMailingList()]);
-    setMsg("roster-status", `Removed ${gone?.studentName || "the booking"} from ${blockLabel(gone?.time)}.`);
+    setMsg("roster-status", `Removed ${gone?.studentName || "the booking"} from ${blockLabel(gone?.time)}. Email added to Cancelled list.`);
   }, removing("roster-status")));
 }
 $("admin-date-select").onchange = () => {
@@ -1604,20 +1717,21 @@ $("signin-sheet-btn").onclick = async () => {
   }
 };
 
-// ---------- ADMIN: Unified Mailing List (All, Signed Up, Waitlist) ----------
+// ---------- ADMIN: Unified Mailing List (All, Signed Up, Waitlist, Cancelled) ----------
 function setEmailFilter(filter) {
   activeEmailFilter = filter;
-  const map = { all: "email-tab-all", signed_up: "email-tab-signed", waitlist: "email-tab-waitlist" };
+  const map = { all: "email-tab-all", signed_up: "email-tab-signed", waitlist: "email-tab-waitlist", cancelled: "email-tab-cancelled" };
   Object.entries(map).forEach(([key, id]) => {
     const active = key === filter;
-    $(id).classList.toggle("active", active);
-    $(id).setAttribute("aria-selected", String(active));
+    $(id)?.classList.toggle("active", active);
+    $(id)?.setAttribute("aria-selected", String(active));
   });
   renderAdminMailingList();
 }
 $("email-tab-all").onclick = () => setEmailFilter("all");
 $("email-tab-signed").onclick = () => setEmailFilter("signed_up");
 $("email-tab-waitlist").onclick = () => setEmailFilter("waitlist");
+$("email-tab-cancelled").onclick = () => setEmailFilter("cancelled");
 
 async function loadAdminMailingList() {
   try {
@@ -1629,6 +1743,7 @@ async function loadAdminMailingList() {
     // Pass 1: active tutoring & workshop bookings -> automatically tagged "Signed Up"
     allBookings.forEach((b) => {
       if (b.type === "mailing_list" || b.type === "sat_request") return;
+      if (b.status === "cancelled") return;
       const email = (b.parentEmail || "").trim().toLowerCase();
       if (!email) return;
 
@@ -1658,7 +1773,7 @@ async function loadAdminMailingList() {
       contacts.set(email, entry);
     });
 
-    // Pass 2: waitlist / mailing_list docs -> "Waitlist" unless they have an active booking
+    // Pass 2: waitlist / cancelled mailing_list docs -> "Cancelled" or "Waitlist" unless they have an active booking
     allBookings.forEach((w) => {
       if (w.type !== "mailing_list") return;
       const email = (w.parentEmail || "").trim().toLowerCase();
@@ -1667,37 +1782,50 @@ async function loadAdminMailingList() {
       const existing = contacts.get(email);
       if (existing) {
         existing.waitlistDocIds.push(w.id);
-        if (w.status !== "signed_up") {
+        if (existing.status === "signed_up" && w.status !== "signed_up") {
           statusSyncPromises.push(dbUpdateBookingDoc(w.id, { status: "signed_up" }).catch(() => {}));
+        } else if (existing.status === "waitlist" && w.status === "cancelled") {
+          existing.status = "cancelled";
+          if (w.cancelledDate) existing.details.unshift(`Cancelled ${formatDateLabel(w.cancelledDate)}`);
         }
       } else {
+        const isCancelled = w.status === "cancelled";
+        const detail = isCancelled
+          ? (w.cancelledDate
+            ? `Cancelled ${formatDateLabel(w.cancelledDate)}${w.cancelledTime ? ` · ${w.cancelledTime}` : ""}${w.cancelledBy === "admin" ? " (by admin)" : ""}`
+            : "Booking cancelled")
+          : (w.requestedDate ? `Waitlisted for ${formatDateLabel(w.requestedDate)}` : "Added to waitlist");
         const entry = {
           email,
           parentName: w.parentName || "Parent",
-          status: "waitlist",
+          status: isCancelled ? "cancelled" : "waitlist",
           students: new Set(w.studentName ? [`${w.studentName}${w.grade ? ` (Gr. ${w.grade})` : ""}`] : []),
-          details: [w.requestedDate ? `Waitlisted for ${formatDateLabel(w.requestedDate)}` : "Added to waitlist"],
+          details: [detail],
           waitlistDocIds: [w.id]
         };
         contacts.set(email, entry);
-        if (w.status !== "waitlist") {
-          statusSyncPromises.push(dbUpdateBookingDoc(w.id, { status: "waitlist" }).catch(() => {}));
+        const desired = isCancelled ? "cancelled" : "waitlist";
+        if (w.status !== desired) {
+          statusSyncPromises.push(dbUpdateBookingDoc(w.id, { status: desired }).catch(() => {}));
         }
       }
     });
 
     if (statusSyncPromises.length) Promise.all(statusSyncPromises);
 
+    const statusOrder = { signed_up: 0, waitlist: 1, cancelled: 2 };
     latestMailingList = Array.from(contacts.values()).sort((a, b) => {
-      if (a.status !== b.status) return a.status === "signed_up" ? -1 : 1;
+      if (a.status !== b.status) return (statusOrder[a.status] ?? 9) - (statusOrder[b.status] ?? 9);
       return a.email.localeCompare(b.email);
     });
 
     const signedCount = latestMailingList.filter((c) => c.status === "signed_up").length;
     const waitlistCount = latestMailingList.filter((c) => c.status === "waitlist").length;
+    const cancelledCount = latestMailingList.filter((c) => c.status === "cancelled").length;
     $("email-count-all").textContent = `(${latestMailingList.length})`;
     $("email-count-signed").textContent = `(${signedCount})`;
     $("email-count-waitlist").textContent = `(${waitlistCount})`;
+    if ($("email-count-cancelled")) $("email-count-cancelled").textContent = `(${cancelledCount})`;
     const tabBadge = $("admin-emails-count");
     if (tabBadge) {
       tabBadge.textContent = String(latestMailingList.length);
@@ -1713,13 +1841,19 @@ async function loadAdminMailingList() {
 function getFilteredMailingList() {
   if (activeEmailFilter === "signed_up") return latestMailingList.filter((c) => c.status === "signed_up");
   if (activeEmailFilter === "waitlist") return latestMailingList.filter((c) => c.status === "waitlist");
+  if (activeEmailFilter === "cancelled") return latestMailingList.filter((c) => c.status === "cancelled");
   return latestMailingList;
 }
 
 function renderAdminMailingList() {
   const container = $("admin-waitlist");
   const list = getFilteredMailingList();
-  const copyLabels = { all: "Copy all emails", signed_up: "Copy signed-up emails", waitlist: "Copy waitlist emails" };
+  const copyLabels = {
+    all: "Copy all emails",
+    signed_up: "Copy signed-up emails",
+    waitlist: "Copy waitlist emails",
+    cancelled: "Copy cancelled emails"
+  };
   $("copy-waitlist-btn").textContent = copyLabels[activeEmailFilter] || "Copy Emails";
 
   if (!list.length) {
@@ -1727,16 +1861,22 @@ function renderAdminMailingList() {
       ? "No signed-up families yet."
       : activeEmailFilter === "waitlist"
         ? "No families currently on the waitlist."
-        : "No emails in the mailing list yet.";
+        : activeEmailFilter === "cancelled"
+          ? "No cancelled bookings yet."
+          : "No emails in the mailing list yet.";
     container.innerHTML = emptyNote(emptyMsg);
     return;
   }
   container.innerHTML = `<ul class="dash-list">${list.map((c) => listRow({
     lead: avatar(c.parentName),
     title: c.parentName,
-    tag: c.status === "signed_up" ? `<span class="tag-signed-up">Signed up</span>` : `<span class="tag-waitlist">Waitlist</span>`,
+    tag: c.status === "signed_up"
+      ? `<span class="tag-signed-up">Signed up</span>`
+      : c.status === "cancelled"
+        ? `<span class="tag-cancelled">Cancelled</span>`
+        : `<span class="tag-waitlist">Waitlist</span>`,
     lines: [c.email, [...c.students, ...c.details.slice(0, 2)].join(" · ") + (c.details.length > 2 ? ` and ${c.details.length - 2} more` : "")],
-    actions: c.status === "waitlist" && c.waitlistDocIds.length
+    actions: (c.status === "waitlist" || c.status === "cancelled") && c.waitlistDocIds.length
       ? `<button class="link-danger" type="button" data-wl-del="${esc(c.waitlistDocIds.join(","))}" aria-label="Remove ${esc(c.parentName)}">Remove</button>` : "",
   })).join("")}</ul>`;
   container.querySelectorAll("[data-wl-del]").forEach((btn) => confirmTwice(btn, "Tap again to remove", async () => {
@@ -1790,7 +1930,7 @@ $("admin-add-email-form").onsubmit = async (e) => {
   }
 };
 
-// ---------- ADMIN: Team Management (Executives & Tutors with Photos) ----------
+// ---------- ADMIN: Team Management (Executives & Tutors with Photos, Edit & Delete All) ----------
 function updateTeamPhotoPreview(src, note) {
   const box = $("tm-photo-preview");
   if (!src) {
@@ -1802,6 +1942,45 @@ function updateTeamPhotoPreview(src, note) {
   $("tm-photo-preview-img").src = src;
   $("tm-photo-preview-note").textContent = note || "Photo ready";
   box.classList.remove("hidden");
+}
+
+function resetTeamForm() {
+  $("admin-team-form").reset();
+  if ($("tm-edit-id")) $("tm-edit-id").value = "";
+  pendingTeamPhotoData = "";
+  updateTeamPhotoPreview("", "");
+  if ($("h-teamadd")) $("h-teamadd").textContent = "Add a person";
+  if ($("tm-form-sub")) $("tm-form-sub").textContent = "A photo helps families recognize them.";
+  if ($("tm-submit-btn")) $("tm-submit-btn").textContent = "Add Team Member";
+  $("tm-cancel-edit-btn")?.classList.add("hidden");
+}
+
+function startEditTeamMember(member) {
+  if (!member) return;
+  if ($("tm-edit-id")) $("tm-edit-id").value = member.id;
+  $("tm-group").value = member.group === "executive" ? "executive" : "tutor";
+  $("tm-name").value = member.name || "";
+  $("tm-role").value = member.role || "";
+  $("tm-bio").value = member.bio || "";
+  pendingTeamPhotoData = "";
+  $("tm-photo-file").value = "";
+  const photo = member.photoDataUrl || "";
+  $("tm-photo-url").value = photo.startsWith("data:") ? "" : photo;
+  if (photo.startsWith("data:")) pendingTeamPhotoData = photo;
+  updateTeamPhotoPreview(photo, photo ? "Current photo (upload a new one to replace)" : "");
+  if ($("h-teamadd")) $("h-teamadd").textContent = `Edit ${member.name}`;
+  if ($("tm-form-sub")) $("tm-form-sub").textContent = "Update their details or photo and save.";
+  if ($("tm-submit-btn")) $("tm-submit-btn").textContent = "Save Changes";
+  $("tm-cancel-edit-btn")?.classList.remove("hidden");
+  $("admin-team-add")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  $("tm-name")?.focus({ preventScroll: true });
+}
+
+if ($("tm-cancel-edit-btn")) {
+  $("tm-cancel-edit-btn").onclick = () => {
+    resetTeamForm();
+    setMsg("admin-team-status", "");
+  };
 }
 
 $("tm-photo-file").onchange = async (e) => {
@@ -1824,13 +2003,15 @@ $("tm-photo-file").onchange = async (e) => {
 };
 
 $("tm-photo-url").oninput = () => {
-  if (pendingTeamPhotoData) return;
+  if (pendingTeamPhotoData && !pendingTeamPhotoData.startsWith("data:")) pendingTeamPhotoData = "";
   const url = $("tm-photo-url").value.trim();
+  if (url) pendingTeamPhotoData = "";
   updateTeamPhotoPreview(url, url ? "Using photo URL" : "");
 };
 
 $("admin-team-form").onsubmit = async (e) => {
   e.preventDefault();
+  const editId = ($("tm-edit-id")?.value || "").trim();
   const group = $("tm-group").value === "executive" ? "executive" : "tutor";
   const name = $("tm-name").value.trim();
   const role = $("tm-role").value.trim();
@@ -1839,8 +2020,13 @@ $("admin-team-form").onsubmit = async (e) => {
 
   if (!name || !role) return;
 
-  const id = `team_${Date.now()}`;
+  const isEditing = Boolean(editId);
+  const builtinBase = BUILTIN_TEAM.find((b) => b.id === editId);
+  const existing = allTeamMembers.find((m) => m.id === editId);
+  const id = isEditing ? editId : `team_${Date.now()}`;
   const member = {
+    ...(existing || {}),
+    ...(builtinBase ? { builtinId: builtinBase.builtinId, order: builtinBase.order } : {}),
     id,
     type: "team_member",
     group,
@@ -1848,42 +2034,50 @@ $("admin-team-form").onsubmit = async (e) => {
     role,
     bio,
     photoDataUrl: photoUrl,
-    createdAt: Date.now()
+    deleted: false,
+    createdAt: existing?.createdAt || Date.now(),
+    updatedAt: Date.now()
   };
 
   try {
-    allTeamMembers = [member, ...allTeamMembers];
+    const prevList = allTeamMembers;
+    allTeamMembers = [member, ...allTeamMembers.filter((m) => m.id !== id)];
     const savedLocal = writeLS(STORAGE_KEYS.customTeam, allTeamMembers);
     if (!savedLocal) {
-      allTeamMembers = allTeamMembers.filter((m) => m.id !== id);
+      allTeamMembers = prevList;
       throw new Error("Browser storage is full — try a smaller photo or remove older photos.");
     }
     if (!previewMode && db) {
       await dbSetSessionDoc(id, member, false);
     }
-    $("admin-team-form").reset();
-    pendingTeamPhotoData = "";
-    updateTeamPhotoPreview("", "");
-    setMsg("admin-team-status", `Added ${name} as ${group === "executive" ? "an Executive" : "a Tutor"}! View them live on the Team page.`);
+    resetTeamForm();
+    setMsg(
+      "admin-team-status",
+      isEditing
+        ? `Updated ${name}! Changes are live on the Team page.`
+        : `Added ${name} as ${group === "executive" ? "an Executive" : "a Tutor"}! View them live on the Team page.`
+    );
     renderAdminTeamList();
   } catch (err) {
-    setMsg("admin-team-status", "Could not add team member: " + err.message, true);
+    setMsg("admin-team-status", "Could not save team member: " + err.message, true);
   }
 };
 
 function renderAdminTeamList() {
+  const resolved = resolveTeamList(allTeamMembers);
   const countEl = $("admin-team-count");
   if (countEl) {
-    countEl.textContent = String(allTeamMembers.length);
-    countEl.classList.toggle("hidden", allTeamMembers.length === 0);
+    countEl.textContent = String(resolved.length);
+    countEl.classList.toggle("hidden", resolved.length === 0);
   }
   const container = $("admin-team-list");
-  if (!allTeamMembers.length) {
-    container.innerHTML = emptyNote("No one added yet. The founders always show on the Team page.");
+  if (!resolved.length) {
+    container.innerHTML = emptyNote("No team members currently listed. Add someone below.");
     return;
   }
-  const sorted = [...allTeamMembers].sort((a, b) => {
+  const sorted = [...resolved].sort((a, b) => {
     if (a.group !== b.group) return a.group === "executive" ? -1 : 1;
+    if ((a.order || 999) !== (b.order || 999)) return (a.order || 999) - (b.order || 999);
     return (b.createdAt || 0) - (a.createdAt || 0);
   });
   container.innerHTML = `<ul class="dash-list">${sorted.map((m) => listRow({
@@ -1891,19 +2085,119 @@ function renderAdminTeamList() {
     title: m.name,
     tag: `<span class="badge-soft">${m.group === "executive" ? "Executive" : "Tutor"}</span>`,
     lines: [m.role, m.bio],
-    actions: `<button class="link-danger" type="button" data-team-del="${esc(m.id)}" aria-label="Remove ${esc(m.name)}">Remove</button>`,
+    actions: `<div class="inline-actions"><button class="btn btn-outline btn-sm" type="button" data-team-edit="${esc(m.id)}">Edit</button><button class="link-danger" type="button" data-team-del="${esc(m.id)}" aria-label="Remove ${esc(m.name)}">Remove</button></div>`,
   })).join("")}</ul>`;
+
+  container.querySelectorAll("[data-team-edit]").forEach((btn) => {
+    btn.onclick = () => {
+      const m = resolved.find((item) => item.id === btn.dataset.teamEdit);
+      startEditTeamMember(m);
+    };
+  });
+
   container.querySelectorAll("[data-team-del]").forEach((btn) => confirmTwice(btn, "Tap again to remove", async () => {
     const id = btn.dataset.teamDel;
-    if (!previewMode && db) await dbDeleteSessionDoc(id);
-    allTeamMembers = allTeamMembers.filter((m) => m.id !== id);
+    const builtinBase = BUILTIN_TEAM.find((b) => b.id === id);
+    if (builtinBase) {
+      // Mark built-in board member as deleted so /team hides them too
+      const tombstone = {
+        id: builtinBase.id,
+        builtinId: builtinBase.builtinId,
+        type: "team_member",
+        deleted: true,
+        updatedAt: Date.now()
+      };
+      if (!previewMode && db) await dbSetSessionDoc(id, tombstone, false);
+      allTeamMembers = [tombstone, ...allTeamMembers.filter((m) => m.id !== id)];
+    } else {
+      if (!previewMode && db) await dbDeleteSessionDoc(id);
+      allTeamMembers = allTeamMembers.filter((m) => m.id !== id);
+    }
     writeLS(STORAGE_KEYS.customTeam, allTeamMembers);
+    if ($("tm-edit-id")?.value === id) resetTeamForm();
     setMsg("admin-team-status", "Removed from the Team page.");
     renderAdminTeamList();
   }, removing("admin-team-status")));
 }
 
-// ---------- ADMIN: Gallery Photos Management ----------
+// ---------- ADMIN: Gallery Photos Management (Optional Description + EXIF / Manual Date Taken) ----------
+// Zero-dependency JPEG EXIF DateTimeOriginal / DateTime parser -> returns "YYYY-MM-DD" or ""
+async function extractPhotoDateFromFile(file) {
+  if (!file) return "";
+  try {
+    const buf = await file.slice(0, 131072).arrayBuffer();
+    const view = new DataView(buf);
+    if (view.byteLength < 12 || view.getUint16(0, false) !== 0xFFD8) return "";
+    let offset = 2;
+    while (offset + 4 < view.byteLength) {
+      const marker = view.getUint16(offset, false);
+      offset += 2;
+      if (marker === 0xFFE1) {
+        const len = view.getUint16(offset, false);
+        if (offset + 8 > view.byteLength) return "";
+        // Check "Exif\0\0"
+        if (view.getUint32(offset + 2, false) !== 0x45786966) {
+          offset += len;
+          continue;
+        }
+        const tiffStart = offset + 8;
+        const little = view.getUint16(tiffStart, false) === 0x4949;
+        const firstIfdOffset = view.getUint32(tiffStart + 4, little);
+        const readAscii = (pos, count) => {
+          if (pos < 0 || pos + count > view.byteLength) return "";
+          let out = "";
+          for (let i = 0; i < count; i++) {
+            const ch = view.getUint8(pos + i);
+            if (!ch) break;
+            out += String.fromCharCode(ch);
+          }
+          return out.trim();
+        };
+        const parseExifDate = (str) => {
+          const m = str.match(/^(\d{4}):(\d{2}):(\d{2})/);
+          if (!m || m[1] === "0000") return "";
+          return `${m[1]}-${m[2]}-${m[3]}`;
+        };
+        const scanIfd = (ifdPos) => {
+          if (ifdPos < 0 || ifdPos + 2 > view.byteLength) return {};
+          const entries = view.getUint16(ifdPos, little);
+          const found = {};
+          for (let i = 0; i < entries; i++) {
+            const ePos = ifdPos + 2 + i * 12;
+            if (ePos + 12 > view.byteLength) break;
+            const tag = view.getUint16(ePos, little);
+            const count = view.getUint32(ePos + 4, little);
+            const valOffset = view.getUint32(ePos + 8, little);
+            if (tag === 0x8769) found.exifIfd = tiffStart + valOffset;
+            if (tag === 0x9003 || tag === 0x9004 || tag === 0x0132) {
+              const strPos = count > 4 ? tiffStart + valOffset : ePos + 8;
+              const ymd = parseExifDate(readAscii(strPos, Math.min(count, 24)));
+              if (ymd) found[tag] = ymd;
+            }
+          }
+          return found;
+        };
+        const ifd0 = scanIfd(tiffStart + firstIfdOffset);
+        const exif = ifd0.exifIfd ? scanIfd(ifd0.exifIfd) : {};
+        return exif[0x9003] || exif[0x9004] || ifd0[0x0132] || "";
+      } else if ((marker & 0xFF00) !== 0xFF00) {
+        break;
+      } else {
+        const len = view.getUint16(offset, false);
+        if (len < 2) break;
+        offset += len;
+      }
+    }
+  } catch { /* ignore non-JPEG / malformed EXIF */ }
+  return "";
+}
+
+function formatPhotoDate(ymd) {
+  const dt = parseYMD(ymd);
+  if (!dt) return "";
+  return dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
 function updateGalleryPhotoPreview(src, note) {
   const box = $("ph-photo-preview");
   if (!src) {
@@ -1917,18 +2211,71 @@ function updateGalleryPhotoPreview(src, note) {
   box.classList.remove("hidden");
 }
 
+function resetPhotoForm() {
+  $("admin-photo-form").reset();
+  if ($("ph-edit-id")) $("ph-edit-id").value = "";
+  pendingGalleryPhotoData = "";
+  updateGalleryPhotoPreview("", "");
+  if ($("ph-date-hint")) $("ph-date-hint").textContent = "";
+  if ($("h-photoadd")) $("h-photoadd").textContent = "Add a photo";
+  if ($("ph-form-sub")) $("ph-form-sub").textContent = "Choose a file or paste a link. Description and date taken are optional.";
+  if ($("ph-submit-btn")) $("ph-submit-btn").textContent = "Add Photo to Gallery";
+  $("ph-cancel-edit-btn")?.classList.add("hidden");
+}
+
+function startEditPhoto(photo) {
+  if (!photo) return;
+  if ($("ph-edit-id")) $("ph-edit-id").value = photo.id;
+  $("ph-caption").value = photo.description || photo.caption || "";
+  if ($("ph-date")) $("ph-date").value = photo.dateTaken || "";
+  if ($("ph-date-hint")) $("ph-date-hint").textContent = photo.dateTaken ? "Edit or clear the date if needed (optional)." : "Enter a date taken if you’d like (optional).";
+  pendingGalleryPhotoData = "";
+  $("ph-file").value = "";
+  const src = photo.photoDataUrl || "";
+  $("ph-url").value = src.startsWith("data:") ? "" : src;
+  if (src.startsWith("data:")) pendingGalleryPhotoData = src;
+  updateGalleryPhotoPreview(src, "Current photo (upload a new one to replace)");
+  if ($("h-photoadd")) $("h-photoadd").textContent = "Edit photo";
+  if ($("ph-form-sub")) $("ph-form-sub").textContent = "Update the description, date taken, or image.";
+  if ($("ph-submit-btn")) $("ph-submit-btn").textContent = "Save Changes";
+  $("ph-cancel-edit-btn")?.classList.remove("hidden");
+  $("admin-photo-add")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  $("ph-caption")?.focus({ preventScroll: true });
+}
+
+if ($("ph-cancel-edit-btn")) {
+  $("ph-cancel-edit-btn").onclick = () => {
+    resetPhotoForm();
+    setMsg("admin-photo-status", "");
+  };
+}
+
 $("ph-file").onchange = async (e) => {
   const file = e.target.files?.[0];
   if (!file) {
     pendingGalleryPhotoData = "";
     updateGalleryPhotoPreview($("ph-url").value.trim(), "Using photo URL");
+    if ($("ph-date-hint")) $("ph-date-hint").textContent = "";
     return;
   }
   try {
     setMsg("admin-photo-status", "Processing photo...");
-    const { dataUrl, width, height } = await compressImageFile(file, 1100, 0.78);
-    pendingGalleryPhotoData = dataUrl;
-    updateGalleryPhotoPreview(dataUrl, `${file.name} (${width}×${height})`);
+    const [compressed, detectedDate] = await Promise.all([
+      compressImageFile(file, 1100, 0.78),
+      extractPhotoDateFromFile(file)
+    ]);
+    pendingGalleryPhotoData = compressed.dataUrl;
+    updateGalleryPhotoPreview(compressed.dataUrl, `${file.name} (${compressed.width}×${compressed.height})`);
+    if ($("ph-date")) {
+      if (detectedDate) {
+        $("ph-date").value = detectedDate;
+        if ($("ph-date-hint")) $("ph-date-hint").textContent = `Detected date taken from photo: ${formatPhotoDate(detectedDate)} (optional — edit or clear anytime).`;
+      } else {
+        if (!$("ph-date").value && $("ph-date-hint")) {
+          $("ph-date-hint").textContent = "Couldn’t detect the date taken from this file — enter one manually if you’d like (optional).";
+        }
+      }
+    }
     setMsg("admin-photo-status", "");
   } catch (err) {
     pendingGalleryPhotoData = "";
@@ -1937,47 +2284,54 @@ $("ph-file").onchange = async (e) => {
 };
 
 $("ph-url").oninput = () => {
-  if (pendingGalleryPhotoData) return;
+  if (pendingGalleryPhotoData && !pendingGalleryPhotoData.startsWith("data:")) pendingGalleryPhotoData = "";
   const url = $("ph-url").value.trim();
+  if (url) pendingGalleryPhotoData = "";
   updateGalleryPhotoPreview(url, url ? "Using photo URL" : "");
 };
 
 $("admin-photo-form").onsubmit = async (e) => {
   e.preventDefault();
-  const caption = $("ph-caption").value.trim();
+  const editId = ($("ph-edit-id")?.value || "").trim();
+  const description = $("ph-caption").value.trim();
+  const dateTaken = ($("ph-date")?.value || "").trim();
   const photoUrl = pendingGalleryPhotoData || $("ph-url").value.trim();
   if (!photoUrl) {
     setMsg("admin-photo-status", "Please upload a photo or enter a photo URL first.", true);
     return;
   }
-  if (!caption) return;
 
-  const id = `photo_${Date.now()}`;
+  const isEditing = Boolean(editId);
+  const existing = allGalleryPhotos.find((p) => p.id === editId);
+  const id = isEditing ? editId : `photo_${Date.now()}`;
   const photo = {
+    ...(existing || {}),
     id,
     type: "gallery_photo",
-    caption,
+    caption: description,
+    description,
+    dateTaken,
     photoDataUrl: photoUrl,
-    createdAt: Date.now()
+    createdAt: existing?.createdAt || Date.now(),
+    updatedAt: Date.now()
   };
 
   try {
-    allGalleryPhotos = [photo, ...allGalleryPhotos];
+    const prevList = allGalleryPhotos;
+    allGalleryPhotos = [photo, ...allGalleryPhotos.filter((p) => p.id !== id)];
     const savedLocal = writeLS(STORAGE_KEYS.customPhotos, allGalleryPhotos);
     if (!savedLocal) {
-      allGalleryPhotos = allGalleryPhotos.filter((p) => p.id !== id);
+      allGalleryPhotos = prevList;
       throw new Error("Browser storage is full — try a smaller photo or remove an older photo.");
     }
     if (!previewMode && db) {
       await dbSetSessionDoc(id, photo, false);
     }
-    $("admin-photo-form").reset();
-    pendingGalleryPhotoData = "";
-    updateGalleryPhotoPreview("", "");
-    setMsg("admin-photo-status", "Photo added! View it live on the Photos page.");
+    resetPhotoForm();
+    setMsg("admin-photo-status", isEditing ? "Photo updated! View it live on the Photos page." : "Photo added! View it live on the Photos page.");
     renderAdminPhotosList();
   } catch (err) {
-    setMsg("admin-photo-status", "Could not add photo: " + err.message, true);
+    setMsg("admin-photo-status", "Could not save photo: " + err.message, true);
   }
 };
 
@@ -1994,22 +2348,39 @@ function renderAdminPhotosList() {
   }
   container.innerHTML = `
     <div class="admin-photo-grid">
-      ${allGalleryPhotos.map((p) => `
+      ${allGalleryPhotos.map((p) => {
+        const desc = p.description || p.caption || "";
+        const dateStr = formatPhotoDate(p.dateTaken);
+        return `
         <div class="admin-photo-tile">
-          <img src="${esc(p.photoDataUrl)}" alt="${esc(p.caption)}">
+          <img src="${esc(p.photoDataUrl)}" alt="${esc(desc || "Spark Tutoring photo")}">
           <div class="admin-photo-tile-foot">
-            <p>${esc(p.caption)}</p>
-            <button class="link-danger" type="button" data-photo-del="${esc(p.id)}" aria-label="Remove ${esc(p.caption)}">Remove</button>
+            <div>
+              ${desc ? `<p>${esc(desc)}</p>` : `<p style="color:var(--muted);font-style:italic;">No description</p>`}
+              ${dateStr ? `<span class="photo-date-tag">${esc(dateStr)}</span>` : ""}
+            </div>
+            <div class="inline-actions">
+              <button class="btn btn-outline btn-sm" type="button" data-photo-edit="${esc(p.id)}">Edit</button>
+              <button class="link-danger" type="button" data-photo-del="${esc(p.id)}" aria-label="Remove photo">Remove</button>
+            </div>
           </div>
         </div>
-      `).join("")}
+      `;
+      }).join("")}
     </div>
   `;
+  container.querySelectorAll("[data-photo-edit]").forEach((btn) => {
+    btn.onclick = () => {
+      const p = allGalleryPhotos.find((item) => item.id === btn.dataset.photoEdit);
+      startEditPhoto(p);
+    };
+  });
   container.querySelectorAll("[data-photo-del]").forEach((btn) => confirmTwice(btn, "Tap again to remove", async () => {
     const id = btn.dataset.photoDel;
     if (!previewMode && db) await dbDeleteSessionDoc(id);
     allGalleryPhotos = allGalleryPhotos.filter((p) => p.id !== id);
     writeLS(STORAGE_KEYS.customPhotos, allGalleryPhotos);
+    if ($("ph-edit-id")?.value === id) resetPhotoForm();
     setMsg("admin-photo-status", "Photo removed from the gallery.");
     renderAdminPhotosList();
   }, removing("admin-photo-status")));
