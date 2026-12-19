@@ -785,162 +785,176 @@
           </div>
         </section>
 
-        <section id="admin-log-add" class="dash-band portal-card" aria-labelledby="h-logadd">
-          <div class="dash-band-head">
-            <h2 id="h-logadd">Log tutoring</h2>
-            <p id="log-form-sub">Record an individual student appointment or a full 1–3 PM / 3–5 PM shift for SSL hours.</p>
+        <section id="admin-log-add" class="portal-card log-composer" aria-labelledby="h-logadd">
+          <div class="log-composer-head">
+            <div>
+              <h2 id="h-logadd">Log tutoring</h2>
+              <p id="log-form-sub">Record a student appointment or a 1–3 PM / 3–5 PM shift.</p>
+            </div>
             <div class="log-mode-tabs" role="tablist" aria-label="Log type">
-              <button id="log-mode-session" class="active" type="button" role="tab" aria-selected="true">Quick Session Log</button>
-              <button id="log-mode-shift" type="button" role="tab" aria-selected="false">Shift Attendance (1–3 / 3–5)</button>
+              <button id="log-mode-session" class="active" type="button" role="tab" aria-selected="true">Quick Session</button>
+              <button id="log-mode-shift" type="button" role="tab" aria-selected="false">Shift Attendance</button>
             </div>
           </div>
-          <div class="dash-band-body">
-            <!-- MODE 1: QUICK SESSION LOG (per appointment) -->
-            <form id="admin-log-form">
-              <input id="log-edit-id" type="hidden" value="">
-              <div class="portal-row" style="align-items:end;">
-                <div>
+
+          <!-- MODE 1: QUICK SESSION LOG (per appointment) -->
+          <form id="admin-log-form" class="log-form-clean">
+            <input id="log-edit-id" type="hidden" value="">
+            <input id="log-two-on-one" type="hidden" value="no">
+
+            <!-- Step 1: Who & What -->
+            <div class="log-grid-2">
+              <div>
+                <div class="log-label-row">
                   <label for="log-student">Student name <span class="opt">*</span></label>
-                  <input id="log-student" type="text" placeholder="Type consistently so visits group together" required>
+                  <button id="log-two-toggle" class="log-inline-toggle" type="button" aria-pressed="false">+ 2nd student (2-on-1)</button>
                 </div>
-                <div>
-                  <label for="log-subject">Subject / activity <span class="opt">*</span></label>
-                  <input id="log-subject" type="text" placeholder="e.g., Math, Science, Reading, Homework" list="log-subject-presets" required>
-                  <datalist id="log-subject-presets">
-                    <option value="Math"></option>
-                    <option value="Science"></option>
-                    <option value="English / Reading"></option>
-                    <option value="Writing"></option>
-                    <option value="Coding / Technology"></option>
-                    <option value="Engineering"></option>
-                    <option value="Spanish / Languages"></option>
-                    <option value="SAT Prep"></option>
-                    <option value="Homework Help"></option>
-                  </datalist>
-                </div>
-                <div>
-                  <label for="log-date">Date</label>
-                  <input id="log-date" type="date" required>
+                <input id="log-student" type="text" placeholder="e.g., Maya Patel" required>
+              </div>
+              <div>
+                <label for="log-subject">Subject / activity <span class="opt">*</span></label>
+                <input id="log-subject" type="text" placeholder="e.g., Math, Science, Reading" list="log-subject-presets" required>
+                <datalist id="log-subject-presets">
+                  <option value="Math"></option>
+                  <option value="Science"></option>
+                  <option value="English / Reading"></option>
+                  <option value="Writing"></option>
+                  <option value="Coding / Technology"></option>
+                  <option value="Engineering"></option>
+                  <option value="Spanish / Languages"></option>
+                  <option value="SAT Prep"></option>
+                  <option value="Homework Help"></option>
+                </datalist>
+              </div>
+            </div>
+
+            <div id="log-student2-wrap" class="log-student2-box hidden">
+              <label for="log-student2">Second student name <span class="opt">*</span></label>
+              <input id="log-student2" type="text" placeholder="Enter second student's name">
+            </div>
+
+            <!-- Step 2: Unified Date & Time Strip -->
+            <div class="log-surface log-time-strip">
+              <div class="log-time-field">
+                <label for="log-date">Date</label>
+                <input id="log-date" type="date" required>
+              </div>
+              <div class="log-time-range">
+                <label for="log-start">Time <span class="opt">(15-min steps)</span></label>
+                <div class="log-time-pair">
+                  <select id="log-start" required aria-label="Start time"></select>
+                  <span class="log-arrow" aria-hidden="true">→</span>
+                  <select id="log-end" required aria-label="End time"></select>
                 </div>
               </div>
-
-              <div class="portal-row" style="margin-top:12px; align-items:end;">
-                <div>
-                  <label for="log-two-on-one">Two students with one tutor?</label>
-                  <select id="log-two-on-one">
-                    <option value="no">No (1 student)</option>
-                    <option value="yes">Yes (2 students with 1 tutor)</option>
-                  </select>
-                </div>
-                <div id="log-student2-wrap" class="hidden">
-                  <label for="log-student2">Second student name <span class="opt">*</span></label>
-                  <input id="log-student2" type="text" placeholder="Second student's name">
-                </div>
-                <div>
-                  <label for="log-start">Start time (1:00–5:00 PM)</label>
-                  <select id="log-start" required></select>
-                </div>
-                <div>
-                  <label for="log-end">End time</label>
-                  <select id="log-end" required></select>
+              <div class="log-quick-col">
+                <label>Length</label>
+                <div class="log-quick-pills">
+                  <button type="button" class="log-dur-pill" data-quick-dur="30">30 min</button>
+                  <button type="button" class="log-dur-pill" data-quick-dur="60">1 hr</button>
+                  <span id="log-dur-preview" class="badge-soft">1 hr</span>
                 </div>
               </div>
+            </div>
 
-              <div class="log-quick-dur">
-                <span>Quick length:</span>
-                <button type="button" class="btn btn-outline btn-sm" data-quick-dur="30">30 min</button>
-                <button type="button" class="btn btn-outline btn-sm" data-quick-dur="60">1 hr</button>
-                <span id="log-dur-preview" class="badge-soft">1 hr</span>
-              </div>
-
-              <div style="margin-top:14px;">
-                <label>Tutors who helped <span class="opt">(select all who helped *)</span></label>
-                <div id="log-tutor-picker" class="log-pill-grid"></div>
-              </div>
-
-              <div class="log-extra-row log-extra-simple">
+            <!-- Step 3: Clean Searchable Tutor Picker -->
+            <div class="log-surface">
+              <div class="log-surface-head">
                 <div>
-                  <label for="log-extra-name">Other tutor <span class="opt">(enter full name if unlisted)</span></label>
-                  <input id="log-extra-name" type="text" placeholder="e.g., Jordan Lee">
+                  <label style="margin:0;">Tutors who helped <span class="opt">*</span></label>
+                  <span id="log-tutor-count" class="log-count-pill">0 selected</span>
                 </div>
-                <div>
-                  <button id="log-extra-add-btn" class="btn btn-outline btn-sm" type="button" style="width:100%;">+ Add tutor</button>
+                <div class="log-search-add">
+                  <input id="log-extra-name" type="text" placeholder="Filter or add unlisted tutor…" aria-label="Filter or add tutor">
+                  <button id="log-extra-add-btn" class="btn btn-outline btn-sm" type="button">+ Add</button>
                 </div>
               </div>
+              <div id="log-tutor-picker" class="log-pill-grid"></div>
+            </div>
 
-              <div style="margin-top:12px;">
-                <label for="log-notes">Notes <span class="opt">(optional)</span></label>
-                <input id="log-notes" type="text" placeholder="Optional session notes">
-              </div>
+            <!-- Step 4: Optional Notes -->
+            <div>
+              <label for="log-notes">Notes <span class="opt">(optional)</span></label>
+              <input id="log-notes" type="text" placeholder="Anything helpful to remember about this session">
+            </div>
 
-              <div class="inline-actions" style="margin-top:16px;">
-                <button id="log-submit-btn" class="btn" type="submit">Submit Session</button>
+            <!-- Clean Footer Action Bar -->
+            <div class="log-form-foot">
+              <span id="log-live-summary" class="log-live-summary">Pick a student and tutor to log</span>
+              <div class="inline-actions">
                 <button id="log-cancel-edit-btn" class="btn btn-outline hidden" type="button">Cancel edit</button>
+                <button id="log-submit-btn" class="btn" type="submit">Submit Session</button>
               </div>
-            </form>
+            </div>
+          </form>
 
-            <!-- MODE 2: SHIFT ATTENDANCE LOG (1-3 PM or 3-5 PM block) -->
-            <form id="admin-shift-form" class="hidden">
-              <input id="shift-edit-id" type="hidden" value="">
-              <div class="portal-row" style="align-items:end;">
-                <div>
-                  <label for="shift-block">Which shift? <span class="opt">*</span></label>
-                  <select id="shift-block" required>
-                    <option value="1-3">1–3 PM (2 hrs)</option>
-                    <option value="3-5">3–5 PM (2 hrs)</option>
-                  </select>
-                </div>
-                <div>
-                  <label for="shift-lead">Shift lead <span class="opt">*</span></label>
-                  <select id="shift-lead" required>
-                    <option value="Tej Dhaliwal">Tej Dhaliwal</option>
-                    <option value="Finn Tofigh">Finn Tofigh</option>
-                    <option value="Jakub Halasko">Jakub Halasko</option>
-                    <option value="Somesh Ambarkar">Somesh Ambarkar</option>
-                    <option value="__other__">Other…</option>
-                  </select>
-                </div>
-                <div id="shift-lead-other-wrap" class="hidden">
-                  <label for="shift-lead-other">Other shift lead</label>
-                  <input id="shift-lead-other" type="text" placeholder="Full name">
-                </div>
-                <div>
-                  <label for="shift-date">Shift date <span class="opt">(blank = today)</span></label>
-                  <input id="shift-date" type="date">
+          <!-- MODE 2: SHIFT ATTENDANCE LOG (1-3 PM or 3-5 PM block) -->
+          <form id="admin-shift-form" class="log-form-clean hidden">
+            <input id="shift-edit-id" type="hidden" value="">
+            <input id="shift-block" type="hidden" value="1-3">
+
+            <!-- Unified Shift Strip -->
+            <div class="log-surface log-shift-strip">
+              <div>
+                <label>Shift block <span class="opt">*</span></label>
+                <div class="log-quick-pills" role="group" aria-label="Choose shift">
+                  <button type="button" class="log-dur-pill is-active" data-shift-pick="1-3" aria-pressed="true">1–3 PM</button>
+                  <button type="button" class="log-dur-pill" data-shift-pick="3-5" aria-pressed="false">3–5 PM</button>
                 </div>
               </div>
+              <div>
+                <label for="shift-lead">Shift lead <span class="opt">*</span></label>
+                <select id="shift-lead" required>
+                  <option value="Tej Dhaliwal">Tej Dhaliwal</option>
+                  <option value="Finn Tofigh">Finn Tofigh</option>
+                  <option value="Jakub Halasko">Jakub Halasko</option>
+                  <option value="Somesh Ambarkar">Somesh Ambarkar</option>
+                  <option value="__other__">Other…</option>
+                </select>
+              </div>
+              <div id="shift-lead-other-wrap" class="hidden">
+                <label for="shift-lead-other">Other shift lead</label>
+                <input id="shift-lead-other" type="text" placeholder="Full name">
+              </div>
+              <div>
+                <label for="shift-date">Date <span class="opt">(blank = today)</span></label>
+                <input id="shift-date" type="date">
+              </div>
+            </div>
 
-              <div style="margin-top:14px;">
-                <div class="inline-actions" style="justify-content:space-between; margin-bottom:6px;">
-                  <label style="margin:0;">Tutors who attended this shift <span class="opt">(check everyone present; adjust time if late/early)</span></label>
+            <!-- Shift Attendance Checklist -->
+            <div class="log-surface">
+              <div class="log-surface-head">
+                <div>
+                  <label style="margin:0;">Tutors present <span class="opt">(tap Late/early to adjust)</span></label>
+                  <span id="shift-tutor-count" class="log-count-pill">0 present</span>
+                </div>
+                <div class="inline-actions">
                   <button id="shift-autofill-btn" class="btn btn-outline btn-sm" type="button">Auto-check from today’s sessions</button>
                 </div>
-                <div id="shift-tutor-picker" class="log-tutor-grid"></div>
               </div>
-
-              <div class="log-extra-row log-extra-simple">
-                <div>
-                  <label for="shift-extra-name">Add unlisted tutor to this shift</label>
-                  <input id="shift-extra-name" type="text" placeholder="e.g., Jordan Lee">
-                </div>
-                <div>
-                  <button id="shift-extra-add-btn" class="btn btn-outline btn-sm" type="button" style="width:100%;">+ Add tutor</button>
-                </div>
+              <div id="shift-tutor-picker" class="log-tutor-grid"></div>
+              <div class="log-search-add" style="margin-top:12px;">
+                <input id="shift-extra-name" type="text" placeholder="Add unlisted tutor to this shift…" aria-label="Add unlisted tutor">
+                <button id="shift-extra-add-btn" class="btn btn-outline btn-sm" type="button">+ Add</button>
               </div>
+            </div>
 
-              <div style="margin-top:12px;">
-                <label for="shift-notes">Shift notes <span class="opt">(optional)</span></label>
-                <input id="shift-notes" type="text" placeholder="Optional shift notes">
-              </div>
+            <div>
+              <label for="shift-notes">Shift notes <span class="opt">(optional)</span></label>
+              <input id="shift-notes" type="text" placeholder="Optional shift notes">
+            </div>
 
-              <div class="inline-actions" style="margin-top:16px;">
-                <button id="shift-submit-btn" class="btn" type="submit">Submit Shift Attendance</button>
+            <div class="log-form-foot">
+              <span id="shift-live-summary" class="log-live-summary">1–3 PM shift · 0 tutors checked</span>
+              <div class="inline-actions">
                 <button id="shift-cancel-edit-btn" class="btn btn-outline hidden" type="button">Cancel edit</button>
+                <button id="shift-submit-btn" class="btn" type="submit">Submit Shift Attendance</button>
               </div>
-            </form>
+            </div>
+          </form>
 
-            <div id="admin-log-status" class="msg" role="status" aria-live="polite"></div>
-          </div>
+          <div id="admin-log-status" class="msg" role="status" aria-live="polite"></div>
         </section>
 
         <section id="admin-log-board" class="dash-band portal-card" aria-labelledby="h-logboard">

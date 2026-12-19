@@ -2568,12 +2568,70 @@ function syncSessionEndOptions(preferredEndMins = null) {
 function updateSessionDurPreview() {
   const startMins = Number($("log-start")?.value) || 13 * 60;
   const endMins = Number($("log-end")?.value) || startMins + 60;
-  const hrs = Math.max(0, (endMins - startMins) / 60);
+  const diff = Math.max(0, endMins - startMins);
+  const hrs = diff / 60;
   if ($("log-dur-preview")) $("log-dur-preview").textContent = fmtHours(hrs);
+  document.querySelectorAll("[data-quick-dur]").forEach((b) => {
+    b.classList.toggle("is-active", Number(b.dataset.quickDur) === diff);
+  });
+  updateSessionLiveSummary();
+}
+
+function updateSessionLiveSummary() {
+  const el = $("log-live-summary");
+  if (!el) return;
+  const st1 = ($("log-student")?.value || "").trim();
+  const isTwo = $("log-two-on-one")?.value === "yes";
+  const st2 = isTwo ? ($("log-student2")?.value || "").trim() : "";
+  const startMins = Number($("log-start")?.value) || 13 * 60;
+  const endMins = Number($("log-end")?.value) || startMins + 60;
+  const count = sessionSelectedTutors.size;
+  if (!st1 && !count) {
+    el.textContent = "Pick a student and tutor to log";
+    return;
+  }
+  const who = [st1 || "Student", st2].filter(Boolean).join(" & ");
+  el.textContent = `${who} · ${minsToLabel(startMins)}–${minsToLabel(endMins)} · ${count} tutor${count === 1 ? "" : "s"}`;
+}
+
+function setTwoOnOne(yes) {
+  if ($("log-two-on-one")) $("log-two-on-one").value = yes ? "yes" : "no";
+  $("log-student2-wrap")?.classList.toggle("hidden", !yes);
+  if ($("log-student2")) $("log-student2").required = yes;
+  const btn = $("log-two-toggle");
+  if (btn) {
+    btn.setAttribute("aria-pressed", String(yes));
+    btn.classList.toggle("is-active", yes);
+    btn.textContent = yes ? "− Remove 2nd student" : "+ 2nd student (2-on-1)";
+  }
+  updateSessionLiveSummary();
+}
+
+function setShiftBlock(val) {
+  const block = val === "3-5" ? "3-5" : "1-3";
+  if ($("shift-block")) $("shift-block").value = block;
+  document.querySelectorAll("[data-shift-pick]").forEach((b) => {
+    const on = b.dataset.shiftPick === block;
+    b.classList.toggle("is-active", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  const bounds = SHIFT_BOUNDS[block];
+  shiftAttendanceMap.forEach((v) => {
+    if (!v.partial) {
+      v.startMins = bounds.startMins;
+      v.endMins = bounds.endMins;
+    } else {
+      v.startMins = Math.max(bounds.startMins, Math.min(bounds.endMins - 15, v.startMins));
+      v.endMins = Math.max(v.startMins + 15, Math.min(bounds.endMins, v.endMins));
+    }
+  });
+  renderShiftTutorPicker();
 }
 
 if ($("log-start")) $("log-start").onchange = () => syncSessionEndOptions();
 if ($("log-end")) $("log-end").onchange = updateSessionDurPreview;
+if ($("log-student")) $("log-student").oninput = updateSessionLiveSummary;
+if ($("log-student2")) $("log-student2").oninput = updateSessionLiveSummary;
 
 document.querySelectorAll("[data-quick-dur]").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -2584,12 +2642,8 @@ document.querySelectorAll("[data-quick-dur]").forEach((btn) => {
   });
 });
 
-if ($("log-two-on-one")) {
-  $("log-two-on-one").onchange = () => {
-    const yes = $("log-two-on-one").value === "yes";
-    $("log-student2-wrap")?.classList.toggle("hidden", !yes);
-    if ($("log-student2")) $("log-student2").required = yes;
-  };
+if ($("log-two-toggle")) {
+  $("log-two-toggle").onclick = () => setTwoOnOne($("log-two-on-one")?.value !== "yes");
 }
 
 if ($("shift-lead")) {
@@ -2600,34 +2654,35 @@ if ($("shift-lead")) {
   };
 }
 
-if ($("shift-block")) {
-  $("shift-block").onchange = () => {
-    const b = SHIFT_BOUNDS[$("shift-block").value] || SHIFT_BOUNDS["1-3"];
-    shiftAttendanceMap.forEach((v) => {
-      if (!v.partial) {
-        v.startMins = b.startMins;
-        v.endMins = b.endMins;
-      } else {
-        v.startMins = Math.max(b.startMins, Math.min(b.endMins - 15, v.startMins));
-        v.endMins = Math.max(v.startMins + 15, Math.min(b.endMins, v.endMins));
-      }
-    });
-    renderShiftTutorPicker();
-  };
+document.querySelectorAll("[data-shift-pick]").forEach((btn) => {
+  btn.addEventListener("click", () => setShiftBlock(btn.dataset.shiftPick));
+});
+
+if ($("log-extra-name")) {
+  $("log-extra-name").oninput = () => renderSessionTutorPicker();
+  $("log-extra-name").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      $("log-extra-add-btn")?.click();
+    }
+  });
 }
 
 function renderSessionTutorPicker() {
   const wrap = $("log-tutor-picker");
   if (!wrap) return;
-  const roster = getKnownTutorRoster();
-  wrap.innerHTML = roster.map((t) => {
-    const on = sessionSelectedTutors.has(t.key);
-    return `
-      <button type="button" class="log-pill${on ? " is-checked" : ""}" data-sess-tutor="${esc(t.key)}" aria-pressed="${on}">
-        <span>${esc(t.name)}</span>
-      </button>
-    `;
-  }).join("");
+  const q = ($("log-extra-name")?.value || "").trim().toLowerCase();
+  const roster = getKnownTutorRoster().filter((t) => !q || t.name.toLowerCase().includes(q) || sessionSelectedTutors.has(t.key));
+  wrap.innerHTML = roster.length
+    ? roster.map((t) => {
+        const on = sessionSelectedTutors.has(t.key);
+        return `
+          <button type="button" class="log-pill${on ? " is-checked" : ""}" data-sess-tutor="${esc(t.key)}" aria-pressed="${on}">
+            <span>${esc(t.name)}</span>
+          </button>
+        `;
+      }).join("")
+    : `<span style="font-size:13.5px;color:var(--muted);">No match — click <strong>+ Add</strong> to add "${esc($("log-extra-name").value.trim())}".</span>`;
   wrap.querySelectorAll("[data-sess-tutor]").forEach((btn) => {
     btn.onclick = () => {
       const k = btn.dataset.sessTutor;
@@ -2636,6 +2691,12 @@ function renderSessionTutorPicker() {
       renderSessionTutorPicker();
     };
   });
+  if ($("log-tutor-count")) {
+    const n = sessionSelectedTutors.size;
+    $("log-tutor-count").textContent = `${n} selected`;
+    $("log-tutor-count").classList.toggle("has-items", n > 0);
+  }
+  updateSessionLiveSummary();
 }
 
 function renderShiftTutorPicker() {
@@ -2645,6 +2706,16 @@ function renderShiftTutorPicker() {
   const bounds = SHIFT_BOUNDS[shiftKey] || SHIFT_BOUNDS["1-3"];
   const shiftTimes = QUARTER_TIMES.filter((t) => t.mins >= bounds.startMins && t.mins <= bounds.endMins);
   const roster = getKnownTutorRoster();
+
+  const presentList = Array.from(shiftAttendanceMap.values()).filter((v) => v.present);
+  const totalShiftHrs = Math.round(presentList.reduce((s, v) => s + Math.max(0.25, (v.endMins - v.startMins) / 60), 0) * 100) / 100;
+  if ($("shift-tutor-count")) {
+    $("shift-tutor-count").textContent = `${presentList.length} present`;
+    $("shift-tutor-count").classList.toggle("has-items", presentList.length > 0);
+  }
+  if ($("shift-live-summary")) {
+    $("shift-live-summary").textContent = `${bounds.label} shift · ${presentList.length} tutor${presentList.length === 1 ? "" : "s"} (${fmtHours(totalShiftHrs)})`;
+  }
 
   wrap.innerHTML = roster.map((t) => {
     const st = shiftAttendanceMap.get(t.key) || {
@@ -2764,8 +2835,7 @@ function resetQuickSessionForm() {
   $("admin-log-form")?.reset();
   if ($("log-edit-id")) $("log-edit-id").value = "";
   if ($("log-date")) $("log-date").value = $("admin-date-select")?.value || toYMD(new Date());
-  $("log-student2-wrap")?.classList.add("hidden");
-  if ($("log-student2")) $("log-student2").required = false;
+  setTwoOnOne(false);
   sessionSelectedTutors = new Set();
   initSessionTimeSelects();
   renderSessionTutorPicker();
@@ -2779,7 +2849,7 @@ function resetShiftForm() {
   $("shift-lead-other-wrap")?.classList.add("hidden");
   if ($("shift-lead-other")) $("shift-lead-other").required = false;
   shiftAttendanceMap = new Map();
-  renderShiftTutorPicker();
+  setShiftBlock("1-3");
   if ($("shift-submit-btn")) $("shift-submit-btn").textContent = "Submit Shift Attendance";
   $("shift-cancel-edit-btn")?.classList.add("hidden");
 }
@@ -2792,7 +2862,7 @@ function startEditLogEntry(entry) {
   if (entry.type === "shift_log") {
     setLogMode("shift");
     if ($("shift-edit-id")) $("shift-edit-id").value = entry.id;
-    if ($("shift-block")) $("shift-block").value = entry.shiftBlock || "1-3";
+    const block = entry.shiftBlock === "3-5" ? "3-5" : "1-3";
     const leadOpts = Array.from($("shift-lead")?.options || []).map((o) => o.value);
     if (leadOpts.includes(entry.shiftLead)) {
       $("shift-lead").value = entry.shiftLead;
@@ -2804,7 +2874,7 @@ function startEditLogEntry(entry) {
     }
     if ($("shift-date")) $("shift-date").value = entry.date || "";
     if ($("shift-notes")) $("shift-notes").value = entry.notes || "";
-    const bounds = SHIFT_BOUNDS[entry.shiftBlock || "1-3"] || SHIFT_BOUNDS["1-3"];
+    const bounds = SHIFT_BOUNDS[block];
     shiftAttendanceMap = new Map();
     (entry.tutors || []).forEach((t) => {
       const name = (t.name || "").trim();
@@ -2820,7 +2890,7 @@ function startEditLogEntry(entry) {
         endMins: em
       });
     });
-    renderShiftTutorPicker();
+    setShiftBlock(block);
     if ($("shift-submit-btn")) $("shift-submit-btn").textContent = "Save Shift";
     $("shift-cancel-edit-btn")?.classList.remove("hidden");
   } else {
@@ -2830,12 +2900,8 @@ function startEditLogEntry(entry) {
     if ($("log-subject")) $("log-subject").value = entry.subject || "";
     if ($("log-date")) $("log-date").value = entry.date || toYMD(new Date());
     const isTwo = Boolean(entry.twoOnOne);
-    if ($("log-two-on-one")) $("log-two-on-one").value = isTwo ? "yes" : "no";
-    $("log-student2-wrap")?.classList.toggle("hidden", !isTwo);
-    if ($("log-student2")) {
-      $("log-student2").required = isTwo;
-      $("log-student2").value = entry.studentName2 || "";
-    }
+    setTwoOnOne(isTwo);
+    if ($("log-student2")) $("log-student2").value = entry.studentName2 || "";
     initSessionTimeSelects();
     if (entry.startMins) $("log-start").value = String(entry.startMins);
     syncSessionEndOptions(entry.endMins || (Number($("log-start").value) + 60));
