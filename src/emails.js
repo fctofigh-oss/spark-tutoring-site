@@ -12,16 +12,21 @@ const FONT = "Figtree,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helveti
 const CONTACT = 'Fctofigh@gmail.com';
 const VIEW_BOOKING = 'View or cancel booking';
 
-// Gmail's phone apps recolor emails in dark mode: they flip how light text and flat
-// backgrounds are, but leave gradients and images alone. So the blue and gold areas are
-// gradients, the heading is a mid-tone yellow (which stays yellow when flipped), and the
-// main button's lettering is an image.
+// Gmail's phone apps recolor live text in dark mode but leave gradients and images alone, so
+// live text on the blue gradient can fade into it. Anything on blue or gold is therefore an
+// image. Live text only sits on the flat white areas, where text and background flip together.
 const GOLD = '#ffd60a';
-const button = (label, url, siteUrl) => `<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:30px auto 4px;"><tr><td align="center" bgcolor="${GOLD}" style="background-color:${GOLD};background-image:linear-gradient(${GOLD},${GOLD});border-radius:999px;"><a href="${esc(url)}" style="display:inline-block;padding:18px 30px;font-size:18px;line-height:24px;font-weight:700;color:#061233;text-decoration:none;white-space:nowrap;">${label === VIEW_BOOKING
-  ? `<img src="${esc(siteUrl)}/assets/email-view-booking.png" width="215" height="26" alt="${esc(label)}" style="display:block;border:0;color:#061233;font-size:18px;font-weight:700;">`
-  : esc(label)}</a></td></tr></table>`;
+const picture = (siteUrl, file, width, height, alt, color, center = false) => `<img src="${esc(siteUrl)}/assets/${file}.png" width="${width}" height="${height}" alt="${esc(alt)}" style="display:block;border:0;width:${width}px;max-width:100%;height:auto;${center ? 'margin:0 auto;' : ''}color:${color};font-size:22px;font-weight:700;">`;
+const HEADINGS = {
+  booked: ['email-booked', 222, 40, 'You’re booked!'],
+  tomorrow: ['email-tomorrow', 283, 40, 'See you tomorrow!'],
+};
+// The main button is one picture, shape and words together, so no app can shift the words.
+const button = (label, url, siteUrl) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:28px 0 4px;"><tr><td align="center">${label === VIEW_BOOKING
+  ? `<a href="${esc(url)}" style="display:inline-block;text-decoration:none;color:#12307c;">${picture(siteUrl, 'email-button', 280, 60, label, '#12307c', true)}</a>`
+  : `<a href="${esc(url)}" style="display:inline-block;padding:16px 28px;border-radius:999px;background-color:#ffffff;border:2px solid #12307c;font-size:18px;line-height:24px;font-weight:700;color:#12307c;text-decoration:none;">${esc(label)}</a>`}</td></tr></table>`;
 
-export function emailShell({ title, preheader = '', body, cta, ctaUrl, siteUrl }) {
+export function emailShell({ title, heading, preheader = '', body, cta, ctaUrl, siteUrl }) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(title)}</title></head>
 <body style="margin:0;padding:0;background:#e9edf6;">
@@ -30,13 +35,14 @@ export function emailShell({ title, preheader = '', body, cta, ctaUrl, siteUrl }
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;font-family:${FONT};">
   <tr><td bgcolor="#0a1c4e" style="background:#0a1c4e;background-image:linear-gradient(160deg,#061233,#12307c);border-radius:18px 18px 0 0;padding:30px 32px 32px;">
     <a href="${esc(siteUrl)}" style="text-decoration:none;"><img src="${esc(siteUrl)}/assets/spark-logo-light.png" width="112" height="54" alt="Spark Tutoring" style="display:block;border:0;color:#ffffff;font-size:22px;font-weight:700;"></a>
-    <h1 style="margin:26px 0 0;font-size:30px;line-height:1.2;font-weight:700;color:${GOLD};">${esc(title)}</h1>
+    ${HEADINGS[heading] ? `<h1 style="margin:24px 0 0;font-size:30px;line-height:1.2;">${picture(siteUrl, ...HEADINGS[heading], GOLD)}</h1>` : ''}
   </td></tr>
   <tr><td bgcolor="#ffffff" style="background:#ffffff;padding:28px 32px 32px;font-size:16px;line-height:1.6;color:#26314f;">
+    ${HEADINGS[heading] ? '' : `<h1 style="margin:0 0 16px;font-size:26px;line-height:1.25;font-weight:700;color:#0a1c4e;">${esc(title)}</h1>`}
     ${body}
     ${cta ? button(cta, ctaUrl, siteUrl) : ''}
   </td></tr>
-  <tr><td bgcolor="#f5f7fc" style="background:#f5f7fc;border-radius:0 0 18px 18px;padding:20px 32px;font-size:13px;line-height:1.6;color:#5b6684;">
+  <tr><td bgcolor="#f5f7fc" style="background:#f5f7fc;border-radius:0 0 18px 18px;padding:20px 32px;font-size:13px;line-height:1.6;color:#46506d;">
     Questions? Reply to this email or write to <a href="mailto:${CONTACT}" style="color:#12307c;">${CONTACT}</a>.<br>
     Spark Tutoring, free K–10 tutoring in Columbia, MD
   </td></tr>
@@ -62,15 +68,15 @@ export function timeText(slots) {
   return listOf(out.map((r) => `${r.start}–${r.end} PM`));
 }
 
-const row = (label, value) => `<tr><td valign="top" width="84" style="padding:11px 0;border-top:1px solid #e3e8f3;font-size:14px;color:#5b6684;">${label}</td><td valign="top" style="padding:11px 0;border-top:1px solid #e3e8f3;font-size:16px;font-weight:600;color:#0a1c4e;">${value}</td></tr>`;
+const row = (label, value) => `<tr><td valign="top" width="84" style="padding:11px 0;border-top:1px solid #e3e8f3;font-size:14px;color:#46506d;">${label}</td><td valign="top" style="padding:11px 0;border-top:1px solid #e3e8f3;font-size:16px;font-weight:600;color:#0a1c4e;">${value}</td></tr>`;
 
 function details({ date, students, location }) {
   const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`;
   const [place, ...rest] = location.split(' · ');
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;border-bottom:1px solid #e3e8f3;">
     ${row('Day', esc(longDay(date)))}
-    ${students.map((s) => row(esc(firstName(s.name)), `${esc(timeText(s.slots))}<br><span style="font-size:14px;font-weight:400;color:#5b6684;">${esc([clean(s.subject), clean(s.topic, 120)].filter(Boolean).join(' · '))}</span>`)).join('')}
-    ${row('Place', `${esc(place)}${rest.length ? `<br><span style="font-size:14px;font-weight:400;color:#5b6684;">${esc(rest.join(' · '))}</span>` : ''}<br><a href="${esc(maps)}" style="font-size:14px;font-weight:600;color:#12307c;">Get directions</a>`)}
+    ${students.map((s) => row(esc(firstName(s.name)), `${esc(timeText(s.slots))}<br><span style="font-size:14px;font-weight:400;color:#46506d;">${esc([clean(s.subject), clean(s.topic, 120)].filter(Boolean).join(' · '))}</span>`)).join('')}
+    ${row('Place', `${esc(place)}${rest.length ? `<br><span style="font-size:14px;font-weight:400;color:#46506d;">${esc(rest.join(' · '))}</span>` : ''}<br><a href="${esc(maps)}" style="font-size:14px;font-weight:600;color:#12307c;">Get directions</a>`)}
   </table>`;
 }
 
@@ -94,7 +100,7 @@ export function confirmationEmail(b, siteUrl) {
   return {
     subject: `You’re booked for ${longDay(b.date)} at ${firstTime(b)}`,
     html: emailShell({
-      title, siteUrl, preheader: `${longDay(b.date)}, ${firstTime(b)}, at ${b.location.split(' · ')[0]}`,
+      title, heading: 'booked', siteUrl, preheader: `${longDay(b.date)}, ${firstTime(b)}, at ${b.location.split(' · ')[0]}`,
       body: p(esc(hi)) + p(esc(lead)) + details(b) + p(bring) + `<p style="margin:0;">${change}</p>`,
       cta: VIEW_BOOKING, ctaUrl: manageUrl(b, siteUrl),
     }),
@@ -111,7 +117,7 @@ export function reminderEmail(b, siteUrl) {
   return {
     subject: `Tomorrow at ${firstTime(b)}: tutoring for ${names}`,
     html: emailShell({
-      title: `See you tomorrow, ${names}`, siteUrl, preheader: `${longDay(b.date)}, ${firstTime(b)}, at ${b.location.split(' · ')[0]}`,
+      title: `See you tomorrow, ${names}`, heading: 'tomorrow', siteUrl, preheader: `${longDay(b.date)}, ${firstTime(b)}, at ${b.location.split(' · ')[0]}`,
       body: p(esc(hi)) + p(esc(lead)) + details(b) + p(bring) + `<p style="margin:0;">${change}</p>`,
       cta: VIEW_BOOKING, ctaUrl: manageUrl(b, siteUrl),
     }),
