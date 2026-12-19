@@ -1276,12 +1276,13 @@ async function loadSchedule() {
   await loadMyBookings();
   renderMySatRequests();
   renderSettingsPanel();
+  if (!window.location.hash) dashLoading(false); // the first tab is ready; the admin lists carry on behind it
   if (isExecutive()) {
     renderAdminLockControls();
-    await loadAdminRoster();
+    const rosterReady = loadAdminRoster();
     renderAdminWorkshops();
     renderAdminSatRequests();
-    await loadAdminMailingList();
+    await Promise.all([rosterReady, loadAdminMailingList()]);
     renderAdminTeamList();
     renderAdminPhotosList();
     renderAdminSessionLogs({ prefillIfEmpty: true });

@@ -119,7 +119,7 @@ h1, h2, .lead { text-wrap: balance; }
 
 /* ---------- header ---------- */
 .site-header { position: fixed; inset: 0 0 auto; z-index: 60; transition: background 0.3s, border-color 0.3s; border-bottom: 1px solid transparent; }
-.site-header.is-scrolled { background: rgba(4, 10, 28, 0.88); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-color: var(--line); }
+.site-header.is-scrolled { background: rgba(4, 10, 28, 0.94); border-color: var(--line); }
 .header-inner { width: min(1200px, 100% - 40px); margin-inline: auto; height: 78px; display: flex; align-items: center; gap: 32px; }
 .brand img { width: auto; height: 46px; }
 .nav { display: flex; gap: 30px; margin-left: auto; }
@@ -131,9 +131,8 @@ h1, h2, .lead { text-wrap: balance; }
   .header-inner { gap: 10px; }
   .header-cta { display: none; }
   .header-cta.is-sessions { display: inline-flex; margin-left: auto; min-height: 36px; padding: 0 13px; font-size: 13.5px; white-space: nowrap; }
-  /* Avoid backdrop-filter on mobile header so fixed .nav dropdown is never clipped and mobile never flashes */
-  .site-header.is-scrolled { background: rgba(4, 10, 28, 0.96); backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .site-header.menu-open { background: #040a1c; backdrop-filter: none; -webkit-backdrop-filter: none; border-color: var(--line); }
+  .site-header.is-scrolled { background: rgba(4, 10, 28, 0.96); }
+  .site-header.menu-open { background: #040a1c; border-color: var(--line); }
   .menu-toggle { display: grid; place-items: center; margin-left: auto; width: 44px; height: 44px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); color: var(--ink); cursor: pointer; position: relative; z-index: 70; }
   .site-header:has(.profile) .menu-toggle,
   .site-header:has(.header-cta.is-sessions) .menu-toggle,
@@ -172,6 +171,14 @@ h1, h2, .lead { text-wrap: balance; }
   background: radial-gradient(circle, rgba(255, 246, 220, 0.85) 0 2%, rgba(255, 206, 90, 0.32) 10%, rgba(255, 192, 0, 0.08) 34%, rgba(255, 192, 0, 0) 62%);
   animation: ember 2.2s ease-in-out infinite; transition: opacity 0.7s ease, visibility 0s linear 0s; }
 .sky.is-ready ~ main .hero-ember { opacity: 0; visibility: hidden; animation-play-state: paused; transition: opacity 0.7s ease, visibility 0s linear 0.7s; }
+/* phones and tablets: the 3D star in its own canvas (_hero-star.js), placed where the ember was */
+.hero-star { --star: 40svh; position: absolute; left: 75%; top: 50svh; width: var(--star); height: var(--star); translate: -50% -50%; pointer-events: none; opacity: 0; transition: opacity 0.4s ease; }
+.hero-star.is-ready { opacity: 1; }
+.hero-star::before { content: ''; position: absolute; inset: -30%; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 190, 60, 0.3), rgba(255, 170, 20, 0.1) 45%, transparent); }
+.hero-star canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+@media (max-width: 1099px) { .hero-star { --star: 31svh; } }
+@media (max-aspect-ratio: 19/20) { .hero-star { --star: 25svh; left: 50%; top: 29svh; } }
 @keyframes ember { 50% { scale: 1.18; opacity: 0.75; } }
 .reveal.is-instant { transition: none; }
 /* portrait screens (phones and upright tablets): the 3D star sits top-centre, so the text starts lower.
@@ -297,7 +304,7 @@ h1, h2, .lead { text-wrap: balance; }
 .not-found .actions { justify-content: center; }
 
 /* ---------- forms ---------- */
-.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: clamp(22px, 3.4vw, 36px); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.panel { background: rgba(10, 20, 48, 0.68); border: 1px solid var(--line); border-radius: 18px; padding: clamp(22px, 3.4vw, 36px); }
 .field { margin-bottom: 20px; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 .label { display: block; font-size: 14.5px; font-weight: 600; margin-bottom: 8px; }
@@ -390,7 +397,7 @@ fieldset.field > legend { padding: 0; }
 .submit-bar {
   position: sticky; bottom: 16px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 16px;
   margin-top: 24px; padding: 12px 12px 12px 22px; border-radius: 999px; border: 1px solid var(--line-2);
-  background: rgba(6, 14, 36, 0.86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  background: rgba(6, 14, 36, 0.95);
 }
 .submit-summary { margin: 0; color: var(--muted); font-size: 15px; }
 .bar-actions { display: flex; gap: 8px; flex: none; }
@@ -525,9 +532,10 @@ fieldset.field > legend { padding: 0; }
 .account-back { display: inline-flex; align-items: center; gap: 6px; margin-top: 24px; font-size: 15px; font-weight: 600; color: var(--gold-2); text-decoration: none; }
 .account-back:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
 
-.portal-card { background: rgba(8, 18, 44, 0.84); border: 1px solid var(--line-2); border-radius: 18px; padding: clamp(22px, 3vw, 32px); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 20px 50px -24px rgba(0, 0, 0, 0.7); }
+/* No backdrop-filter on anything over the sky: the browser would have to blur it again on every frame. */
+.portal-card { background: rgba(8, 18, 44, 0.88); border: 1px solid var(--line-2); border-radius: 18px; padding: clamp(22px, 3vw, 32px); box-shadow: 0 20px 50px -24px rgba(0, 0, 0, 0.7); }
 @media (max-width: 920px) {
-  .portal-card { background: rgba(8, 18, 44, 0.94); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .portal-card { background: rgba(8, 18, 44, 0.94); }
 }
 .portal-card + .portal-card { margin-top: 22px; }
 .auth-card { border-top: 3px solid var(--gold); }

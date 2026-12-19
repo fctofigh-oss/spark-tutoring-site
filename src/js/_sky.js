@@ -1,24 +1,12 @@
 // Site-wide night sky: a drifting nebula and a slowly turning galaxy of
 // twinkling stars, drawn behind every page. On the home page a gold Spark
 // star sits in the hero; as you scroll it shrinks and travels down the page,
-// tracing a constellation behind it.
+// tracing a constellation behind it. On phones the star is its own small, sharp
+// canvas inside the hero (_hero-star.js) and nothing here reacts to scrolling.
 import {
-  ACESFilmicToneMapping, AdditiveBlending, AmbientLight, BufferAttribute, BufferGeometry, CanvasTexture, Clock, Color, DirectionalLight, ExtrudeGeometry, Group, Line, LineBasicMaterial, MathUtils, Mesh, MeshPhysicalMaterial, PMREMGenerator, PerspectiveCamera, PlaneGeometry, PointLight, Points, SRGBColorSpace, Scene, ShaderMaterial, Shape, Sprite, SpriteMaterial, Vector2, Vector3, WebGLRenderer,
+  ACESFilmicToneMapping, AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Clock, Color, Group, Line, LineBasicMaterial, MathUtils, Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Points, SRGBColorSpace, Scene, ShaderMaterial, Sprite, SpriteMaterial, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer,
 } from 'three';
-
-function starShape(outer = 1, pinch = 0.16) {
-  const s = new Shape();
-  const pts = [[0, outer], [outer, 0], [0, -outer], [-outer, 0]];
-  s.moveTo(...pts[0]);
-  for (let i = 0; i < 4; i++) {
-    const [x1, y1] = pts[(i + 1) % 4];
-    const [x0, y0] = pts[i];
-    // control point pulled toward the centre gives the logo's concave edges
-    const cx = (x0 + x1) * pinch, cy = (y0 + y1) * pinch;
-    s.quadraticCurveTo(cx, cy, x1, y1);
-  }
-  return s;
-}
+import { addStarLights, makeStar, starEnvironment } from './_star.js';
 
 function glowTexture() {
   const c = document.createElement('canvas');
@@ -46,19 +34,26 @@ export const loadStarModules = () => Promise.all([
 ]);
 
 export default async function start(host, mode = 'plain', starModules = null) {
-  const withStar = mode === 'star';
   const small = matchMedia('(max-width: 900px)').matches || matchMedia('(pointer: coarse)').matches;
-  const useComposer = withStar && !small;
+  const withStar = mode === 'star' && !small;
+  if (mode === 'star' && small) {
+    await import('./_hero-star.js').then((m) => m.default(starModules)).catch(() => {});
+  }
 
   const renderer = new WebGLRenderer({
     alpha: false,
-    antialias: withStar && !small,
+    antialias: false, // the star is drawn through the composer, so canvas antialiasing only cost memory
     powerPreference: small ? 'default' : (withStar ? 'high-performance' : 'low-power'),
   });
   renderer.setClearColor(0x071843, 1);
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small ? 1 : (withStar ? 1.5 : 1.25)));
+  // Slower graphics chips step down this list until the page runs smoothly (see checkSpeed below).
+  const topRatio = Math.min(devicePixelRatio || 1, withStar ? 1.5 : 1.25);
+  const ratios = [1, 0.75, 0.55].map((k) => topRatio * k);
+  let quality = 0;
+  try { quality = Math.min(ratios.length - 1, Number(sessionStorage.getItem('spark_sky_quality')) || 0); } catch { /* storage blocked */ }
+  renderer.setPixelRatio(ratios[quality]);
   renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = useComposer ? 0.95 : 1.1;
+  renderer.toneMappingExposure = withStar ? 0.95 : 1.1;
   host.appendChild(renderer.domElement);
 
   const scene = new Scene();
@@ -66,12 +61,16 @@ export default async function start(host, mode = 'plain', starModules = null) {
   camera.position.set(0, 0, 11);
 
   // --- background: deep navy gradient with drifting nebula ---
-  const bgMat = new ShaderMaterial({
+  // The cloud pattern is by far the most expensive thing to work out, but it is soft and slow. So it is
+  // drawn into a small texture a few times a second, and the full-size background just reads that.
+  const quadVertex = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }';
+  const cloud = new WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const cloudMat = new ShaderMaterial({
     depthWrite: false, depthTest: false,
-    uniforms: { uTime: { value: 0 }, uAspect: { value: 1 }, uGlow: { value: 0 }, uLift: { value: useComposer ? 0 : 1 } },
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }',
+    uniforms: { uTime: { value: 0 }, uAspect: { value: 1 } },
+    vertexShader: quadVertex,
     fragmentShader: `
-      varying vec2 vUv; uniform float uTime; uniform float uAspect; uniform float uGlow; uniform float uLift;
+      varying vec2 vUv; uniform float uTime; uniform float uAspect;
       // 2D simplex noise (Ashima Arts / Stefan Gustavson, MIT). Unlike grid value noise it has no
       // square cells, so the nebula reads as soft cloud rather than faint boxes.
       vec3 permute(vec3 x){ return mod(((x*34.0)+1.0)*x, 289.0); }
@@ -92,12 +91,39 @@ export default async function start(host, mode = 'plain', starModules = null) {
       // each octave is rotated so no grid direction lines up
       float fbm(vec2 p){ float v=0.0, a=0.5; mat2 r = mat2(0.8, 0.6, -0.6, 0.8);
         for(int i=0;i<4;i++){ v += a * (0.5 + 0.5 * snoise(p)); p = r * p * 2.03; a *= 0.5; } return v; }
+      void main(){
+        vec2 p = vec2((vUv.x-0.5)*uAspect, vUv.y-0.5);
+        gl_FragColor = vec4(vec3(fbm(p*2.2 + vec2(uTime*0.012, -uTime*0.008))), 1.0);
+      }`,
+  });
+  const cloudScene = new Scene();
+  const cloudCamera = new OrthographicCamera();
+  const cloudQuad = new Mesh(new PlaneGeometry(2, 2), cloudMat);
+  cloudQuad.frustumCulled = false;
+  cloudScene.add(cloudQuad);
+  let cloudAt = -1;
+  const drawCloud = () => {
+    const t = bgMat.uniforms.uTime.value;
+    if (cloudAt >= 0 && t - cloudAt < 0.1) return;
+    cloudAt = t;
+    cloudMat.uniforms.uTime.value = t;
+    renderer.setRenderTarget(cloud);
+    renderer.render(cloudScene, cloudCamera);
+    renderer.setRenderTarget(null);
+  };
+
+  const bgMat = new ShaderMaterial({
+    depthWrite: false, depthTest: false,
+    uniforms: { uTime: { value: 0 }, uAspect: { value: 1 }, uGlow: { value: 0 }, uLift: { value: withStar ? 0 : 1 }, uCloud: { value: cloud.texture } },
+    vertexShader: quadVertex,
+    fragmentShader: `
+      varying vec2 vUv; uniform float uTime; uniform float uAspect; uniform float uGlow; uniform float uLift; uniform sampler2D uCloud;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
       void main(){
         vec2 uv = vUv; vec2 p = vec2((uv.x-0.5)*uAspect, uv.y-0.5);
         vec3 top = vec3(0.012,0.04,0.11), bot = vec3(0.024,0.075,0.2);
         vec3 col = mix(bot, top, uv.y);
-        float n = fbm(p*2.2 + vec2(uTime*0.012, -uTime*0.008));
+        float n = texture2D(uCloud, uv).r;
         col += vec3(0.10,0.18,0.55) * smoothstep(0.5, 0.95, n) * 0.13 * (1.0 + uGlow * 1.2) * smoothstep(1.2, 0.0, length(p - vec2(0.45*uAspect*0.6, 0.15)));
         col += vec3(0.5,0.32,0.05) * smoothstep(0.6, 1.0, n) * 0.05 * (1.0 + uGlow * 3.0);
         // pages without the star's colour pass get the same lift here, so every page matches the home sky
@@ -121,7 +147,7 @@ export default async function start(host, mode = 'plain', starModules = null) {
   scene.add(bg);
 
   // --- galaxy particles ---
-  const COUNT = withStar ? (small ? 1100 : 2800) : (small ? 800 : 1800);
+  const COUNT = withStar ? 2800 : mode === 'star' ? 1100 : (small ? 800 : 1800);
   const pos = new Float32Array(COUNT * 3), col = new Float32Array(COUNT * 3), seed = new Float32Array(COUNT), size = new Float32Array(COUNT);
   const palette = [new Color(0xffd166), new Color(0xffffff), new Color(0x9cc8ff), new Color(0xffb300)];
   for (let i = 0; i < COUNT; i++) {
@@ -183,29 +209,18 @@ export default async function start(host, mode = 'plain', starModules = null) {
       g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
       const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
     })();
-    const mods = await (starModules || (useComposer ? loadStarModules() : Promise.all([import('three/examples/jsm/environments/RoomEnvironment.js')])));
+    const mods = await (starModules || loadStarModules());
     const [{ RoomEnvironment }] = mods;
-    const pmrem = new PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    scene.environment = starEnvironment(renderer, RoomEnvironment);
     starGroup = new Group();
     scene.add(starGroup);
-    const geo = new ExtrudeGeometry(starShape(1.1, 0.13), {
-      depth: 0.24, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.05, bevelSegments: 4, curveSegments: 24,
-    });
-    geo.center();
-    star = new Mesh(geo, new MeshPhysicalMaterial({
-      color: 0xe3a018, metalness: 0.65, roughness: 0.28, clearcoat: 0,
-      emissive: 0xff8a00, emissiveIntensity: useComposer ? 0.06 : 0.18, envMapIntensity: 1.0,
-    }));
+    star = makeStar(0.06);
     starGroup.add(star);
-    glow = new Sprite(new SpriteMaterial({ map: halo, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: useComposer ? 0.16 : 0.28 }));
+    glow = new Sprite(new SpriteMaterial({ map: halo, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.16 }));
     glow.scale.setScalar(4.2);
     glow.position.z = -0.5;
     starGroup.add(glow);
-    const key = new DirectionalLight(0xffe7b0, 1.25); key.position.set(3, 4, 6); scene.add(key);
-    const rim = new PointLight(0x6aa8ff, 14, 20); rim.position.set(-4, -2, 3); scene.add(rim);
-    scene.add(new AmbientLight(0x3355aa, 0.6));
+    addStarLights(scene);
 
     const lineMat = () => new LineBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.5, blending: AdditiveBlending, depthWrite: false });
     trail = new Line(new BufferGeometry(), lineMat());
@@ -221,7 +236,7 @@ export default async function start(host, mode = 'plain', starModules = null) {
       l.material.opacity = 0; scene.add(l); branches.push(l);
     }
 
-    if (useComposer && mods.length >= 5) {
+    {
       const [, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = mods;
       composer = new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene, camera));
@@ -241,6 +256,7 @@ export default async function start(host, mode = 'plain', starModules = null) {
   let path = [], branchPts = [];
 
   const renderScene = () => {
+    drawCloud();
     if (composer) composer.render();
     else renderer.render(scene, camera);
   };
@@ -255,14 +271,24 @@ export default async function start(host, mode = 'plain', starModules = null) {
     if (small && W > 0 && nextW === W) return;
     if (nextW === W && nextH === H) return;
     W = nextW; H = nextH;
+    resize();
+    renderScene();
+  };
+  const resize = () => {
+    renderer.setPixelRatio(ratios[quality]);
     renderer.setSize(W, H, false);
+    pMat.uniforms.uPixel.value = ratios[quality];
+    cloud.setSize(Math.ceil(W / 5), Math.ceil(H / 5));
+    cloudMat.uniforms.uAspect.value = W / H;
+    cloudAt = -1;
     camera.aspect = W / H;
     camera.updateProjectionMatrix();
     bgMat.uniforms.uAspect.value = W / H;
     if (withStar) {
       if (composer) {
+        composer.setPixelRatio(ratios[quality]);
         composer.setSize(W, H);
-        bloom.resolution.set(W / 2, H / 2);
+        bloom.setSize(W * ratios[quality] / 2, H * ratios[quality] / 2); // the glow is soft, so half size is plenty
       }
       const hh = Math.tan(MathUtils.degToRad(camera.fov / 2)) * camera.position.z, hw = hh * camera.aspect;
       halfH = hh;
@@ -283,8 +309,12 @@ export default async function start(host, mode = 'plain', starModules = null) {
         l.geometry.attributes.position.needsUpdate = true;
       });
     }
-    renderScene();
   };
+  // let the graphics driver build the shaders in the background instead of freezing the page
+  if (composer) renderer.setRenderTarget(composer.readBuffer);
+  const compiled = renderer.compileAsync(scene, camera);
+  renderer.setRenderTarget(null);
+  await Promise.race([compiled, new Promise((r) => setTimeout(r, 3000))]).catch(() => {});
   layout();
   new ResizeObserver(layout).observe(host);
 
@@ -297,11 +327,15 @@ export default async function start(host, mode = 'plain', starModules = null) {
   // --- input ---
   const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
   let spin = 0;
+  let activeUntil = 0; // full frame rate only while something is moving
+  const wake = () => { activeUntil = performance.now() + 1500; };
+  addEventListener('scroll', wake, { passive: true });
   addEventListener('pointermove', (e) => {
+    wake();
     pointer.tx = (e.clientX / innerWidth) * 2 - 1;
     pointer.ty = (e.clientY / innerHeight) * 2 - 1;
   }, { passive: true });
-  document.querySelector('.hero')?.addEventListener('pointerdown', (e) => { if (!e.target.closest('a,button')) spin = 5; });
+  document.querySelector('.hero')?.addEventListener('pointerdown', (e) => { if (!e.target.closest('a,button')) { spin = 5; wake(); activeUntil += 2500; } });
 
   const ease = (x) => x * x * (3 - 2 * x);
   const clamp = (x) => Math.min(1, Math.max(0, x));
@@ -314,19 +348,44 @@ export default async function start(host, mode = 'plain', starModules = null) {
   const clock = new Clock();
   let running = false, raf = 0, u = 0, angle = 0;
   let last = 0;
+
+  // If this device can't keep up (under about 40 fps), draw the sky at a lower resolution. A step that
+  // doesn't help (a 30 Hz screen, say) is undone.
+  let gaps = [], prevTick = 0, slowBefore = 0, settled = false;
+  const setQuality = (q) => {
+    quality = q;
+    try { sessionStorage.setItem('spark_sky_quality', String(q)); } catch { /* storage blocked */ }
+    resize();
+  };
+  const checkSpeed = (now) => {
+    if (settled) return;
+    const gap = now - prevTick;
+    prevTick = now;
+    if (gap > 400) { gaps = []; return; } // was paused
+    if (gaps.push(gap) < 60) return;
+    const mid = gaps.sort((a, b) => a - b)[30];
+    gaps = [];
+    if (slowBefore && mid > slowBefore * 0.9) { settled = true; setQuality(quality - 1); return; }
+    slowBefore = 0;
+    if (mid > 25 && quality < ratios.length - 1) { slowBefore = mid; setQuality(quality + 1); }
+  };
+
   const frame = (now) => {
-    // inner pages only need a slow drift: about 30 fps is plenty
-    if (!withStar && now - last < 32) { if (running) raf = requestAnimationFrame(frame); return; }
+    checkSpeed(now);
+    // a slow drift only needs about 30 fps; scrolling and pointer movement get up to 60
+    const busy = withStar && (now < activeUntil || clock.elapsedTime < 1.5);
+    if (now - last < (busy ? 12 : 30)) { if (running) raf = requestAnimationFrame(frame); return; }
     last = now;
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.elapsedTime;
     pointer.x += (pointer.tx - pointer.x) * 0.05;
     pointer.y += (pointer.ty - pointer.y) * 0.05;
     const vh = innerHeight;
+    const sy = small ? 0 : scrollY; // no scroll effects on phones
     const max = Math.max(vh, document.documentElement.scrollHeight - vh);
-    const heroT = clamp(scrollY / (vh * 0.85));
+    const heroT = clamp(sy / (vh * 0.85));
 
-    galaxy.rotation.y = t * 0.02 + scrollY * 0.00035;
+    galaxy.rotation.y = t * 0.02 + sy * 0.00035;
     pMat.uniforms.uTime.value = t;
     dawn += (dawnTarget - dawn) * Math.min(1, dt * 0.9); // slow, gentle fade
     bgMat.uniforms.uGlow.value = dawn;

@@ -85,7 +85,8 @@ async function fetchRemoteTeam() {
     ]);
     const app = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(firebaseConfig);
     const db = fsMod.getFirestore(app);
-    const snap = await fsMod.getDocs(fsMod.collection(db, "sessions"));
+    const id = fsMod.documentId();
+    const snap = await fsMod.getDocs(fsMod.query(fsMod.collection(db, "sessions"), fsMod.where(id, ">=", "team_"), fsMod.where(id, "<", "team`")));
     return snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .filter((d) => d.type === "team_member" || d.id.startsWith("team_"));

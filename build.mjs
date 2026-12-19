@@ -24,6 +24,7 @@ const JSONLD = `<script type="application/ld+json">${JSON.stringify({
   address: { '@type': 'PostalAddress', streetAddress: '10375 Little Patuxent Pkwy', addressLocality: 'Columbia', addressRegion: 'MD', postalCode: '21044', addressCountry: 'US' },
   openingHoursSpecification: { '@type': 'OpeningHoursSpecification', dayOfWeek: 'https://schema.org/Saturday', opens: '13:00', closes: '17:00' },
 }).replace(/</g, '\\u003c')}</script>`;
+const FIREBASE_VER = '13.5.1'; // keep in step with the version in src/js
 const NAV = [
   ['home', '/', 'About'],
   ['team', '/team', 'Team'],
@@ -76,6 +77,9 @@ function renderPages(version) {
     const usesFirebase = (meta.scripts || []).some((s) => ['account', 'book', 'manage', 'team', 'photos', 'sat', 'apply'].includes(s));
     const preconnects = usesFirebase
       ? '<link rel="preconnect" href="https://www.gstatic.com" crossorigin>\n<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>'
+        // pages that can't show their content without Firebase start fetching it with the page itself
+        + ((meta.scripts || []).some((s) => ['account', 'book', 'manage'].includes(s))
+          ? ['app', 'auth', 'firestore'].map((m) => `\n<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-${m}.js">`).join('') : '')
       : '';
     const specRules = `<script type="speculationrules">{"prerender":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/api/*","/booking*","/account*"]}},{"not":{"selector_matches":"[target=_blank]"}}]},"eagerness":"moderate"}],"prefetch":[{"where":{"href_matches":"/account*"},"eagerness":"moderate"}]}</script>`;
     const html = `<!doctype html>

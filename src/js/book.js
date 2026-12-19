@@ -345,8 +345,13 @@ async function fetchScheduleFromFirestore() {
   try {
     const ok = await withTimeout(initFirebase(), 4000);
     if (ok && db && fbFs) {
-      const snap = await withTimeout(fbFs.getDocs(fbFs.collection(db, 'sessions')), 4500);
-      snap.docs.forEach((d) => {
+      // Only the settings and the session days: the same collection also holds team and gallery photos.
+      const col = fbFs.collection(db, 'sessions');
+      const [cfgSnap, daySnap] = await withTimeout(Promise.all([
+        fbFs.getDoc(fbFs.doc(db, 'sessions', CONFIG_DOC_ID)),
+        fbFs.getDocs(fbFs.query(col, fbFs.where(fbFs.documentId(), '>=', '2'), fbFs.where(fbFs.documentId(), '<', '3'))),
+      ]), 4500);
+      [...(cfgSnap.exists() ? [cfgSnap] : []), ...daySnap.docs].forEach((d) => {
         const data = { id: d.id, ...d.data() };
         if (d.id === CONFIG_DOC_ID || data.type === 'config') {
           cfg = { ...DEFAULT_CONFIG, ...data };

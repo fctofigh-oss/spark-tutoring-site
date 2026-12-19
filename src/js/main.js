@@ -6,6 +6,8 @@ document.documentElement.classList.remove('no-js');
 initA11y();
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches || Boolean(getA11yPrefs().reduceMotion);
 
+const isMobile = matchMedia('(max-width: 900px)').matches || matchMedia('(pointer: coarse)').matches;
+
 /* ---------- header + menu ---------- */
 const header = document.querySelector('[data-header]');
 const toggle = header?.querySelector('.menu-toggle');
@@ -31,9 +33,9 @@ addEventListener('keydown', (e) => {
 });
 matchMedia('(min-width: 921px)').addEventListener('change', () => setMenu(false));
 
-/* ---------- scroll reveal ---------- */
+/* ---------- scroll reveal (computers only: phones show everything straight away) ---------- */
 const reveals = document.querySelectorAll('.reveal');
-if ('IntersectionObserver' in window && !reduceMotion) {
+if ('IntersectionObserver' in window && !reduceMotion && !isMobile) {
   const io = new IntersectionObserver((entries) => {
     for (const e of entries) if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
   }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
@@ -42,14 +44,22 @@ if ('IntersectionObserver' in window && !reduceMotion) {
     if (el.getBoundingClientRect().top < innerHeight * 0.9) el.classList.add('is-in', 'is-instant');
     else io.observe(el);
   });
-} else reveals.forEach((el) => el.classList.add('is-in'));
+} else reveals.forEach((el) => el.classList.add('is-in', 'is-instant'));
+
+/* ---------- map: Google's map is heavy, so fetch it only when it is nearly in view ---------- */
+document.querySelectorAll('iframe[data-src]').forEach((frame) => {
+  const load = () => { frame.src = frame.dataset.src; frame.removeAttribute('data-src'); };
+  if (!('IntersectionObserver' in window)) { load(); return; }
+  new IntersectionObserver((entries, io) => {
+    if (entries.some((e) => e.isIntersecting)) { io.disconnect(); load(); }
+  }, { rootMargin: '500px' }).observe(frame);
+});
 
 /* ---------- night sky ---------- */
 // The WebGL sky (three.js) runs on both desktop and mobile (star + galaxy).
-// On phones/touch devices we skip heavy multi-pass bloom FBOs so scrolling never flashes.
+// On phones the star is a small canvas of its own in the hero, and skips the bloom passes.
 const sky = document.querySelector('[data-sky]');
 const skyMode = document.body.dataset.skyMode;
-const isMobile = matchMedia('(max-width: 900px)').matches || matchMedia('(pointer: coarse)').matches;
 let skyStarted = false;
 const startSky = () => {
   if (skyStarted || !sky || navigator.connection?.saveData || !window.WebGL2RenderingContext) return;
@@ -75,8 +85,10 @@ const startSky = () => {
 };
 
 if (!reduceMotion) {
-  // Let the initial HTML, fonts, and hero paint first before downloading Three.js and compiling shaders
-  requestAnimationFrame(() => setTimeout(startSky, 0));
+  // Let the page paint first. A page being prepared in the background waits until it is really opened.
+  const begin = () => requestAnimationFrame(() => setTimeout(startSky, 0));
+  if (document.prerendering) document.addEventListener('prerenderingchange', begin, { once: true });
+  else begin();
 } else {
   // Fallback: CSS night sky + static star stay visible immediately
   document.documentElement.classList.remove('sky-3d');
@@ -136,7 +148,8 @@ if (viewer) {
     if (!items.length) return;
     i = (n + items.length) % items.length;
     const src = items[i].querySelector('img');
-    img.src = src.currentSrc || src.src; img.alt = src.alt;
+    img.src = src.src; // the full-size file, not the small one in the grid
+    img.alt = src.alt;
     img.style.animation = 'none'; void img.offsetWidth; img.style.animation = '';
     cap.textContent = items[i].closest('figure')?.querySelector('figcaption')?.textContent || src.alt || '';
     count.textContent = `${i + 1} of ${items.length}`;

@@ -70,7 +70,8 @@ async function fetchRemotePhotos() {
     ]);
     const app = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(firebaseConfig);
     const db = fsMod.getFirestore(app);
-    const snap = await fsMod.getDocs(fsMod.collection(db, "sessions"));
+    const id = fsMod.documentId();
+    const snap = await fsMod.getDocs(fsMod.query(fsMod.collection(db, "sessions"), fsMod.where(id, ">=", "photo_"), fsMod.where(id, "<", "photo`")));
     return snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .filter((d) => d.type === "gallery_photo" || d.id.startsWith("photo_"));
