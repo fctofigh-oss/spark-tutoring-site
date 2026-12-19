@@ -10,6 +10,16 @@ export const clean = (s, max = 80) => String(s ?? '').replace(/(https?:\/\/|www\
 
 const FONT = "Figtree,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const CONTACT = 'Fctofigh@gmail.com';
+const VIEW_BOOKING = 'View or cancel booking';
+
+// Gmail's phone apps recolor emails in dark mode: they flip how light text and flat
+// backgrounds are, but leave gradients and images alone. So the blue and gold areas are
+// gradients, the heading is a mid-tone yellow (which stays yellow when flipped), and the
+// main button's lettering is an image.
+const GOLD = '#ffd60a';
+const button = (label, url, siteUrl) => `<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:30px auto 4px;"><tr><td align="center" bgcolor="${GOLD}" style="background-color:${GOLD};background-image:linear-gradient(${GOLD},${GOLD});border-radius:999px;"><a href="${esc(url)}" style="display:inline-block;padding:18px 30px;font-size:18px;line-height:24px;font-weight:700;color:#061233;text-decoration:none;white-space:nowrap;">${label === VIEW_BOOKING
+  ? `<img src="${esc(siteUrl)}/assets/email-view-booking.png" width="215" height="26" alt="${esc(label)}" style="display:block;border:0;color:#061233;font-size:18px;font-weight:700;">`
+  : esc(label)}</a></td></tr></table>`;
 
 export function emailShell({ title, preheader = '', body, cta, ctaUrl, siteUrl }) {
   return `<!doctype html>
@@ -20,11 +30,11 @@ export function emailShell({ title, preheader = '', body, cta, ctaUrl, siteUrl }
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;font-family:${FONT};">
   <tr><td bgcolor="#0a1c4e" style="background:#0a1c4e;background-image:linear-gradient(160deg,#061233,#12307c);border-radius:18px 18px 0 0;padding:30px 32px 32px;">
     <a href="${esc(siteUrl)}" style="text-decoration:none;"><img src="${esc(siteUrl)}/assets/spark-logo-light.png" width="112" height="54" alt="Spark Tutoring" style="display:block;border:0;color:#ffffff;font-size:22px;font-weight:700;"></a>
-    <h1 style="margin:26px 0 0;font-size:28px;line-height:1.2;font-weight:700;color:#ffffff;">${esc(title)}</h1>
+    <h1 style="margin:26px 0 0;font-size:30px;line-height:1.2;font-weight:700;color:${GOLD};">${esc(title)}</h1>
   </td></tr>
   <tr><td bgcolor="#ffffff" style="background:#ffffff;padding:28px 32px 32px;font-size:16px;line-height:1.6;color:#26314f;">
     ${body}
-    ${cta ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:26px;"><tr><td bgcolor="#ffc000" style="background:#ffc000;border-radius:999px;"><a href="${esc(ctaUrl)}" style="display:inline-block;padding:13px 26px;font-size:16px;font-weight:700;color:#061233;text-decoration:none;">${esc(cta)}</a></td></tr></table>` : ''}
+    ${cta ? button(cta, ctaUrl, siteUrl) : ''}
   </td></tr>
   <tr><td bgcolor="#f5f7fc" style="background:#f5f7fc;border-radius:0 0 18px 18px;padding:20px 32px;font-size:13px;line-height:1.6;color:#5b6684;">
     Questions? Reply to this email or write to <a href="mailto:${CONTACT}" style="color:#12307c;">${CONTACT}</a>.<br>
@@ -86,7 +96,7 @@ export function confirmationEmail(b, siteUrl) {
     html: emailShell({
       title, siteUrl, preheader: `${longDay(b.date)}, ${firstTime(b)}, at ${b.location.split(' · ')[0]}`,
       body: p(esc(hi)) + p(esc(lead)) + details(b) + p(bring) + `<p style="margin:0;">${change}</p>`,
-      cta: 'View or cancel booking', ctaUrl: manageUrl(b, siteUrl),
+      cta: VIEW_BOOKING, ctaUrl: manageUrl(b, siteUrl),
     }),
     text: `${hi}\n\n${lead}\n\n${plain(b)}\n\n${bring}\n${change}\n\nView or cancel: ${manageUrl(b, siteUrl)}\n\nSpark Tutoring`,
   };
@@ -103,7 +113,7 @@ export function reminderEmail(b, siteUrl) {
     html: emailShell({
       title: `See you tomorrow, ${names}`, siteUrl, preheader: `${longDay(b.date)}, ${firstTime(b)}, at ${b.location.split(' · ')[0]}`,
       body: p(esc(hi)) + p(esc(lead)) + details(b) + p(bring) + `<p style="margin:0;">${change}</p>`,
-      cta: 'View or cancel booking', ctaUrl: manageUrl(b, siteUrl),
+      cta: VIEW_BOOKING, ctaUrl: manageUrl(b, siteUrl),
     }),
     text: `${hi}\n\n${lead}\n\n${plain(b)}\n\n${bring}\n${change}\n\nView or cancel: ${manageUrl(b, siteUrl)}\n\nSpark Tutoring`,
   };
