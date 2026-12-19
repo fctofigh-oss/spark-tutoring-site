@@ -1363,3 +1363,79 @@ html.a11y-underline-links a {
   letter-spacing: 0.05em; text-transform: uppercase; color: var(--gold-2);
 }
 .photo-desc-text { font-size: 13.5px; line-height: 1.35; color: var(--ink); }
+
+/* ---------- Admin Session Log, Tutor Hours & Leaderboard ---------- */
+.log-tutor-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px; margin-top: 8px;
+}
+.log-tutor-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--line-2); background: rgba(255, 255, 255, 0.03);
+  transition: border-color 0.15s, background 0.15s;
+}
+.log-tutor-row.is-checked {
+  border-color: rgba(255, 214, 102, 0.55);
+  background: rgba(255, 192, 0, 0.09);
+}
+.portal-card .log-tutor-check {
+  display: flex; align-items: center; gap: 10px; margin: 0; cursor: pointer;
+  flex: 1; min-width: 0; text-transform: none; letter-spacing: 0; font-weight: 500;
+}
+.log-tutor-check input[type="checkbox"] {
+  width: 18px; height: 18px; flex: none; accent-color: var(--gold); cursor: pointer;
+}
+.log-tutor-check strong { display: block; font-size: 14.5px; color: var(--ink); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-tutor-check small { display: block; font-size: 12px; color: var(--muted); }
+.log-dur-group {
+  display: inline-flex; padding: 2px; border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line);
+  flex: none;
+}
+.log-dur-btn {
+  border: 0; background: transparent; color: var(--muted);
+  font: 600 12px/1 var(--font-body); padding: 6px 9px; border-radius: 7px;
+  cursor: pointer; white-space: nowrap; transition: background 0.15s, color 0.15s;
+}
+.log-dur-btn:hover { color: var(--ink); }
+.log-dur-btn.is-active { background: var(--gold); color: var(--navy); }
+
+.log-extra-row {
+  display: grid; grid-template-columns: 1fr 120px 130px; gap: 10px; align-items: end;
+  margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line);
+}
+@media (max-width: 640px) {
+  .log-extra-row { grid-template-columns: 1fr; }
+}
+
+.log-leader-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.log-leader-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03); border: 1px solid var(--line);
+}
+.log-rank {
+  display: inline-grid; place-items: center; min-width: 34px; height: 28px; padding: 0 7px;
+  border-radius: 999px; font: 700 13px/1 var(--font-display);
+  background: rgba(255, 255, 255, 0.07); color: var(--muted); flex: none;
+}
+.log-rank.is-gold { background: var(--gold); color: var(--navy); }
+.log-rank.is-silver { background: rgba(214, 224, 240, 0.88); color: var(--navy); }
+.log-rank.is-bronze { background: rgba(217, 154, 102, 0.88); color: var(--navy); }
+.log-leader-main { flex: 1; min-width: 0; }
+.log-leader-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.log-leader-top strong { font-size: 15.5px; color: var(--ink); }
+.log-leader-hours { font-family: var(--font-display); font-weight: 700; font-size: 16px; color: var(--gold-2); font-variant-numeric: tabular-nums; }
+.log-leader-bar { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); margin: 6px 0 5px; overflow: hidden; }
+.log-leader-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--gold), var(--gold-2)); }
+.log-leader-sub { margin: 0; font-size: 13px; color: var(--muted); }
+
+.log-chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.log-tutor-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 10px; border-radius: 999px; font-size: 12.5px;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line-2); color: var(--text);
+}
+.log-tutor-chip b { color: var(--gold-2); font-weight: 700; }
+.log-session-note { margin-top: 6px !important; font-style: italic; color: var(--muted); }
