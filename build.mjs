@@ -27,7 +27,6 @@ const JSONLD = `<script type="application/ld+json">${JSON.stringify({
 const NAV = [
   ['home', '/', 'About'],
   ['team', '/team', 'Team'],
-  ['apply', '/apply', 'Become a Tutor'],
   ['photos', '/photos', 'Photos'],
   ['donate', '/donate', 'Donate'],
   ['contact', '/contact', 'Contact'],
