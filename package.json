@@ -5,6 +5,7 @@
   "scripts": {
     "build": "node build.mjs",
     "dev": "node dev.mjs --watch",
+    "test": "node --test test/*.test.mjs",
     "deploy": "node build.mjs && wrangler d1 migrations apply spark-bookings --remote && wrangler deploy"
   },
   "devDependencies": {

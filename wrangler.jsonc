@@ -13,8 +13,14 @@
   "previews": {},
   "vars": {
     "TIMEZONE": "America/New_York",
-    "DEFAULT_CAPACITY": "4"
+    "DEFAULT_CAPACITY": "4",
+    // Set to "on" to let the bot email parents (confirmations, reminders, cancellations).
+    // It also needs the RESEND_API_KEY secret in Cloudflare.
+    "PARENT_EMAILS": "off",
+    "SITE_URL": "https://sparktutoring.org"
   },
+  // 5 PM Eastern every day, in summer and winter time. The bot only sends when there is a session tomorrow.
+  "triggers": { "crons": ["0 21,22 * * *"] },
   "observability": { "enabled": true }
 }
 

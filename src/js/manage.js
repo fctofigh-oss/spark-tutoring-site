@@ -1,4 +1,5 @@
 import { fmtDay } from './_session.js';
+import { addDays, isClosedDay, upcomingDay, weekdayOf } from '../schedule.js';
 import { ranges, calendarButton, savedBookings, forgetBooking, escapeHtml } from './_extras.js';
 import { sendAutoEmail } from './_email.js';
 
@@ -79,20 +80,17 @@ function withTimeout(promise, ms = 3500) {
 }
 
 function nextWeekly(start, skipped = []) {
-  const d = new Date();
-  d.setDate(d.getDate() + (d.getDay() === 6 && d.getHours() >= 17 ? 7 : (6 - d.getDay() + 7) % 7));
-  for (;;) {
-    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    if (date >= start && !skipped.includes(date)) return date;
-    d.setDate(d.getDate() + 7);
-  }
+  let date = upcomingDay(6);
+  while (date < start || skipped.includes(date)) date = addDays(date, 7);
+  return date;
 }
 
 async function isClosed(date) {
   try {
     const snap = await withTimeout(fbFs.getDoc(fbFs.doc(db, 'sessions', date)), 3000);
-    return snap.exists() && Boolean(snap.data().closed);
-  } catch { return false; }
+    // it was booked, so its weekday was running: only a closed setting or a week off counts
+    return isClosedDay(date, snap.exists() ? snap.data().closed : undefined, weekdayOf(date));
+  } catch { return isClosedDay(date, undefined, weekdayOf(date)); }
 }
 
 async function loadBookingByToken(tok) {

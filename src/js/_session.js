@@ -1,5 +1,7 @@
 // Shared helpers for the Saturday session API.
-export const TZ = 'America/New_York';
+import { TIME_ZONE, upcomingDay } from '../schedule.js';
+
+export const TZ = TIME_ZONE;
 
 const SESSION_CACHE_KEY = 'spark_session_cache_v1';
 const SESSION_TTL_MS = 60_000;
@@ -48,3 +50,17 @@ export const testNowParam = () => {
   const q = new URLSearchParams(location.search).get('now');
   return q ? `?now=${encodeURIComponent(q)}` : '';
 };
+
+/** Runs `fn` when the week rolls over while a page is open (or when someone returns to an old tab). */
+export function onNewWeek(fn) {
+  const key = () => upcomingDay(6) + upcomingDay(0);
+  let last = key();
+  const check = () => {
+    if (document.hidden || key() === last) return;
+    last = key();
+    fn();
+  };
+  setInterval(check, 30_000);
+  document.addEventListener('visibilitychange', check);
+  addEventListener('pageshow', check);
+}

@@ -1,4 +1,5 @@
-import { fmtDay } from './_session.js';
+import { fmtDay, fmtTime, onNewWeek } from './_session.js';
+import { isClosedDay, todayYMD, upcomingDay, weekStatus } from '../schedule.js';
 import { ranges, minutesLabel, calendarButton, savedBookings, saveBooking, forgetSession, escapeHtml, firstName } from './_extras.js';
 import { setPortalUser } from './_portal-header.js';
 import { sendAutoEmail } from './_email.js';
@@ -85,29 +86,12 @@ function writeLS(key, value) {
   } catch { /* ignore */ }
 }
 
-function toYMD(d) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
 function parseYMD(ymd) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd || '')) return null;
   const [y, m, d] = ymd.split('-').map(Number);
   const dt = new Date(y, m - 1, d);
   if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
   return dt;
-}
-
-function getClosestUpcomingWeekday(targetDay = 6, now = new Date()) {
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const day = start.getDay();
-  let delta = (targetDay - day + 7) % 7;
-  if (day === targetDay && now.getHours() >= 17) delta = 7;
-  start.setDate(start.getDate() + delta);
-  return toYMD(start);
-}
-
-function getClosestUpcomingSaturday(now = new Date()) {
-  return getClosestUpcomingWeekday(6, now);
 }
 
 function formatDateShort(ymd) {
@@ -157,7 +141,7 @@ const backBtn = $('[data-back]');
 let siteConfig = { ...DEFAULT_CONFIG };
 let sessionDocsByDate = new Map();
 let thisSaturday = null; // only the upcoming Saturday can be booked
-let currentDate = getClosestUpcomingSaturday();
+let currentDate = upcomingDay(6);
 let currentSession = null;
 let selected = new Set(); // stores SLOTS_META keys e.g. '13:00'
 let lastBooking = null;
@@ -267,7 +251,7 @@ function buildWeekendCandidate(date, isMain) {
   const cap = Number(siteConfig.defaultCapacity) || 4;
   const defaultSlots = {};
   SLOTS_META.forEach((s) => { defaultSlots[s.label] = cap; });
-  const closed = ov && typeof ov.closed === 'boolean' ? ov.closed : !isMain;
+  const closed = isClosedDay(date, ov?.closed, Number(siteConfig.defaultDay) === 0 ? 0 : 6);
   return {
     date,
     isMain,
@@ -319,8 +303,8 @@ function renderWeekendDaySwitch() {
 
 function rebuildSaturday() {
   const mainDay = Number(siteConfig.defaultDay) === 0 ? 0 : 6;
-  const satDate = getClosestUpcomingWeekday(6);
-  const sunDate = getClosestUpcomingWeekday(0);
+  const satDate = upcomingDay(6);
+  const sunDate = upcomingDay(0);
   const pair = [
     buildWeekendCandidate(satDate, mainDay === 6),
     buildWeekendCandidate(sunDate, mainDay === 0),
@@ -409,7 +393,7 @@ async function fetchBookingsForDate(date) {
 function renderMyBookings() {
   const box = $('[data-my-bookings]');
   if (!box) return;
-  const today = toYMD(new Date());
+  const today = todayYMD();
   const upcoming = savedBookings().filter((b) => b && (!b.sessionDate || b.sessionDate >= today));
   if (!upcoming.length) {
     box.hidden = true;
@@ -446,12 +430,6 @@ function renderSlots() {
   if (hint) {
     hint.hidden = false;
     hint.textContent = 'All times are PM. Choose one or more 30-minute blocks.';
-  }
-
-  if (currentSession.sat.closed) {
-    slotWrap.innerHTML = '<p class="hint">There’s no tutoring session this Saturday. Please check back next week.</p>';
-    submitBtn.disabled = true;
-    return;
   }
 
   const existing = new Map($$('.slot', slotWrap).map((b) => [b.dataset.time, b]));
@@ -727,16 +705,7 @@ form.addEventListener('submit', async (e) => {
     }
 
     // Send automatic Resend confirmation email (non-blocking)
-    sendAutoEmail('booking_confirm', {
-      parentName: d.parentName,
-      parentEmail: d.parentEmail,
-      childName: d.childName,
-      grade: d.grade,
-      subject: d.subject,
-      timeText: chosenSlotMeta.map((s) => `${s.start}–${s.end} PM`).join(', '),
-      location: locationLine,
-      manageToken,
-    });
+    if (savedToCloud) sendAutoEmail('booking_confirm', { manageToken }); // the bot reads the booking itself
 
     // If guest booking couldn't write directly to Firestore yet, also notify Spark team via Web3Forms
     if (!savedToCloud) {
@@ -910,6 +879,23 @@ $('#bwl-submit')?.addEventListener('click', async (e) => {
   }
 });
 
+/* ---------------- A week with no tutoring ---------------- */
+function showWeekOff() {
+  currentSession = null;
+  const week = weekStatus({
+    mainDay: Number(siteConfig.defaultDay) === 0 ? 0 : 6,
+    flagFor: (date) => sessionDocsByDate.get(date)?.closed,
+  });
+  $('[data-session-card]').hidden = true;
+  $('[data-msg-title]').textContent = 'No tutoring this week';
+  $('[data-msg-body]').innerHTML = `We’re off ${fmtDay(week.date)}.<br>${week.nextDate
+    ? `Tutoring is back ${fmtDay(week.nextDate)}, 1–5&nbsp;PM.<br>Sign-ups open ${fmtDay(week.nextOpensAt)} at ${fmtTime(week.nextOpensAt).replace(' ', '&nbsp;')}.`
+    : 'Please check back soon.'}`;
+  $('[data-msg-actions]').innerHTML = '';
+  renderMyBookings();
+  if (states.success.hidden) show('message');
+}
+
 /* ---------------- Load selected Saturday ---------------- */
 async function loadDate(date, { preserveSelected = false } = {}) {
   currentDate = date;
@@ -918,6 +904,10 @@ async function loadDate(date, { preserveSelected = false } = {}) {
   }
   const sat = thisSaturday;
   if (!sat) return;
+  if (sat.closed) {
+    showWeekOff();
+    return;
+  }
 
   const bookings = await fetchBookingsForDate(sat.date);
   const slots = SLOTS_META.map((m) => {
@@ -1102,6 +1092,12 @@ function applySignedInPrefill() {
 }
 
 /* ---------------- Boot ---------------- */
+onNewWeek(async () => {
+  if (submitting || !states.success.hidden || !(await fetchScheduleFromFirestore())) return;
+  await loadDate(currentDate);
+  if (!states.form.hidden) goStep(1, { push: false, scroll: false });
+});
+
 (async () => {
   if (!(await fetchScheduleFromFirestore())) {
     $('[data-msg-title]').textContent = 'We couldn’t load this Saturday’s times';

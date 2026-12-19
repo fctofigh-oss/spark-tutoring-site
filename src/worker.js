@@ -1,4 +1,6 @@
-import { SLOTS, currentWindow, slotLabel } from './schedule.js';
+import { SLOTS, slotLabel, sessionEndMs, sessionStartMs, weekStatus } from './schedule.js';
+import { adminFrom, currentWeek, parentEmailsOn, sampleBooking, send, sendConfirmation, sendReminders } from './bot.js';
+import { clean, confirmationEmail, emailShell, esc, reminderEmail } from './emails.js';
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -9,36 +11,7 @@ const json = (data, status = 200) =>
     },
   });
 
-const esc = (s) =>
-  String(s ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-
 const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim());
-
-function wrapEmailHtml(title, bodyHtml, ctaLabel = '', ctaUrl = '') {
-  const cta = ctaLabel && ctaUrl
-    ? `<p style="margin:24px 0 8px;"><a href="${esc(ctaUrl)}" style="display:inline-block;background:#f5c842;color:#071538;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:10px;">${esc(ctaLabel)}</a></p>`
-    : '';
-  return `<!doctype html><html><body style="margin:0;padding:24px 12px;background:#f4f5f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#111827;">
-  <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e5e7eb;">
-    <div style="background:#071538;padding:22px 28px;border-bottom:3px solid #f5c842;">
-      <div style="font-size:13px;letter-spacing:0.08em;text-transform:uppercase;color:#f5c842;font-weight:700;">Spark Tutoring</div>
-      <h1 style="margin:6px 0 0;font-size:21px;line-height:1.3;color:#ffffff;">${esc(title)}</h1>
-    </div>
-    <div style="padding:24px 28px;font-size:15px;line-height:1.6;color:#1f2937;">
-      ${bodyHtml}
-      ${cta}
-    </div>
-    <div style="padding:16px 28px;background:#f9fafb;border-top:1px solid #e5e7eb;font-size:12px;color:#6b7280;">
-      Spark Tutoring · Free K–10 STEM+ Tutoring · Howard County, MD<br>
-      Questions? Reply to this email or contact <a href="mailto:Fctofigh@gmail.com" style="color:#071538;">Fctofigh@gmail.com</a>.
-    </div>
-  </div>
-</body></html>`;
-}
 
 async function resendSend(apiKey, payload) {
   const res = await fetch('https://api.resend.com/emails', {
@@ -71,6 +44,11 @@ async function handleEmailApi(request, env, origin) {
   const from = env.RESEND_FROM || 'Spark Tutoring <noreply@sparktutoring.org>';
   const adminEmail = env.ADMIN_EMAIL || 'Fctofigh@gmail.com';
   const siteUrl = env.SITE_URL || origin || 'https://sparktutoring.org';
+  const wrapEmailHtml = (title, body, cta = '', ctaUrl = '') => emailShell({ title, body, cta, ctaUrl, siteUrl });
+
+  // only our own pages may ask for an email
+  const caller = request.headers.get('origin');
+  if (caller && caller !== origin) return json({ ok: false, error: 'Not allowed.' }, 403);
 
   if (!apiKey) {
     return json({ ok: false, configured: false, error: 'RESEND_API_KEY is not configured in Cloudflare Workers secrets yet.' }, 200);
@@ -86,39 +64,34 @@ async function handleEmailApi(request, env, origin) {
   const kind = String(body?.kind || '').trim();
   const d = body?.data || {};
 
+  // Everything a parent gets automatically waits for PARENT_EMAILS to be switched on
+  const toParents = ['booking_confirm', 'booking_cancel', 'waitlist_join'].includes(kind);
+  if (toParents && !parentEmailsOn(env)) return json({ ok: false, configured: true, paused: true });
+
   if (kind === 'booking_confirm') {
-    if (!isEmail(d.parentEmail)) return json({ ok: false, error: 'Valid parentEmail required.' }, 400);
-    const manageUrl = d.manageToken ? `${siteUrl}/booking?t=${encodeURIComponent(d.manageToken)}` : `${siteUrl}/account`;
-    const html = wrapEmailHtml(
-      'Your weekly tutoring spot is confirmed!',
-      `<p>Hi ${esc(d.parentName || 'there')},</p>
-       <p>We’ve reserved a recurring weekly spot for <strong>${esc(d.childName || 'your student')}</strong>${d.grade ? ` (Grade ${esc(d.grade)})` : ''}.</p>
-       <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;">
-         <tr><td style="padding:8px 0;color:#6b7280;width:110px;">Weekly time</td><td style="padding:8px 0;font-weight:600;">${esc(d.timeText || d.times || 'Saturdays')}</td></tr>
-         <tr><td style="padding:8px 0;color:#6b7280;">Subject</td><td style="padding:8px 0;">${esc(d.subject || 'STEM+')}</td></tr>
-         <tr><td style="padding:8px 0;color:#6b7280;">Location</td><td style="padding:8px 0;">${esc(d.location || 'Central Branch Library, Columbia, MD')}</td></tr>
-       </table>
-       <p>Because sessions repeat every week, you only need to sign up once. If your plans change, you can cancel anytime with one click below.</p>`,
-      'Manage or Cancel Booking',
-      manageUrl
-    );
-    const r = await resendSend(apiKey, {
-      from,
-      to: [d.parentEmail.trim()],
-      reply_to: adminEmail,
-      subject: `Confirmed: ${d.childName || 'Student'} · Spark Tutoring (${d.timeText || 'Weekly'})`,
-      html,
-    });
-    return json({ ok: r.ok, configured: true, id: r.data?.id || null, error: r.ok ? null : (r.data?.message || 'Resend error') }, r.ok ? 200 : 502);
+    const r = await sendConfirmation(env, d.manageToken, siteUrl).catch(() => ({ ok: false, error: 'The booking could not be read.' }));
+    return json({ configured: true, ...r }, r.ok ? 200 : 502);
+  }
+
+  if (kind === 'samples') {
+    const admin = await adminFrom(env, body.idToken);
+    if (!admin) return json({ ok: false, error: 'Please sign in with an admin account.' }, 403);
+    const b = sampleBooking(weekStatus().nextDate);
+    const results = [];
+    for (const m of [confirmationEmail(b, siteUrl), reminderEmail(b, siteUrl)]) {
+      results.push(await send(env, { to: admin, ...m, subject: `[Sample] ${m.subject}` }));
+    }
+    const bad = results.find((r) => !r.ok);
+    return json({ ok: !bad, configured: true, error: bad?.error || null }, bad ? 502 : 200);
   }
 
   if (kind === 'booking_cancel') {
     if (!isEmail(d.parentEmail)) return json({ ok: false, error: 'Valid parentEmail required.' }, 400);
     const html = wrapEmailHtml(
       'Your booking has been cancelled',
-      `<p>Hi ${esc(d.parentName || 'there')},</p>
-       <p>Your tutoring reservation for <strong>${esc(d.childName || 'your student')}</strong>${d.timeText ? ` (${esc(d.timeText)})` : ''} has been cancelled and the spot has been reopened for another family.</p>
-       <p>You can book a new weekly spot anytime on our website.</p>`,
+      `<p>Hi ${esc(clean(d.parentName) || 'there')},</p>
+       <p>Your tutoring reservation for <strong>${esc(clean(d.childName) || 'your student')}</strong> has been cancelled and the spot has been reopened for another family.</p>
+       <p>You can book another session anytime on our website.</p>`,
       'Book Another Session',
       `${siteUrl}/book`
     );
@@ -136,8 +109,8 @@ async function handleEmailApi(request, env, origin) {
     if (!isEmail(d.email)) return json({ ok: false, error: 'Valid email required.' }, 400);
     const html = wrapEmailHtml(
       'You’re on the Spark Tutoring waitlist',
-      `<p>Hi ${esc(d.name || 'there')},</p>
-       <p>Thanks for joining the waitlist! We’ll email you as soon as a weekly tutoring spot opens up.</p>`,
+      `<p>Hi ${esc(clean(d.name) || 'there')},</p>
+       <p>Thanks for joining the waitlist! We’ll email you as soon as a tutoring spot opens up.</p>`,
       'View Schedule',
       `${siteUrl}/book`
     );
@@ -153,7 +126,7 @@ async function handleEmailApi(request, env, origin) {
 
   if (kind === 'sat_request') {
     const emails = [];
-    if (isEmail(d.parentEmail)) {
+    if (isEmail(d.parentEmail) && parentEmailsOn(env)) {
       emails.push({
         from,
         to: [d.parentEmail.trim()],
@@ -231,6 +204,7 @@ async function handleEmailApi(request, env, origin) {
   }
 
   if (kind === 'parent_invite' || kind === 'broadcast') {
+    if (!(await adminFrom(env, body.idToken))) return json({ ok: false, error: 'Please sign in with an admin account.' }, 403);
     const recipients = Array.isArray(d.recipients) ? d.recipients.filter(isEmail).slice(0, 50) : [];
     if (!recipients.length) return json({ ok: false, error: 'At least one valid recipient email is required.' }, 400);
     const subject = String(d.subject || 'Spark Tutoring has moved to our new website!').trim();
@@ -261,7 +235,7 @@ export default {
       const tz = env.TIMEZONE || 'America/New_York';
       const capacity = Math.max(1, parseInt(env.DEFAULT_CAPACITY || '4', 10) || 4);
       const now = Date.now();
-      const w = currentWindow(now, tz);
+      const w = await currentWeek(now, tz);
       const slots = SLOTS.map((time) => ({
         time,
         ...slotLabel(time),
@@ -271,15 +245,14 @@ export default {
       return json({
         now,
         timeZone: tz,
-        sessionDate: w.sessionDate,
-        startsAt: w.startsAt,
-        endsAt: w.endsAt,
-        closesAt: w.closesAt,
-        open: true,
-        cancelled: false,
+        sessionDate: w.date,
+        startsAt: sessionStartMs(w.date, tz),
+        endsAt: sessionEndMs(w.date, tz),
+        open: !w.off,
+        cancelled: w.off,
         full: false,
         nextOpensAt: w.nextOpensAt,
-        nextSessionDate: w.nextSessionDate,
+        nextSessionDate: w.nextDate,
         capacity,
         slots,
       });
@@ -288,6 +261,7 @@ export default {
     if (url.pathname === '/api/email/status' && request.method === 'GET') {
       return json({
         configured: Boolean(env.RESEND_API_KEY),
+        parentEmails: parentEmailsOn(env),
         from: env.RESEND_FROM || 'Spark Tutoring <noreply@sparktutoring.org>',
       });
     }
@@ -297,5 +271,11 @@ export default {
     }
 
     return env.ASSETS.fetch(request);
+  },
+
+  // The reminder timer (see "triggers" in wrangler.jsonc)
+  async scheduled(event, env) {
+    const result = await sendReminders(env, event.scheduledTime, env.SITE_URL || 'https://sparktutoring.org');
+    console.log('reminders', JSON.stringify(result));
   },
 };

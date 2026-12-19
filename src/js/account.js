@@ -4,6 +4,8 @@ import { getA11yPrefs, saveA11yPrefs, resetA11yPrefs } from './_a11y.js';
 import { BUILTIN_TEAM, resolveTeamList } from './_team-defaults.js';
 import { SEED_SESSION_LOGS, LEGACY_TUTOR_HOURS } from './_seed-logs.js';
 import { sendAutoEmail, getEmailBotStatus } from './_email.js';
+import { addDays, isClosedDay, todayYMD, upcomingDay, weekStatus, weekdayOf } from "../schedule.js";
+import { onNewWeek } from "./_session.js";
 
 // Toggle this flag to true only when previewing the dashboard without Firebase Auth
 const PAUSE_AUTH_FOR_PREVIEW = false;
@@ -213,14 +215,7 @@ function formatDateLabel(ymd) {
 // Detects the current day/time and finds the closest upcoming Saturday (or target dayOfWeek: 6=Sat, 0=Sun).
 // On that day before 5:00 PM (end of tutoring), returns today; at/after 5:00 PM, advances to next week.
 function getClosestUpcomingWeekday(targetDay = 6, now = new Date()) {
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const day = start.getDay(); // 0 = Sun ... 6 = Sat
-  let delta = (targetDay - day + 7) % 7;
-  if (day === targetDay && now.getHours() >= 17) {
-    delta = 7;
-  }
-  start.setDate(start.getDate() + delta);
-  return start;
+  return parseYMD(upcomingDay(targetDay, now.getTime()));
 }
 
 function getClosestUpcomingSaturday(now = new Date()) {
@@ -1146,6 +1141,27 @@ function mergeById(primary, secondary) {
   return Array.from(map.values());
 }
 
+let pickedAdminDay = false; // the admin chose a day themselves; otherwise the picker follows the week
+
+// When a session ends, everything on an open dashboard moves on to the next week.
+onNewWeek(() => {
+  if (!currentUser) return;
+  pickedAdminDay = false;
+  loadSchedule().catch(() => {});
+});
+
+/** The day being logged: the latest session that has happened (or today's), until the next one comes round. */
+function logDay() {
+  if (pickedAdminDay) return $("admin-date-select").value;
+  const mainDay = getDefaultDayOfWeek();
+  const today = todayYMD();
+  for (let i = 0; i <= 70; i++) {
+    const d = addDays(today, -i);
+    if ([0, 6].includes(weekdayOf(d)) && !isClosedDay(d, sessionDocsByDate.get(d)?.closed, mainDay)) return d;
+  }
+  return today;
+}
+
 async function loadSchedule() {
   const docs = await dbGetAllSessions();
   sessionDocsByDate = new Map();
@@ -1235,7 +1251,7 @@ async function loadSchedule() {
   });
   const sortedDates = Array.from(dateSet).sort((a, b) => a.localeCompare(b));
 
-  const today = toYMD(new Date());
+  const today = todayYMD();
   allSaturdays = sortedDates.map((date) => {
     const override = sessionDocsByDate.get(date);
     const dt = parseYMD(date);
@@ -1243,9 +1259,7 @@ async function loadSchedule() {
     const cap = Number(siteConfig.defaultCapacity) || 4;
     const defaultSlots = {};
     TIME_SLOTS.forEach((t) => (defaultSlots[t] = cap));
-    const closed = override && typeof override.closed === "boolean"
-      ? override.closed
-      : !isMain;
+    const closed = isClosedDay(date, override?.closed, mainDay);
     return {
       date,
       slots: override?.slots ? { ...defaultSlots, ...override.slots } : defaultSlots,
@@ -1257,7 +1271,7 @@ async function loadSchedule() {
     };
   });
 
-  const nextOpen = allSaturdays.find((s) => s.date >= today && !s.closed)?.date
+  const nextOpen = allSaturdays.find((s) => s.date >= upcomingDay(weekdayOf(s.date)) && !s.closed)?.date
     || toYMD(getClosestUpcomingWeekday(mainDay));
   if ($("admin-default-day")) $("admin-default-day").value = String(mainDay);
 
@@ -1270,7 +1284,7 @@ async function loadSchedule() {
       : (!s.isMainDay ? ", open" : "") + (getRequiredAccessCode(s) ? ", code needed" : "");
     return `<option value="${esc(s.date)}">${esc(formatDateLabel(s.date))}${tag}${note}</option>`;
   }).join("");
-  select.value = allSaturdays.some((s) => s.date === prevDate) ? prevDate : nextOpen;
+  select.value = pickedAdminDay && allSaturdays.some((s) => s.date === prevDate) ? prevDate : nextOpen;
   loadAdminDayFormForDate(select.value);
 
   await loadMyBookings();
@@ -1509,11 +1523,15 @@ function longDate(ymd) {
 
 // A booking is for one session day (Saturday by default, or Sunday when scheduled).
 const thisSaturdayYMD = () => {
-  const today = toYMD(new Date());
-  const nextOpen = allSaturdays.find((s) => s.date >= today && !s.closed);
+  const now = Date.now();
+  const nextOpen = allSaturdays.find((s) => s.date >= upcomingDay(weekdayOf(s.date), now) && !s.closed);
   if (nextOpen) return nextOpen.date;
   return toYMD(getClosestUpcomingWeekday(getDefaultDayOfWeek()));
 };
+const thisWeek = () => weekStatus({
+  mainDay: getDefaultDayOfWeek(),
+  flagFor: (date) => sessionDocsByDate.get(date)?.closed
+});
 function isOn(b, date) {
   if (!b.recurring) return b.date === date;
   return (b.startDate || b.date || "") <= date && date <= thisSaturdayYMD() && !b.cancelledDates?.includes(date);
@@ -1554,7 +1572,8 @@ function renderOverview() {
     box.innerHTML = `<div class="pass-body"><h2>Your bookings didn’t load</h2><p>Check your connection and refresh the page.</p></div>`;
     return;
   }
-  const sat = thisSaturdayYMD();
+  const week = thisWeek();
+  const sat = week.date;
   const session = allSaturdays.find((s) => s.date === sat);
   const booked = myBookings.filter((b) => isOn(b, sat)).sort(byTime);
   const dt = parseYMD(sat);
@@ -1569,10 +1588,10 @@ function renderOverview() {
       </li>`).join("")}</ul>`
     : "";
 
-  if (session?.closed) {
+  if (week.off) {
     box.innerHTML = `${stub}<div class="pass-body">
       <h2>No tutoring this ${esc(dayNameYMD(sat))}</h2>
-      <p>${booked.length ? `The session on ${esc(longDate(sat))} isn’t running, so please don’t travel to the library for it.` : "Please check back next week."}</p>${rows}</div>`;
+      <p>${booked.length ? `The session on ${esc(longDate(sat))} isn’t running, so please don’t travel to the library for it.` : ""} ${week.nextDate ? `We’re back ${esc(longDate(week.nextDate))}.` : "Please check back soon."}</p>${rows}</div>`;
   } else if (booked.length) {
     box.innerHTML = `${stub}<div class="pass-body">
       <h2>${esc(names.length > 2 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names.join(" and "))} ${names.length > 1 ? "are" : "is"} booked</h2>
@@ -1785,6 +1804,8 @@ async function loadAdminRoster() {
   }, removing("roster-status")));
 }
 $("admin-date-select").onchange = () => {
+  pickedAdminDay = true;
+  if (!$("log-edit-id")?.value) $("log-date").value = logDay();
   setMsg("roster-status", "");
   loadAdminDayFormForDate($("admin-date-select").value);
   loadAdminRoster();
@@ -2909,7 +2930,7 @@ if ($("shift-extra-add-btn")) {
 function resetQuickSessionForm() {
   $("admin-log-form")?.reset();
   if ($("log-edit-id")) $("log-edit-id").value = "";
-  if ($("log-date")) $("log-date").value = $("admin-date-select")?.value || toYMD(new Date());
+  if ($("log-date")) $("log-date").value = logDay();
   setTwoOnOne(false);
   sessionSelectedTutors = new Set();
   initSessionTimeSelects();
@@ -3347,7 +3368,7 @@ function renderAdminSessionLogs({ prefillIfEmpty = false } = {}) {
   renderSessionTutorPicker();
   renderShiftTutorPicker();
   if (prefillIfEmpty && $("log-date") && !$("log-date").value && !$("log-edit-id")?.value) {
-    $("log-date").value = $("admin-date-select")?.value || toYMD(new Date());
+    $("log-date").value = logDay();
   }
 
   const allTotals = computeTutorTotals(allSessionLogs, "all");
@@ -3490,7 +3511,7 @@ function renderAdminSessionLogs({ prefillIfEmpty = false } = {}) {
 async function renderFastRosterLog() {
   const wrap = $("log-fast-roster");
   if (!wrap) return;
-  const date = $("admin-date-select")?.value || thisSaturdayYMD();
+  const date = logDay();
   if ($("log-fast-sub")) {
     $("log-fast-sub").textContent = `Booked students for ${formatDateLabel(date)} — pick a tutor and tap Log to record in one click.`;
   }
@@ -4152,7 +4173,9 @@ async function refreshEmailBotBadge() {
   if (!el) return;
   const st = await getEmailBotStatus();
   if (st?.configured) {
-    el.textContent = `Resend active · sending from ${st.from || "Spark Tutoring"}`;
+    el.textContent = st.parentEmails
+      ? `On. Parents get a confirmation when they book and a reminder at 5 PM the day before. Sending from ${st.from || "Spark Tutoring"}.`
+      : "Connected, but automatic emails to parents are switched off. You can still send yourself samples.";
   } else {
     el.textContent = "Resend API key not added yet — add RESEND_API_KEY in Cloudflare Workers → Settings → Variables and Secrets to activate automatic emails.";
   }
@@ -4171,6 +4194,16 @@ function fillBroadcastRecipients(statusFilter = "all") {
 if ($("bc-fill-all")) $("bc-fill-all").onclick = () => fillBroadcastRecipients("all");
 if ($("bc-fill-signed")) $("bc-fill-signed").onclick = () => fillBroadcastRecipients("signed_up");
 if ($("bc-fill-waitlist")) $("bc-fill-waitlist").onclick = () => fillBroadcastRecipients("waitlist");
+
+if ($("bc-samples")) {
+  $("bc-samples").onclick = async () => {
+    const btn = $("bc-samples");
+    btn.disabled = true;
+    const res = await sendAutoEmail("samples", {}, await currentUser?.getIdToken?.());
+    btn.disabled = false;
+    setMsg("admin-bc-status", res.ok ? `Sent a sample confirmation and reminder to ${currentUser.email}.` : res.error || "The samples couldn’t be sent.", !res.ok);
+  };
+}
 
 if ($("admin-broadcast-form")) {
   $("admin-broadcast-form").onsubmit = async (e) => {
@@ -4194,7 +4227,7 @@ if ($("admin-broadcast-form")) {
       let sent = 0;
       for (let i = 0; i < recipients.length; i += 50) {
         const chunk = recipients.slice(i, i + 50);
-        const res = await sendAutoEmail("parent_invite", { recipients: chunk, subject, message, ctaLabel });
+        const res = await sendAutoEmail("parent_invite", { recipients: chunk, subject, message, ctaLabel }, await currentUser?.getIdToken?.());
         if (!res.ok) {
           throw new Error(res.configured === false
             ? "RESEND_API_KEY is not set in Cloudflare Workers Secrets yet."

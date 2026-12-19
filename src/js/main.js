@@ -1,4 +1,4 @@
-import { getSession, fmtDay, fmtTime } from './_session.js';
+import { getSession, fmtDay, onNewWeek } from './_session.js';
 import { initPortalHeader } from './_portal-header.js';
 import { initA11y, getA11yPrefs } from './_a11y.js';
 
@@ -122,17 +122,17 @@ if (!HTMLScriptElement.supports?.('speculationrules') && !navigator.connection?.
 /* ---------- live "next session" chips ---------- */
 const chips = document.querySelectorAll('[data-next-session]');
 if (chips.length) {
-  getSession().then((s) => {
-    let text;
-    if (s.cancelled) text = `No session on ${fmtDay(s.sessionDate, true)}`;
-    else if (!s.open) text = `Booking for ${fmtDay(s.nextSessionDate, true)} opens ${fmtDay(new Date(s.nextOpensAt), true, true)} at ${fmtTime(s.nextOpensAt)}`;
-    else if (s.full) text = `${fmtDay(s.sessionDate, true)} is fully booked`;
-    else text = `Next session: ${fmtDay(s.sessionDate)}, 1–5 PM`;
+  const fill = (force) => getSession(force).then((s) => {
+    const text = s.cancelled
+      ? `We’re off ${fmtDay(s.sessionDate)}.${s.nextSessionDate ? ` Back ${fmtDay(s.nextSessionDate)}.` : ''}`
+      : `Next session: ${fmtDay(s.sessionDate)}, 1–5 PM`;
     chips.forEach((c) => {
-      c.querySelector('[data-text]').innerHTML = text;
+      c.querySelector('[data-text]').textContent = text;
       c.hidden = false;
     });
   }).catch(() => chips.forEach((c) => { c.hidden = true; }));
+  fill();
+  onNewWeek(() => fill(true));
 }
 
 /* ---------- photo lightbox ---------- */

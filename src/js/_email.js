@@ -1,10 +1,10 @@
 // Client helper for Spark Tutoring's Resend automatic email bot (/api/email).
-export async function sendAutoEmail(kind, data) {
+export async function sendAutoEmail(kind, data, idToken = '') {
   try {
     const res = await fetch('/api/email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind, data }),
+      body: JSON.stringify({ kind, data, idToken }),
     });
     return await res.json().catch(() => ({ ok: false }));
   } catch {
