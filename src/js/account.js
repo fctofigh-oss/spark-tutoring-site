@@ -2,6 +2,7 @@ import { calendarButton, forgetBooking } from "./_extras.js";
 import { setPortalUser } from './_portal-header.js';
 import { getA11yPrefs, saveA11yPrefs, resetA11yPrefs } from './_a11y.js';
 import { BUILTIN_TEAM, resolveTeamList } from './_team-defaults.js';
+import { SEED_SESSION_LOGS } from './_seed-logs.js';
 
 // Toggle this flag to true only when previewing the dashboard without Firebase Auth
 const PAUSE_AUTH_FOR_PREVIEW = false;
@@ -66,6 +67,7 @@ const TIME_SLOTS = [
 ];
 const WEEKLY_WEEKS_AHEAD = 8;
 const CONFIG_DOC_ID = "site_config";
+const ROLE_ASSIGNMENTS_DOC_ID = "role_assignments";
 
 const STORAGE_KEYS = {
   previewSessions: "spark_preview_sessions_v1",
@@ -74,6 +76,7 @@ const STORAGE_KEYS = {
   customPhotos: "spark_custom_photos",
   satRequests: "spark_sat_requests",
   sessionLogs: "spark_session_logs_v1",
+  roleAssignments: "spark_role_assignments_v1",
   unlockedCodes: "spark_unlocked_codes_v1"
 };
 
@@ -107,7 +110,12 @@ let allTeamMembers = [];
 let allGalleryPhotos = [];
 let allSatRequests = [];
 let allSessionLogs = [];
+let roleAssignments = {}; // email (lowercase) -> { role: 'tutor' | 'executive' | 'parent', name, updatedAt }
+let registeredAccounts = []; // optional live list from Firestore users collection
 let latestMailingList = [];
+
+const isExecutive = () => userProfile?.role === "admin" || userProfile?.role === "executive" || (currentUser?.email || "").toLowerCase() === "fctofigh@gmail.com";
+const isTutorOrExec = () => isExecutive() || userProfile?.role === "tutor";
 let activeEmailFilter = "all"; // 'all' | 'signed_up' | 'waitlist'
 let pendingTeamPhotoData = "";
 let pendingGalleryPhotoData = "";
@@ -640,8 +648,19 @@ document.querySelectorAll("[data-toggle-password]").forEach((btn) => {
 
 // ---------- Dashboard: the family view on one page, plus the admin view ----------
 const FAMILY_SECTIONS = ["mine", "students", "sat", "settings"];
-const ADMIN_SECTIONS = ["sessions", "logs", "sat", "emails", "team", "photos"];
+const ADMIN_SECTIONS = ["sessions", "logs", "roles", "sat", "emails", "team", "photos"];
 let spyPausedUntil = 0;
+
+function applyRoleUI() {
+  const exec = isExecutive();
+  const tutor = !exec && isTutorOrExec();
+  $("view-switch")?.classList.toggle("hidden", !exec && !tutor);
+  if ($("nav-admin")) $("nav-admin").textContent = exec ? "Admin panel" : "Tutor portal";
+  ADMIN_SECTIONS.forEach((t) => {
+    const allowed = exec || (tutor && t === "logs");
+    $("admin-tab-" + t)?.classList.toggle("hidden", !allowed);
+  });
+}
 
 function setActiveNav(prefix, names, name) {
   names.forEach((t) => {
@@ -667,9 +686,9 @@ function setView(admin) {
 
 function showTab(name, { scroll = true } = {}) {
   const admin = name === "admin";
-  if (admin && userProfile?.role !== "admin") return;
+  if (admin && !isTutorOrExec()) return;
   setView(admin);
-  if (admin) showAdminTab("sessions", { scroll: false });
+  if (admin) showAdminTab(isExecutive() ? "sessions" : "logs", { scroll: false });
   else setActiveNav("nav-", FAMILY_SECTIONS, name);
   if (!scroll) return;
   if (admin) keepMenuInPlace();
@@ -755,6 +774,7 @@ function confirmTwice(btn, question, action, { busy = "Cancelling…", status = 
 const removing = (status) => ({ busy: "Removing…", status, failed: "That couldn’t be removed right now. Please try again." });
 
 function showAdminTab(name, { scroll = true } = {}) {
+  if (!isExecutive() && name !== "logs") name = "logs";
   ADMIN_SECTIONS.forEach((t) => $("admin-pane-" + t).classList.toggle("hidden", t !== name));
   setActiveNav("admin-tab-", ADMIN_SECTIONS, name);
   if (name === "sessions") {
@@ -762,6 +782,7 @@ function showAdminTab(name, { scroll = true } = {}) {
     loadAdminRoster();
   }
   if (name === "logs") renderAdminSessionLogs({ prefillIfEmpty: true });
+  if (name === "roles") loadAdminRoles();
   if (name === "sat") renderAdminSatRequests();
   if (name === "emails") loadAdminMailingList();
   if (name === "team") renderAdminTeamList();
@@ -878,11 +899,11 @@ window.addEventListener("spark:open-tab", (e) => {
   const tab = e.detail?.tab;
   if (!tab) return;
   if (!$("dashboard-view").classList.contains("hidden")) {
-    if (tab === "admin" && userProfile?.role !== "admin") return;
+    if (tab === "admin" && !isTutorOrExec()) return;
     showTab(tab);
   } else if (PAUSE_AUTH_FOR_PREVIEW) {
     enterPreviewDashboard(previewRole).then(() => {
-      if (tab === "admin" && userProfile?.role !== "admin") return;
+      if (tab === "admin" && !isTutorOrExec()) return;
       showTab(tab);
     });
   }
@@ -1078,11 +1099,14 @@ async function loadSchedule() {
   const remoteSat = [];
   const remoteLogs = [];
   let loadedConfig = { ...DEFAULT_CONFIG };
+  let loadedRoles = readLS(STORAGE_KEYS.roleAssignments, {});
 
   docs.forEach((data) => {
     const id = data.id;
     if (id === CONFIG_DOC_ID || data.type === "config") {
       loadedConfig = { ...DEFAULT_CONFIG, ...data };
+    } else if (id === ROLE_ASSIGNMENTS_DOC_ID || data.type === "role_assignments") {
+      loadedRoles = { ...(data.byEmail || {}) };
     } else if (data.type === "workshop" || id.startsWith("workshop_")) {
       // workshops aren't shown on the site any more
     } else if (data.type === "team_member" || id.startsWith("team_")) {
@@ -1097,32 +1121,47 @@ async function loadSchedule() {
     }
   });
 
+  roleAssignments = (loadedRoles && typeof loadedRoles === "object") ? loadedRoles : {};
+  writeLS(STORAGE_KEYS.roleAssignments, roleAssignments);
+
+  // Apply assigned role (tutor / executive) for the signed-in email automatically
+  const myEmailKey = (currentUser?.email || "").trim().toLowerCase();
+  if (myEmailKey && myEmailKey !== "fctofigh@gmail.com" && roleAssignments[myEmailKey]?.role && userProfile) {
+    const assigned = roleAssignments[myEmailKey].role;
+    if (assigned === "executive" || assigned === "tutor" || assigned === "parent") {
+      userProfile.role = assigned;
+    }
+  }
+  applyRoleUI();
+  syncPortalHeaderUser();
+
   if (!previewMode && db) {
     try {
       // families only fetch their own requests
-      const lists = userProfile?.role === "admin"
+      const lists = isExecutive()
         ? [await dbGetBookingsByField("type", "sat_request")]
-        : await Promise.all([["userId", currentUser.uid], ["parentEmail", (currentUser.email || "").toLowerCase()]]
+        : await Promise.all([["userId", currentUser.uid], ["parentEmail", myEmailKey]]
           .map(([f, v]) => dbGetBookingsByField(f, v).catch(() => [])));
       remoteSat.push(...mergeById([], lists.flat()).filter((b) => b.type === "sat_request"));
     } catch { /* ignore */ }
   }
 
-  // Sync Team, Gallery Photos, SAT Requests & Session Logs with localStorage
+  // Sync Team, Gallery Photos, SAT Requests & Session Logs (merged with imported Google Sheet history)
   const localTeam = readLS(STORAGE_KEYS.customTeam, []);
   const localPhotos = readLS(STORAGE_KEYS.customPhotos, []);
   const localLogs = readLS(STORAGE_KEYS.sessionLogs, []);
-  const isMine = (r) => r.userId === currentUser?.uid || (r.parentEmail || "").toLowerCase() === (currentUser?.email || "").toLowerCase();
+  const isMine = (r) => r.userId === currentUser?.uid || (r.parentEmail || "").toLowerCase() === myEmailKey;
   const localSat = readLS(STORAGE_KEYS.satRequests, []).filter((r) => previewMode || isMine(r));
   allTeamMembers = previewMode ? localTeam : mergeById(remoteTeam, localTeam);
   allGalleryPhotos = previewMode ? localPhotos : mergeById(remotePhotos, localPhotos);
   allSatRequests = previewMode ? localSat : mergeById(remoteSat, localSat);
-  allSessionLogs = previewMode ? localLogs : mergeById(remoteLogs, localLogs);
+  const savedLogs = previewMode ? localLogs : mergeById(remoteLogs, localLogs);
+  allSessionLogs = mergeById(savedLogs, SEED_SESSION_LOGS).filter((l) => !l.deleted);
   if (!previewMode) {
     writeLS(STORAGE_KEYS.customTeam, allTeamMembers);
     writeLS(STORAGE_KEYS.customPhotos, allGalleryPhotos);
     writeLS(STORAGE_KEYS.satRequests, allSatRequests);
-    writeLS(STORAGE_KEYS.sessionLogs, allSessionLogs);
+    writeLS(STORAGE_KEYS.sessionLogs, savedLogs);
   }
 
   siteConfig = loadedConfig;
@@ -1178,13 +1217,16 @@ async function loadSchedule() {
   await loadMyBookings();
   renderMySatRequests();
   renderSettingsPanel();
-  if (userProfile?.role === "admin") {
+  if (isExecutive()) {
     renderAdminLockControls();
     await loadAdminRoster();
     renderAdminSatRequests();
     await loadAdminMailingList();
     renderAdminTeamList();
     renderAdminPhotosList();
+    renderAdminSessionLogs({ prefillIfEmpty: true });
+    loadAdminRoles();
+  } else if (isTutorOrExec()) {
     renderAdminSessionLogs({ prefillIfEmpty: true });
   }
 }
@@ -3239,9 +3281,17 @@ function renderAdminSessionLogs({ prefillIfEmpty = false } = {}) {
       });
       histEl.querySelectorAll("[data-log-del]").forEach((btn) => confirmTwice(btn, "Tap again to remove", async () => {
         const id = btn.dataset.logDel;
-        if (!previewMode && db) await dbDeleteSessionDoc(id);
+        const isSeed = SEED_SESSION_LOGS.some((s) => s.id === id);
+        const saved = readLS(STORAGE_KEYS.sessionLogs, []);
+        if (isSeed) {
+          const tombstone = { id, type: "session_log", deleted: true, updatedAt: Date.now() };
+          if (!previewMode && db) await dbSetSessionDoc(id, tombstone, false);
+          writeLS(STORAGE_KEYS.sessionLogs, [tombstone, ...saved.filter((l) => l.id !== id)]);
+        } else {
+          if (!previewMode && db) await dbDeleteSessionDoc(id);
+          writeLS(STORAGE_KEYS.sessionLogs, saved.filter((l) => l.id !== id));
+        }
         allSessionLogs = allSessionLogs.filter((l) => l.id !== id);
-        writeLS(STORAGE_KEYS.sessionLogs, allSessionLogs);
         if ($("log-edit-id")?.value === id) resetQuickSessionForm();
         if ($("shift-edit-id")?.value === id) resetShiftForm();
         setMsg("admin-log-status", "Entry removed.");
@@ -3249,6 +3299,306 @@ function renderAdminSessionLogs({ prefillIfEmpty = false } = {}) {
       }, removing("admin-log-status")));
     }
   }
+
+  renderFastRosterLog();
+}
+
+// ---------- 1-Tap Fast Log from Today's Roster + Shift Auto-Check ----------
+async function renderFastRosterLog() {
+  const wrap = $("log-fast-roster");
+  if (!wrap) return;
+  const date = $("admin-date-select")?.value || thisSaturdayYMD();
+  if ($("log-fast-sub")) {
+    $("log-fast-sub").textContent = `Booked students for ${formatDateLabel(date)} — pick a tutor and tap Log to record in one click.`;
+  }
+
+  let bookings = [];
+  try {
+    bookings = await getActiveTutoringBookingsForDate(date);
+  } catch {
+    wrap.innerHTML = emptyNote("Couldn’t load today’s booked roster. You can still log manually below.");
+    return;
+  }
+
+  if (!bookings.length) {
+    wrap.innerHTML = emptyNote(`No students booked for ${formatDateLabel(date)} yet. Use the Quick Session Log below for walk-ins.`);
+    return;
+  }
+
+  // Group consecutive 30-min slots per student into a single appointment row
+  const byStudent = new Map();
+  bookings.sort(byTime).forEach((b) => {
+    const key = studentKey(b);
+    const slotIdx = TIME_SLOTS.indexOf(b.time);
+    const startMins = slotIdx >= 0 ? 13 * 60 + slotIdx * 30 : 13 * 60;
+    const endMins = startMins + 30;
+    const cur = byStudent.get(key) || {
+      studentName: (b.studentName || "Student").trim(),
+      subject: b.subject || "Tutoring",
+      startMins,
+      endMins,
+      note: b.topic || b.note || ""
+    };
+    cur.startMins = Math.min(cur.startMins, startMins);
+    cur.endMins = Math.max(cur.endMins, endMins);
+    byStudent.set(key, cur);
+  });
+
+  const roster = getKnownTutorRoster();
+  const myName = (userProfile?.name || "").trim().toLowerCase();
+  const defaultTutor = roster.find((t) => t.key === myName)?.name || roster[0]?.name || "";
+  const tutorOpts = roster.map((t) => `<option value="${esc(t.name)}"${t.name === defaultTutor ? " selected" : ""}>${esc(t.name)}</option>`).join("");
+
+  const items = Array.from(byStudent.values()).sort((a, b) => a.startMins - b.startMins || a.studentName.localeCompare(b.studentName));
+  wrap.innerHTML = `<ul class="dash-list">${items.map((item, idx) => {
+    const durHrs = Math.round(((item.endMins - item.startMins) / 60) * 100) / 100;
+    const already = allSessionLogs.find((l) =>
+      l.type !== "shift_log" &&
+      l.date === date &&
+      (l.studentName || "").trim().toLowerCase() === item.studentName.toLowerCase() &&
+      Number(l.startMins) === item.startMins
+    );
+    const timeRange = `${minsToLabel(item.startMins)}–${minsToLabel(item.endMins)}`;
+    return `
+      <li class="dash-row fast-roster-row${already ? " is-logged" : ""}">
+        <div class="dash-row-main">
+          <strong>${esc(item.studentName)}</strong>
+          <span class="badge-soft">${esc(timeRange)} (${esc(fmtHours(durHrs))})</span>
+          <p>${esc(item.subject)}${item.note ? ` · ${esc(item.note)}` : ""}</p>
+        </div>
+        <div class="dash-row-actions fast-roster-actions">
+          ${already
+            ? `<span class="tag-signed-up">Logged ✓ (${esc((already.tutors || []).map((t) => t.name).join(", "))})</span>`
+            : `<select class="fast-tutor-sel" data-fast-sel="${idx}" aria-label="Tutor for ${esc(item.studentName)}">${tutorOpts}</select>
+               <button class="btn btn-sm" type="button" data-fast-log="${idx}">Log ${esc(fmtHours(durHrs))} ✓</button>`}
+        </div>
+      </li>
+    `;
+  }).join("")}</ul>`;
+
+  wrap.querySelectorAll("[data-fast-log]").forEach((btn) => {
+    btn.onclick = async () => {
+      const idx = Number(btn.dataset.fastLog);
+      const item = items[idx];
+      const tutorName = wrap.querySelector(`[data-fast-sel="${idx}"]`)?.value || "";
+      if (!item || !tutorName) return;
+      btn.disabled = true;
+      btn.textContent = "Logging…";
+      const durHrs = Math.round(((item.endMins - item.startMins) / 60) * 100) / 100;
+      const id = `log_${Date.now()}_${idx}`;
+      const entry = {
+        id,
+        type: "session_log",
+        date,
+        studentName: item.studentName,
+        studentName2: "",
+        twoOnOne: false,
+        studentsCount: 1,
+        subject: item.subject,
+        startMins: item.startMins,
+        endMins: item.endMins,
+        startTime: minsToLabel(item.startMins),
+        endTime: minsToLabel(item.endMins),
+        durationHours: durHrs,
+        tutors: [{ name: tutorName, hours: durHrs, startMins: item.startMins, endMins: item.endMins }],
+        totalHours: durHrs,
+        notes: item.note || "",
+        loggedBy: userProfile?.name || currentUser?.email || "Admin",
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      };
+      try {
+        allSessionLogs = [entry, ...allSessionLogs];
+        const saved = readLS(STORAGE_KEYS.sessionLogs, []);
+        writeLS(STORAGE_KEYS.sessionLogs, [entry, ...saved.filter((l) => l.id !== id)]);
+        if (!previewMode && db) await dbSetSessionDoc(id, entry, false);
+        setMsg("admin-log-status", `Logged ${item.studentName} with ${tutorName} (${fmtHours(durHrs)})!`);
+        renderAdminSessionLogs();
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = `Log ${fmtHours(durHrs)} ✓`;
+        setMsg("admin-log-status", "Could not log session: " + err.message, true);
+      }
+    };
+  });
+}
+
+if ($("log-fast-refresh-btn")) {
+  $("log-fast-refresh-btn").onclick = () => renderFastRosterLog();
+}
+
+if ($("shift-autofill-btn")) {
+  $("shift-autofill-btn").onclick = () => {
+    const shiftKey = $("shift-block")?.value === "3-5" ? "3-5" : "1-3";
+    const bounds = SHIFT_BOUNDS[shiftKey];
+    const date = ($("shift-date")?.value || "").trim() || toYMD(new Date());
+    const matching = allSessionLogs.filter((l) =>
+      l.type !== "shift_log" &&
+      l.date === date &&
+      Number(l.startMins) < bounds.endMins &&
+      Number(l.endMins) > bounds.startMins
+    );
+    let added = 0;
+    matching.forEach((l) => {
+      (l.tutors || []).forEach((t) => {
+        const name = (t.name || "").trim();
+        const key = name.toLowerCase();
+        if (!key) return;
+        shiftAttendanceMap.set(key, { name, present: true, partial: false, startMins: bounds.startMins, endMins: bounds.endMins });
+        added += 1;
+      });
+    });
+    renderShiftTutorPicker();
+    setMsg(
+      "admin-log-status",
+      added
+        ? `Auto-checked tutors from ${matching.length} session${matching.length === 1 ? "" : "s"} logged during ${bounds.label} on ${formatDateLabel(date)}.`
+        : `No student sessions logged yet for ${bounds.label} on ${formatDateLabel(date)}.`,
+      !added
+    );
+  };
+}
+
+// ---------- ADMIN: Roles & Accounts Management (Tutor / Executive / Parent) ----------
+async function saveRoleAssignment(emailRaw, role, name = "") {
+  const email = (emailRaw || "").trim().toLowerCase();
+  if (!email) return;
+  const next = { ...roleAssignments };
+  if (role === "parent") {
+    delete next[email];
+  } else {
+    next[email] = { role, name: name.trim() || next[email]?.name || "", updatedAt: Date.now() };
+  }
+  roleAssignments = next;
+  writeLS(STORAGE_KEYS.roleAssignments, roleAssignments);
+  if (!previewMode && db) {
+    await dbSetSessionDoc(ROLE_ASSIGNMENTS_DOC_ID, { type: "role_assignments", byEmail: roleAssignments }, false);
+    // Also update live users/{uid} doc if we have that account's uid
+    const acct = registeredAccounts.find((u) => (u.email || "").trim().toLowerCase() === email);
+    if (acct?.uid) {
+      try { await setDoc(doc(db, "users", acct.uid), { role }, { merge: true }); } catch { /* ignore if rules restrict cross-user write */ }
+    }
+  }
+}
+
+async function loadAdminRoles() {
+  if (!previewMode && db && isExecutive()) {
+    try {
+      const snap = await getDocs(collection(db, "users"));
+      registeredAccounts = snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+    } catch {
+      registeredAccounts = [];
+    }
+  }
+  renderAdminRolesList();
+}
+
+function renderAdminRolesList() {
+  const entries = new Map();
+  // 1. Founder always executive
+  entries.set("fctofigh@gmail.com", { email: "fctofigh@gmail.com", name: "Finn Tofigh (Owner)", role: "executive", locked: true });
+  // 2. Registered accounts from Firestore users collection
+  registeredAccounts.forEach((u) => {
+    const email = (u.email || "").trim().toLowerCase();
+    if (!email || entries.has(email)) return;
+    entries.set(email, {
+      email,
+      name: u.name || u.displayName || "Account",
+      role: u.role === "admin" ? "executive" : (u.role || "parent"),
+      uid: u.uid
+    });
+  });
+  // 3. Explicit role assignments from sessions/role_assignments
+  Object.entries(roleAssignments || {}).forEach(([emailKey, info]) => {
+    const email = emailKey.trim().toLowerCase();
+    if (!email || email === "fctofigh@gmail.com") return;
+    const prev = entries.get(email) || { email, name: info?.name || email };
+    entries.set(email, {
+      ...prev,
+      name: info?.name || prev.name || email,
+      role: info?.role || "parent"
+    });
+  });
+
+  const list = Array.from(entries.values()).sort((a, b) => {
+    const order = { executive: 0, tutor: 1, parent: 2 };
+    return (order[a.role] ?? 9) - (order[b.role] ?? 9) || a.email.localeCompare(b.email);
+  });
+
+  const staffCount = list.filter((x) => x.role === "executive" || x.role === "tutor").length;
+  const badge = $("admin-roles-count");
+  if (badge) {
+    badge.textContent = String(staffCount);
+    badge.classList.toggle("hidden", staffCount === 0);
+  }
+
+  const box = $("admin-roles-list");
+  if (!box) return;
+  if (!list.length) {
+    box.innerHTML = emptyNote("No roles assigned yet.");
+    return;
+  }
+
+  box.innerHTML = `<ul class="dash-list">${list.map((u) => {
+    const tag = u.role === "executive"
+      ? `<span class="badge-soft">Executive</span>`
+      : u.role === "tutor"
+        ? `<span class="tag-signed-up">Tutor</span>`
+        : `<span class="badge-closed">Parent</span>`;
+    const controls = u.locked
+      ? `<span style="font-size:13px;color:var(--muted);">Owner</span>`
+      : `<div class="inline-actions">
+          <select class="role-inline-sel" data-role-select="${esc(u.email)}" data-role-name="${esc(u.name)}" aria-label="Role for ${esc(u.email)}">
+            <option value="executive"${u.role === "executive" ? " selected" : ""}>Executive</option>
+            <option value="tutor"${u.role === "tutor" ? " selected" : ""}>Tutor</option>
+            <option value="parent"${u.role === "parent" ? " selected" : ""}>Parent</option>
+          </select>
+        </div>`;
+    return listRow({
+      lead: avatar(u.name || u.email),
+      title: u.name || u.email,
+      tag,
+      lines: [u.email],
+      actions: controls
+    });
+  }).join("")}</ul>`;
+
+  box.querySelectorAll("[data-role-select]").forEach((sel) => {
+    sel.onchange = async () => {
+      const email = sel.dataset.roleSelect;
+      const name = sel.dataset.roleName || "";
+      const role = sel.value;
+      try {
+        await saveRoleAssignment(email, role, name);
+        setMsg("admin-roles-status", `Updated ${email} to ${role === "executive" ? "Executive" : role === "tutor" ? "Tutor" : "Parent"}.`);
+        renderAdminRolesList();
+      } catch (err) {
+        setMsg("admin-roles-status", "Could not update role: " + err.message, true);
+      }
+    };
+  });
+}
+
+if ($("admin-role-form")) {
+  $("admin-role-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const email = ($("role-email")?.value || "").trim().toLowerCase();
+    const name = ($("role-name")?.value || "").trim();
+    const role = $("role-level")?.value || "tutor";
+    if (!email) return;
+    if (email === "fctofigh@gmail.com") {
+      setMsg("admin-roles-status", "The owner account always keeps Executive access.");
+      return;
+    }
+    try {
+      await saveRoleAssignment(email, role, name);
+      $("admin-role-form").reset();
+      setMsg("admin-roles-status", `Saved! ${email} now has the ${role === "executive" ? "Executive" : role === "tutor" ? "Tutor" : "Parent"} role.`);
+      renderAdminRolesList();
+    } catch (err) {
+      setMsg("admin-roles-status", "Could not save role: " + err.message, true);
+    }
+  };
 }
 
 // ---------- SAT Tutoring ($25/hr · 1500+ Tutors · In-Person) Portal & Admin Management ----------
@@ -3767,14 +4117,14 @@ if (PAUSE_AUTH_FOR_PREVIEW) {
           ? snap.data()
           : (userProfile || { name: user.displayName || "Parent", email: user.email || "", photoURL: user.photoURL || "", role: "parent" });
         const displayName = userProfile.name || user.displayName || "Parent";
-        const isAdmin = userProfile.role === "admin" || (user.email || "").toLowerCase() === "fctofigh@gmail.com";
-        if (isAdmin) userProfile.role = "admin";
+        const isAdmin = userProfile.role === "admin" || userProfile.role === "executive" || (user.email || "").toLowerCase() === "fctofigh@gmail.com";
+        if (isAdmin && userProfile.role !== "executive") userProfile.role = "admin";
         $("user-name").textContent = displayName.trim().split(/\s+/)[0];
 
         syncPortalHeaderUser();
 
         hydrateSavedStudentsFromProfile();
-        $("view-switch").classList.toggle("hidden", !isAdmin);
+        applyRoleUI();
         showTab("mine", { scroll: false });
         renderSettingsPanel();
         const seeded = seedSavedStudentsFromPastBookings().then(renderSettingsStudents).catch(() => {});

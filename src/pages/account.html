@@ -172,6 +172,7 @@
       <div id="nav-admin-group" class="dash-nav-links hidden">
         <button id="admin-tab-sessions" class="active" type="button" aria-current="true">Sessions</button>
         <button id="admin-tab-logs" type="button">Session log<span id="admin-logs-count" class="nav-count hidden">0</span></button>
+        <button id="admin-tab-roles" type="button">Roles<span id="admin-roles-count" class="nav-count hidden">0</span></button>
         <button id="admin-tab-sat" type="button">SAT requests<span id="admin-sat-count" class="nav-count hidden">0</span></button>
         <button id="admin-tab-emails" type="button">Mailing list<span id="admin-emails-count" class="nav-count hidden">0</span></button>
         <button id="admin-tab-team" type="button">Team<span id="admin-team-count" class="nav-count hidden">0</span></button>
@@ -773,6 +774,17 @@
       <div id="admin-pane-logs" class="hidden">
         <dl id="log-stats" class="board-stats"></dl>
 
+        <section id="admin-log-fast" class="dash-band portal-card" aria-labelledby="h-logfast">
+          <div class="dash-band-head">
+            <h2 id="h-logfast">1-tap log from roster</h2>
+            <p id="log-fast-sub">Booked students for the upcoming session — pick a tutor and tap Log to record in one click.</p>
+            <button id="log-fast-refresh-btn" class="btn btn-outline btn-sm" type="button">Refresh roster</button>
+          </div>
+          <div class="dash-band-body">
+            <div id="log-fast-roster"></div>
+          </div>
+        </section>
+
         <section id="admin-log-add" class="dash-band portal-card" aria-labelledby="h-logadd">
           <div class="dash-band-head">
             <h2 id="h-logadd">Log tutoring</h2>
@@ -899,7 +911,10 @@
               </div>
 
               <div style="margin-top:14px;">
-                <label>Tutors who attended this shift <span class="opt">(check everyone present; adjust time if late/early)</span></label>
+                <div class="inline-actions" style="justify-content:space-between; margin-bottom:6px;">
+                  <label style="margin:0;">Tutors who attended this shift <span class="opt">(check everyone present; adjust time if late/early)</span></label>
+                  <button id="shift-autofill-btn" class="btn btn-outline btn-sm" type="button">Auto-check from today’s sessions</button>
+                </div>
                 <div id="shift-tutor-picker" class="log-tutor-grid"></div>
               </div>
 
@@ -949,7 +964,7 @@
         <section id="admin-log-history" class="dash-band portal-card" aria-labelledby="h-loghist">
           <div class="dash-band-head">
             <h2 id="h-loghist">Individual sessions &amp; shifts</h2>
-            <p>Every logged student appointment and 1–3 / 3–5 shift.</p>
+            <p>Every logged student appointment and 1–3 / 3–5 shift (includes imported history).</p>
             <div class="inline-actions">
               <div class="email-filter-tabs" role="group" aria-label="Filter history">
                 <button id="hist-filter-all" class="active" type="button">All</button>
@@ -961,6 +976,49 @@
           </div>
           <div class="dash-band-body">
             <div id="log-sessions-list"></div>
+          </div>
+        </section>
+      </div>
+
+      <div id="admin-pane-roles" class="hidden">
+        <section id="admin-roles-add" class="dash-band portal-card" aria-labelledby="h-roleadd">
+          <div class="dash-band-head">
+            <h2 id="h-roleadd">Assign a role</h2>
+            <p>Give any account a Tutor or Executive role by email — works immediately for existing accounts and automatically applies when new accounts sign up.</p>
+          </div>
+          <div class="dash-band-body">
+            <form id="admin-role-form" class="portal-row" style="align-items:end;">
+              <div>
+                <label for="role-email">Account email <span class="opt">*</span></label>
+                <input id="role-email" type="email" placeholder="tutor@example.com" required>
+              </div>
+              <div>
+                <label for="role-name">Full name <span class="opt">(optional)</span></label>
+                <input id="role-name" type="text" placeholder="e.g., Maya Patel">
+              </div>
+              <div>
+                <label for="role-level">Role</label>
+                <select id="role-level" required>
+                  <option value="tutor">Tutor (Session Log &amp; Leaderboard)</option>
+                  <option value="executive">Executive (Full Admin Panel)</option>
+                  <option value="parent">Parent (Standard account)</option>
+                </select>
+              </div>
+              <div>
+                <button class="btn" type="submit" style="width:100%;">Save Role</button>
+              </div>
+            </form>
+            <div id="admin-roles-status" class="msg" role="status" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <section id="admin-roles-list-sec" class="dash-band portal-card" aria-labelledby="h-roleslist">
+          <div class="dash-band-head">
+            <h2 id="h-roleslist">Tutors, executives &amp; accounts</h2>
+            <p>Change any person’s role anytime. Executives have full Admin Panel access; Tutors get the Tutor Portal for fast session logging.</p>
+          </div>
+          <div class="dash-band-body">
+            <div id="admin-roles-list"></div>
           </div>
         </section>
       </div>
