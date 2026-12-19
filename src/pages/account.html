@@ -171,6 +171,7 @@
       </div>
       <div id="nav-admin-group" class="dash-nav-links hidden">
         <button id="admin-tab-sessions" class="active" type="button" aria-current="true">Sessions</button>
+        <button id="admin-tab-workshops" type="button">Workshops<span id="admin-workshops-count" class="nav-count hidden">0</span></button>
         <button id="admin-tab-logs" type="button">Session log<span id="admin-logs-count" class="nav-count hidden">0</span></button>
         <button id="admin-tab-roles" type="button">Roles<span id="admin-roles-count" class="nav-count hidden">0</span></button>
         <button id="admin-tab-sat" type="button">SAT requests<span id="admin-sat-count" class="nav-count hidden">0</span></button>
@@ -187,7 +188,7 @@
         var u = JSON.parse(localStorage.getItem('spark_portal_user')), h = new Date().getHours(), $ = function (i) { return d.getElementById(i); };
         $('fam-greeting').textContent = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
         $('user-name').textContent = (u.name || 'there').trim().split(/\s+/)[0]; $('user-email').textContent = u.email;
-        if (u.role === 'admin') { var a = location.hash === '#admin';
+        if (['admin', 'executive', 'mod', 'workshop_host', 'tutor'].indexOf(u.role) !== -1) { var a = location.hash === '#admin';
           $('view-switch').classList.remove('hidden'); $('nav-family-group').classList.toggle('hidden', a); $('nav-admin-group').classList.toggle('hidden', !a);
           $('view-family').setAttribute('aria-pressed', String(!a)); $('nav-admin').setAttribute('aria-pressed', String(a)); }
       } catch (e) { /* the page fills it in itself */ } })(document);
@@ -957,6 +958,29 @@
           <div id="admin-log-status" class="msg" role="status" aria-live="polite"></div>
         </section>
 
+        <section id="admin-log-import" class="dash-band portal-card" aria-labelledby="h-logimport">
+          <div class="dash-band-head">
+            <h2 id="h-logimport">Import session logs</h2>
+            <p>Upload a CSV/TSV file or paste rows straight from Google Sheets (Date, Student, Start, End, Subject, Tutors).</p>
+          </div>
+          <div class="dash-band-body">
+            <div class="portal-row" style="align-items:end;margin-bottom:12px;">
+              <div>
+                <label for="log-import-file">Upload CSV or TSV file <span class="opt">(optional)</span></label>
+                <input id="log-import-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values">
+              </div>
+              <div class="inline-actions" style="justify-content:flex-end;">
+                <button id="log-import-clear-btn" class="btn btn-outline btn-sm" type="button">Clear</button>
+                <button id="log-import-run-btn" class="btn btn-sm" type="button" disabled>Import sessions</button>
+              </div>
+            </div>
+            <label for="log-import-text">Or paste rows from Google Sheets / Excel</label>
+            <textarea id="log-import-text" rows="5" placeholder="2026-12-20&#9;Maya P.&#9;14:00&#9;15:00&#9;Math&#9;Finn Tofigh; Tej Dhaliwal&#10;2026-12-20&#9;Liam K.&#9;15:00&#9;15:45&#9;Pre-algebra&#9;Avi Dhaliwal"></textarea>
+            <p id="log-import-preview" style="font-size:13px;color:var(--muted);margin:8px 0 0;"></p>
+            <div id="log-import-status" class="msg" role="status" aria-live="polite"></div>
+          </div>
+        </section>
+
         <section id="admin-log-board" class="dash-band portal-card" aria-labelledby="h-logboard">
           <div class="dash-band-head">
             <h2 id="h-logboard">Tutor leaderboard &amp; totals</h2>
@@ -994,11 +1018,76 @@
         </section>
       </div>
 
+      <div id="admin-pane-workshops" class="hidden">
+        <section id="admin-workshops-add" class="dash-band portal-card" aria-labelledby="h-wsadd">
+          <div class="dash-band-head">
+            <h2 id="h-wsadd">Create a workshop</h2>
+            <p id="ws-form-sub">Schedule a special STEM+, coding, math, or study workshop for students.</p>
+          </div>
+          <div class="dash-band-body">
+            <form id="admin-workshop-form">
+              <input id="ws-edit-id" type="hidden" value="">
+              <div class="portal-row">
+                <div>
+                  <label for="ws-title">Workshop title <span class="opt">*</span></label>
+                  <input id="ws-title" type="text" placeholder="e.g., Intro to Python &amp; Robotics" required>
+                </div>
+                <div>
+                  <label for="ws-host">Host name</label>
+                  <input id="ws-host" type="text" placeholder="e.g., Finn Tofigh">
+                </div>
+              </div>
+              <div class="portal-row">
+                <div>
+                  <label for="ws-date">Date <span class="opt">*</span></label>
+                  <input id="ws-date" type="date" required>
+                </div>
+                <div>
+                  <label for="ws-time">Time <span class="opt">*</span></label>
+                  <input id="ws-time" type="text" placeholder="e.g., 2:00 – 3:30 PM" required>
+                </div>
+                <div>
+                  <label for="ws-capacity">Max seats</label>
+                  <input id="ws-capacity" type="number" min="1" max="100" value="12">
+                </div>
+              </div>
+              <div class="portal-row">
+                <div>
+                  <label for="ws-location">Location</label>
+                  <input id="ws-location" type="text" placeholder="Central Branch Library">
+                </div>
+                <div>
+                  <label for="ws-grades">Grades / audience <span class="opt">(optional)</span></label>
+                  <input id="ws-grades" type="text" placeholder="e.g., Grades 3–8">
+                </div>
+              </div>
+              <label for="ws-desc">Description <span class="opt">(optional)</span></label>
+              <textarea id="ws-desc" rows="3" placeholder="What students will learn, what to bring, and any notes."></textarea>
+              <div class="inline-actions" style="margin-top:14px;">
+                <button id="ws-submit-btn" class="btn" type="submit">Create Workshop</button>
+                <button id="ws-cancel-btn" class="btn btn-outline hidden" type="button">Cancel edit</button>
+              </div>
+            </form>
+            <div id="admin-ws-status" class="msg" role="status" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <section id="admin-workshops-list-sec" class="dash-band portal-card" aria-labelledby="h-wslist">
+          <div class="dash-band-head">
+            <h2 id="h-wslist">Scheduled workshops</h2>
+            <p>Edit details, close sign-ups, or remove workshops anytime.</p>
+          </div>
+          <div class="dash-band-body">
+            <div id="admin-workshops-list"></div>
+          </div>
+        </section>
+      </div>
+
       <div id="admin-pane-roles" class="hidden">
         <section id="admin-roles-add" class="dash-band portal-card" aria-labelledby="h-roleadd">
           <div class="dash-band-head">
             <h2 id="h-roleadd">Assign a role</h2>
-            <p>Give any account a Tutor or Executive role by email — works immediately for existing accounts and automatically applies when new accounts sign up.</p>
+            <p>Give any account a Tutor, Workshop Host, MOD, or Executive role by email — works immediately for existing accounts and automatically applies when new accounts sign up.</p>
           </div>
           <div class="dash-band-body">
             <form id="admin-role-form" class="portal-row" style="align-items:end;">
@@ -1013,7 +1102,9 @@
               <div>
                 <label for="role-level">Role</label>
                 <select id="role-level" required>
-                  <option value="tutor">Tutor (Session Log &amp; Leaderboard)</option>
+                  <option value="tutor">Tutor (View Leaderboard)</option>
+                  <option value="workshop_host">Workshop Host (Make Workshops + Leaderboard)</option>
+                  <option value="mod">MOD (Log &amp; Import Sessions + Leaderboard)</option>
                   <option value="executive">Executive (Full Admin Panel)</option>
                   <option value="parent">Parent (Standard account)</option>
                 </select>
@@ -1028,8 +1119,8 @@
 
         <section id="admin-roles-list-sec" class="dash-band portal-card" aria-labelledby="h-roleslist">
           <div class="dash-band-head">
-            <h2 id="h-roleslist">Tutors, executives &amp; accounts</h2>
-            <p>Change any person’s role anytime. Executives have full Admin Panel access; Tutors get the Tutor Portal for fast session logging.</p>
+            <h2 id="h-roleslist">Staff &amp; accounts</h2>
+            <p><strong>Executive:</strong> full admin access · <strong>MOD:</strong> log &amp; import session logs · <strong>Workshop Host:</strong> create workshops · <strong>Tutor:</strong> view leaderboard.</p>
           </div>
           <div class="dash-band-body">
             <div id="admin-roles-list"></div>

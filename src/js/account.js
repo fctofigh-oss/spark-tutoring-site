@@ -76,6 +76,7 @@ const STORAGE_KEYS = {
   customPhotos: "spark_custom_photos",
   satRequests: "spark_sat_requests",
   sessionLogs: "spark_session_logs_v1",
+  workshops: "spark_workshops_v1",
   roleAssignments: "spark_role_assignments_v1",
   unlockedCodes: "spark_unlocked_codes_v1"
 };
@@ -110,12 +111,25 @@ let allTeamMembers = [];
 let allGalleryPhotos = [];
 let allSatRequests = [];
 let allSessionLogs = [];
-let roleAssignments = {}; // email (lowercase) -> { role: 'tutor' | 'executive' | 'parent', name, updatedAt }
+let allWorkshops = [];
+let roleAssignments = {}; // email (lowercase) -> { role: 'executive' | 'mod' | 'workshop_host' | 'tutor' | 'parent', name, updatedAt }
 let registeredAccounts = []; // optional live list from Firestore users collection
 let latestMailingList = [];
 
 const isExecutive = () => userProfile?.role === "admin" || userProfile?.role === "executive" || (currentUser?.email || "").toLowerCase() === "fctofigh@gmail.com";
-const isTutorOrExec = () => isExecutive() || userProfile?.role === "tutor";
+const isMod = () => userProfile?.role === "mod";
+const isWorkshopHost = () => userProfile?.role === "workshop_host";
+const isTutor = () => userProfile?.role === "tutor";
+const canManageLogs = () => isExecutive() || isMod();
+const canManageWorkshops = () => isExecutive() || isWorkshopHost();
+const isTutorOrExec = () => isExecutive() || isMod() || isWorkshopHost() || isTutor();
+const ROLE_LABELS = {
+  executive: "Executive",
+  mod: "MOD",
+  workshop_host: "Workshop Host",
+  tutor: "Tutor",
+  parent: "Parent"
+};
 let activeEmailFilter = "all"; // 'all' | 'signed_up' | 'waitlist'
 let pendingTeamPhotoData = "";
 let pendingGalleryPhotoData = "";
@@ -648,18 +662,50 @@ document.querySelectorAll("[data-toggle-password]").forEach((btn) => {
 
 // ---------- Dashboard: the family view on one page, plus the admin view ----------
 const FAMILY_SECTIONS = ["mine", "students", "sat", "settings"];
-const ADMIN_SECTIONS = ["sessions", "logs", "roles", "sat", "emails", "team", "photos"];
+const ADMIN_SECTIONS = ["sessions", "workshops", "logs", "roles", "sat", "emails", "team", "photos"];
 let spyPausedUntil = 0;
+
+function getAllowedAdminTabs() {
+  if (isExecutive()) return ADMIN_SECTIONS;
+  if (isMod()) return ["logs"];
+  if (isWorkshopHost()) return ["workshops", "logs"];
+  if (isTutor()) return ["logs"];
+  return [];
+}
 
 function applyRoleUI() {
   const exec = isExecutive();
-  const tutor = !exec && isTutorOrExec();
-  $("view-switch")?.classList.toggle("hidden", !exec && !tutor);
-  if ($("nav-admin")) $("nav-admin").textContent = exec ? "Admin panel" : "Tutor portal";
+  const allowed = getAllowedAdminTabs();
+  const hasStaff = allowed.length > 0;
+  $("view-switch")?.classList.toggle("hidden", !hasStaff);
+  if ($("nav-admin")) {
+    $("nav-admin").textContent = exec
+      ? "Admin panel"
+      : isMod()
+        ? "MOD portal"
+        : isWorkshopHost()
+          ? "Workshop portal"
+          : "Leaderboard";
+  }
   ADMIN_SECTIONS.forEach((t) => {
-    const allowed = exec || (tutor && t === "logs");
-    $("admin-tab-" + t)?.classList.toggle("hidden", !allowed);
+    $("admin-tab-" + t)?.classList.toggle("hidden", !allowed.includes(t));
   });
+  // Rename Session log tab to "Leaderboard" for read-only viewers (Tutors & Workshop Hosts)
+  const logTabBtn = $("admin-tab-logs");
+  if (logTabBtn) {
+    const countBadge = $("admin-logs-count");
+    const labelText = canManageLogs() ? "Session log" : "Leaderboard";
+    if (logTabBtn.firstChild && logTabBtn.firstChild.nodeType === 3) {
+      logTabBtn.firstChild.textContent = labelText;
+    } else if (!countBadge) {
+      logTabBtn.textContent = labelText;
+    }
+  }
+  // Only Executive & MOD can log or import sessions/shifts; Tutors & Workshop Hosts get read-only Leaderboard
+  const logWrite = canManageLogs();
+  $("admin-log-fast")?.classList.toggle("hidden", !logWrite);
+  $("admin-log-add")?.classList.toggle("hidden", !logWrite);
+  $("admin-log-import")?.classList.toggle("hidden", !logWrite);
 }
 
 function setActiveNav(prefix, names, name) {
@@ -688,7 +734,7 @@ function showTab(name, { scroll = true } = {}) {
   const admin = name === "admin";
   if (admin && !isTutorOrExec()) return;
   setView(admin);
-  if (admin) showAdminTab(isExecutive() ? "sessions" : "logs", { scroll: false });
+  if (admin) showAdminTab(getAllowedAdminTabs()[0] || "logs", { scroll: false });
   else setActiveNav("nav-", FAMILY_SECTIONS, name);
   if (!scroll) return;
   if (admin) keepMenuInPlace();
@@ -774,13 +820,15 @@ function confirmTwice(btn, question, action, { busy = "Cancelling…", status = 
 const removing = (status) => ({ busy: "Removing…", status, failed: "That couldn’t be removed right now. Please try again." });
 
 function showAdminTab(name, { scroll = true } = {}) {
-  if (!isExecutive() && name !== "logs") name = "logs";
+  const allowed = getAllowedAdminTabs();
+  if (!allowed.includes(name)) name = allowed[0] || "logs";
   ADMIN_SECTIONS.forEach((t) => $("admin-pane-" + t).classList.toggle("hidden", t !== name));
   setActiveNav("admin-tab-", ADMIN_SECTIONS, name);
   if (name === "sessions") {
     renderAdminLockControls();
     loadAdminRoster();
   }
+  if (name === "workshops") renderAdminWorkshops();
   if (name === "logs") renderAdminSessionLogs({ prefillIfEmpty: true });
   if (name === "roles") loadAdminRoles();
   if (name === "sat") renderAdminSatRequests();
@@ -1098,6 +1146,7 @@ async function loadSchedule() {
   const remotePhotos = [];
   const remoteSat = [];
   const remoteLogs = [];
+  const remoteWorkshops = [];
   let loadedConfig = { ...DEFAULT_CONFIG };
   let loadedRoles = readLS(STORAGE_KEYS.roleAssignments, {});
 
@@ -1108,7 +1157,7 @@ async function loadSchedule() {
     } else if (id === ROLE_ASSIGNMENTS_DOC_ID || data.type === "role_assignments") {
       loadedRoles = { ...(data.byEmail || {}) };
     } else if (data.type === "workshop" || id.startsWith("workshop_")) {
-      // workshops aren't shown on the site any more
+      remoteWorkshops.push(data);
     } else if (data.type === "team_member" || id.startsWith("team_")) {
       remoteTeam.push(data);
     } else if (data.type === "gallery_photo" || id.startsWith("photo_")) {
@@ -1124,11 +1173,11 @@ async function loadSchedule() {
   roleAssignments = (loadedRoles && typeof loadedRoles === "object") ? loadedRoles : {};
   writeLS(STORAGE_KEYS.roleAssignments, roleAssignments);
 
-  // Apply assigned role (tutor / executive) for the signed-in email automatically
+  // Apply assigned role (executive / mod / workshop_host / tutor / parent) for the signed-in email automatically
   const myEmailKey = (currentUser?.email || "").trim().toLowerCase();
   if (myEmailKey && myEmailKey !== "fctofigh@gmail.com" && roleAssignments[myEmailKey]?.role && userProfile) {
     const assigned = roleAssignments[myEmailKey].role;
-    if (assigned === "executive" || assigned === "tutor" || assigned === "parent") {
+    if (["executive", "mod", "workshop_host", "tutor", "parent"].includes(assigned)) {
       userProfile.role = assigned;
     }
   }
@@ -1146,21 +1195,24 @@ async function loadSchedule() {
     } catch { /* ignore */ }
   }
 
-  // Sync Team, Gallery Photos, SAT Requests & Session Logs (merged with imported Google Sheet history)
+  // Sync Team, Gallery Photos, SAT Requests, Workshops & Session Logs (merged with imported Google Sheet history)
   const localTeam = readLS(STORAGE_KEYS.customTeam, []);
   const localPhotos = readLS(STORAGE_KEYS.customPhotos, []);
   const localLogs = readLS(STORAGE_KEYS.sessionLogs, []);
+  const localWorkshops = readLS(STORAGE_KEYS.workshops, []);
   const isMine = (r) => r.userId === currentUser?.uid || (r.parentEmail || "").toLowerCase() === myEmailKey;
   const localSat = readLS(STORAGE_KEYS.satRequests, []).filter((r) => previewMode || isMine(r));
   allTeamMembers = previewMode ? localTeam : mergeById(remoteTeam, localTeam);
   allGalleryPhotos = previewMode ? localPhotos : mergeById(remotePhotos, localPhotos);
   allSatRequests = previewMode ? localSat : mergeById(remoteSat, localSat);
+  allWorkshops = (previewMode ? localWorkshops : mergeById(remoteWorkshops, localWorkshops)).filter((w) => !w.deleted);
   const savedLogs = previewMode ? localLogs : mergeById(remoteLogs, localLogs);
   allSessionLogs = mergeById(savedLogs, SEED_SESSION_LOGS).filter((l) => !l.deleted);
   if (!previewMode) {
     writeLS(STORAGE_KEYS.customTeam, allTeamMembers);
     writeLS(STORAGE_KEYS.customPhotos, allGalleryPhotos);
     writeLS(STORAGE_KEYS.satRequests, allSatRequests);
+    writeLS(STORAGE_KEYS.workshops, allWorkshops);
     writeLS(STORAGE_KEYS.sessionLogs, savedLogs);
   }
 
@@ -1220,6 +1272,7 @@ async function loadSchedule() {
   if (isExecutive()) {
     renderAdminLockControls();
     await loadAdminRoster();
+    renderAdminWorkshops();
     renderAdminSatRequests();
     await loadAdminMailingList();
     renderAdminTeamList();
@@ -1227,6 +1280,7 @@ async function loadSchedule() {
     renderAdminSessionLogs({ prefillIfEmpty: true });
     loadAdminRoles();
   } else if (isTutorOrExec()) {
+    if (canManageWorkshops()) renderAdminWorkshops();
     renderAdminSessionLogs({ prefillIfEmpty: true });
   }
 }
@@ -3384,12 +3438,12 @@ function renderAdminSessionLogs({ prefillIfEmpty = false } = {}) {
               <div class="log-chip-row">${chips}</div>
               ${s.notes ? `<p class="log-session-note">${esc(s.notes)}</p>` : ""}
             </div>
-            <div class="dash-row-actions">
+            ${canManageLogs() ? `<div class="dash-row-actions">
               <div class="inline-actions">
                 <button class="btn btn-outline btn-sm" type="button" data-log-edit="${esc(s.id)}">Edit</button>
                 <button class="link-danger" type="button" data-log-del="${esc(s.id)}" aria-label="Remove log entry">Remove</button>
               </div>
-            </div>
+            </div>` : ""}
           </li>
         `;
       }).join("")}</ul>`;
@@ -3642,11 +3696,11 @@ function renderAdminRolesList() {
   });
 
   const list = Array.from(entries.values()).sort((a, b) => {
-    const order = { executive: 0, tutor: 1, parent: 2 };
+    const order = { executive: 0, mod: 1, workshop_host: 2, tutor: 3, parent: 4 };
     return (order[a.role] ?? 9) - (order[b.role] ?? 9) || a.email.localeCompare(b.email);
   });
 
-  const staffCount = list.filter((x) => x.role === "executive" || x.role === "tutor").length;
+  const staffCount = list.filter((x) => x.role && x.role !== "parent").length;
   const badge = $("admin-roles-count");
   if (badge) {
     badge.textContent = String(staffCount);
@@ -3663,14 +3717,20 @@ function renderAdminRolesList() {
   box.innerHTML = `<ul class="dash-list">${list.map((u) => {
     const tag = u.role === "executive"
       ? `<span class="badge-soft">Executive</span>`
-      : u.role === "tutor"
-        ? `<span class="tag-signed-up">Tutor</span>`
-        : `<span class="badge-closed">Parent</span>`;
+      : u.role === "mod"
+        ? `<span class="tag-signed-up">MOD</span>`
+        : u.role === "workshop_host"
+          ? `<span class="tag-waitlist">Workshop Host</span>`
+          : u.role === "tutor"
+            ? `<span class="tag-signed-up">Tutor</span>`
+            : `<span class="badge-closed">Parent</span>`;
     const controls = u.locked
       ? `<span style="font-size:13px;color:var(--muted);">Owner</span>`
       : `<div class="inline-actions">
           <select class="role-inline-sel" data-role-select="${esc(u.email)}" data-role-name="${esc(u.name)}" aria-label="Role for ${esc(u.email)}">
             <option value="executive"${u.role === "executive" ? " selected" : ""}>Executive</option>
+            <option value="mod"${u.role === "mod" ? " selected" : ""}>MOD</option>
+            <option value="workshop_host"${u.role === "workshop_host" ? " selected" : ""}>Workshop Host</option>
             <option value="tutor"${u.role === "tutor" ? " selected" : ""}>Tutor</option>
             <option value="parent"${u.role === "parent" ? " selected" : ""}>Parent</option>
           </select>
@@ -3691,7 +3751,7 @@ function renderAdminRolesList() {
       const role = sel.value;
       try {
         await saveRoleAssignment(email, role, name);
-        setMsg("admin-roles-status", `Updated ${email} to ${role === "executive" ? "Executive" : role === "tutor" ? "Tutor" : "Parent"}.`);
+        setMsg("admin-roles-status", `Updated ${email} to ${ROLE_LABELS[role] || role}.`);
         renderAdminRolesList();
       } catch (err) {
         setMsg("admin-roles-status", "Could not update role: " + err.message, true);
@@ -3714,10 +3774,366 @@ if ($("admin-role-form")) {
     try {
       await saveRoleAssignment(email, role, name);
       $("admin-role-form").reset();
-      setMsg("admin-roles-status", `Saved! ${email} now has the ${role === "executive" ? "Executive" : role === "tutor" ? "Tutor" : "Parent"} role.`);
+      setMsg("admin-roles-status", `Saved! ${email} now has the ${ROLE_LABELS[role] || role} role.`);
       renderAdminRolesList();
     } catch (err) {
       setMsg("admin-roles-status", "Could not save role: " + err.message, true);
+    }
+  };
+}
+
+// ---------- Bulk Import Session Logs (MOD & Executive) ----------
+const IMPORT_TUTOR_NORM = {
+  "nehemiah": "Nehemiah Shin",
+  "jakub hlasko": "Jakub Halasko",
+  "tej dalhiwal": "Tej Dhaliwal",
+  "somesh ambarakar": "Somesh Ambarkar",
+  "elijah matthews": "Elijah Matthews"
+};
+
+function parseTimeToMins(str) {
+  const s = String(str || "").trim().toUpperCase();
+  if (!s) return null;
+  const m12 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/);
+  if (m12) {
+    let h = Number(m12[1]) % 12;
+    if (m12[3] === "PM") h += 12;
+    return h * 60 + Number(m12[2]);
+  }
+  const m24 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (m24) return Number(m24[1]) * 60 + Number(m24[2]);
+  return null;
+}
+
+function splitDelimitedRow(line, sep) {
+  if (sep === "\t") return line.split("\t").map((c) => c.trim());
+  const out = [];
+  let cur = "", inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+      else inQ = !inQ;
+    } else if (ch === sep && !inQ) {
+      out.push(cur.trim()); cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+function parseImportRows(rawText) {
+  const lines = String(rawText || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const parsed = [];
+  let skipped = 0;
+  lines.forEach((line, idx) => {
+    const sep = line.includes("\t") ? "\t" : ",";
+    let cols = splitDelimitedRow(line, sep);
+    // Optional leading row number column (like Google Sheet copy-paste)
+    if (/^\d+$/.test(cols[0]) && /^\d{4}-\d{2}-\d{2}$/.test(cols[1] || "")) {
+      cols = cols.slice(1);
+    }
+    const dateRaw = cols[0] || "";
+    // Normalize M/D/YYYY or YYYY-MM-DD
+    let date = "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateRaw)) {
+      date = dateRaw;
+    } else {
+      const mdy = dateRaw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+      if (mdy) {
+        const y = mdy[3].length === 2 ? `20${mdy[3]}` : mdy[3];
+        date = `${y}-${mdy[1].padStart(2, "0")}-${mdy[2].padStart(2, "0")}`;
+      }
+    }
+    const studentName = (cols[1] || "").trim();
+    const startMins = parseTimeToMins(cols[2]);
+    const endMins = parseTimeToMins(cols[3]);
+    const subject = (cols[4] || "Math").trim() || "Math";
+    const tutorsRaw = (cols[5] || "").split(/[;,]/).map((t) => t.trim()).filter(Boolean);
+
+    if (!date || !studentName || startMins == null || endMins == null || endMins <= startMins || !tutorsRaw.length) {
+      skipped++;
+      return;
+    }
+    if (studentName.toLowerCase() === "test") {
+      skipped++;
+      return;
+    }
+
+    const blocks = toSessionBlocks(endMins - startMins, false);
+    const durationHours = blocks / 2;
+    const tutors = tutorsRaw.map((raw) => {
+      const norm = IMPORT_TUTOR_NORM[raw.toLowerCase()] || raw;
+      return { name: norm, hours: durationHours, startMins, endMins };
+    });
+    const totalHours = Math.round(durationHours * tutors.length * 100) / 100;
+    parsed.push({
+      id: `log_imp_${Date.now()}_${idx}`,
+      type: "session_log",
+      imported: true,
+      date,
+      studentName,
+      studentName2: "",
+      twoOnOne: false,
+      studentsCount: 1,
+      subject,
+      startMins,
+      endMins,
+      startTime: minsToLabel(startMins),
+      endTime: minsToLabel(endMins),
+      durationHours,
+      tutors,
+      totalHours,
+      notes: (cols[6] && isNaN(Number(cols[6]))) ? cols[6].trim() : "",
+      loggedBy: userProfile?.name || currentUser?.email || "MOD",
+      createdAt: Date.now() + idx
+    });
+  });
+  return { parsed, skipped };
+}
+
+function updateLogImportPreview() {
+  const txt = $("log-import-text")?.value || "";
+  const preview = $("log-import-preview");
+  const btn = $("log-import-run-btn");
+  if (!txt.trim()) {
+    if (preview) preview.textContent = "";
+    if (btn) btn.disabled = true;
+    return;
+  }
+  const { parsed, skipped } = parseImportRows(txt);
+  const totalBlocks = parsed.reduce((s, r) => s + toSessionBlocks(r.endMins - r.startMins, false), 0);
+  if (preview) {
+    preview.textContent = parsed.length
+      ? `Ready to import ${parsed.length} session${parsed.length === 1 ? "" : "s"} (${totalBlocks} 30-min blocks)${skipped ? ` · ${skipped} header/invalid row${skipped === 1 ? "" : "s"} skipped` : ""}.`
+      : "No valid rows detected yet. Format: Date, Student, Start, End, Subject, Tutors.";
+  }
+  if (btn) btn.disabled = parsed.length === 0;
+}
+
+if ($("log-import-text")) {
+  $("log-import-text").oninput = updateLogImportPreview;
+}
+if ($("log-import-file")) {
+  $("log-import-file").onchange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      if ($("log-import-text")) $("log-import-text").value = text;
+      updateLogImportPreview();
+    } catch (err) {
+      setMsg("log-import-status", "Could not read file: " + err.message, true);
+    }
+  };
+}
+if ($("log-import-clear-btn")) {
+  $("log-import-clear-btn").onclick = () => {
+    if ($("log-import-text")) $("log-import-text").value = "";
+    if ($("log-import-file")) $("log-import-file").value = "";
+    updateLogImportPreview();
+    setMsg("log-import-status", "");
+  };
+}
+if ($("log-import-run-btn")) {
+  $("log-import-run-btn").onclick = async () => {
+    if (!canManageLogs()) return;
+    const { parsed } = parseImportRows($("log-import-text")?.value || "");
+    if (!parsed.length) return;
+    const existingKeys = new Set(
+      allSessionLogs
+        .filter((l) => l.type !== "shift_log")
+        .map((l) => `${l.date}|${l.startMins}|${l.endMins}|${(l.studentName || "").trim().toLowerCase()}`)
+    );
+    const fresh = parsed.filter((r) => {
+      const k = `${r.date}|${r.startMins}|${r.endMins}|${r.studentName.toLowerCase()}`;
+      if (existingKeys.has(k)) return false;
+      existingKeys.add(k);
+      return true;
+    });
+    if (!fresh.length) {
+      setMsg("log-import-status", "All pasted sessions are already in the log (duplicates skipped).");
+      return;
+    }
+    const btn = $("log-import-run-btn");
+    btn.disabled = true;
+    btn.textContent = "Importing…";
+    try {
+      const saved = readLS(STORAGE_KEYS.sessionLogs, []);
+      const nextSaved = [...fresh, ...saved];
+      writeLS(STORAGE_KEYS.sessionLogs, nextSaved);
+      if (!previewMode && db) {
+        await Promise.all(fresh.map((entry) => dbSetSessionDoc(entry.id, entry, false)));
+      }
+      allSessionLogs = [...fresh, ...allSessionLogs];
+      if ($("log-import-text")) $("log-import-text").value = "";
+      if ($("log-import-file")) $("log-import-file").value = "";
+      updateLogImportPreview();
+      renderAdminSessionLogs();
+      setMsg("log-import-status", `Imported ${fresh.length} new session${fresh.length === 1 ? "" : "s"}${fresh.length < parsed.length ? ` (${parsed.length - fresh.length} duplicate${parsed.length - fresh.length === 1 ? "" : "s"} skipped)` : ""}.`);
+    } catch (err) {
+      setMsg("log-import-status", "Could not import sessions: " + err.message, true);
+    } finally {
+      btn.textContent = "Import sessions";
+      updateLogImportPreview();
+    }
+  };
+}
+
+// ---------- Workshops Management (Workshop Host & Executive) ----------
+function resetWorkshopForm() {
+  $("admin-workshop-form")?.reset();
+  if ($("ws-edit-id")) $("ws-edit-id").value = "";
+  if ($("ws-capacity")) $("ws-capacity").value = "12";
+  if ($("ws-host") && userProfile?.name) $("ws-host").value = userProfile.name;
+  if ($("ws-location") && siteConfig?.locationName) $("ws-location").value = siteConfig.locationName;
+  if ($("ws-submit-btn")) $("ws-submit-btn").textContent = "Create Workshop";
+  $("ws-cancel-btn")?.classList.add("hidden");
+  if ($("h-wsadd")) $("h-wsadd").textContent = "Create a workshop";
+}
+
+function startEditWorkshop(ws) {
+  if (!ws) return;
+  if ($("ws-edit-id")) $("ws-edit-id").value = ws.id;
+  if ($("ws-title")) $("ws-title").value = ws.title || "";
+  if ($("ws-host")) $("ws-host").value = ws.host || "";
+  if ($("ws-date")) $("ws-date").value = ws.date || "";
+  if ($("ws-time")) $("ws-time").value = ws.time || "";
+  if ($("ws-capacity")) $("ws-capacity").value = String(ws.capacity || 12);
+  if ($("ws-location")) $("ws-location").value = ws.location || "";
+  if ($("ws-grades")) $("ws-grades").value = ws.grades || "";
+  if ($("ws-desc")) $("ws-desc").value = ws.description || "";
+  if ($("ws-submit-btn")) $("ws-submit-btn").textContent = "Save Changes";
+  $("ws-cancel-btn")?.classList.remove("hidden");
+  if ($("h-wsadd")) $("h-wsadd").textContent = "Edit workshop";
+  $("admin-workshops-add")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+if ($("ws-cancel-btn")) {
+  $("ws-cancel-btn").onclick = () => {
+    resetWorkshopForm();
+    setMsg("admin-ws-status", "");
+  };
+}
+
+function renderAdminWorkshops() {
+  const badge = $("admin-workshops-count");
+  if (badge) {
+    badge.textContent = String(allWorkshops.length);
+    badge.classList.toggle("hidden", allWorkshops.length === 0);
+  }
+  if ($("ws-host") && !$("ws-host").value && !$("ws-edit-id")?.value && userProfile?.name) {
+    $("ws-host").value = userProfile.name;
+  }
+  if ($("ws-location") && !$("ws-location").value && !$("ws-edit-id")?.value && siteConfig?.locationName) {
+    $("ws-location").value = siteConfig.locationName;
+  }
+
+  const box = $("admin-workshops-list");
+  if (!box) return;
+  if (!allWorkshops.length) {
+    box.innerHTML = emptyNote("No workshops scheduled yet. Use the form above to create one.");
+    return;
+  }
+
+  const sorted = [...allWorkshops].sort((a, b) => (a.date || "").localeCompare(b.date || "") || (b.createdAt || 0) - (a.createdAt || 0));
+  box.innerHTML = `<ul class="dash-list">${sorted.map((w) => {
+    const tag = w.closed
+      ? `<span class="badge-closed">Closed</span>`
+      : `<span class="badge-soft">Open · ${esc(String(w.capacity || 12))} seats</span>`;
+    const meta1 = [
+      w.date ? formatDateLabel(w.date) : "",
+      w.time || "",
+      w.location || ""
+    ].filter(Boolean).join(" · ");
+    const meta2 = [
+      w.host ? `Host: ${w.host}` : "",
+      w.grades ? w.grades : ""
+    ].filter(Boolean).join(" · ");
+    const lines = [meta1, meta2, w.description].filter(Boolean);
+    const actions = `<div class="inline-actions">
+      <button class="btn btn-outline btn-sm" type="button" data-ws-edit="${esc(w.id)}">Edit</button>
+      <button class="btn btn-outline btn-sm" type="button" data-ws-toggle="${esc(w.id)}">${w.closed ? "Reopen" : "Close"}</button>
+      <button class="link-danger" type="button" data-ws-del="${esc(w.id)}">Remove</button>
+    </div>`;
+    return listRow({ title: w.title || "Workshop", tag, lines, actions });
+  }).join("")}</ul>`;
+
+  box.querySelectorAll("[data-ws-edit]").forEach((btn) => {
+    btn.onclick = () => startEditWorkshop(allWorkshops.find((w) => w.id === btn.dataset.wsEdit));
+  });
+  box.querySelectorAll("[data-ws-toggle]").forEach((btn) => {
+    btn.onclick = async () => {
+      const ws = allWorkshops.find((w) => w.id === btn.dataset.wsToggle);
+      if (!ws) return;
+      const updated = { ...ws, closed: !ws.closed, updatedAt: Date.now() };
+      allWorkshops = allWorkshops.map((w) => (w.id === ws.id ? updated : w));
+      writeLS(STORAGE_KEYS.workshops, allWorkshops);
+      if (!previewMode && db) await dbSetSessionDoc(ws.id, updated, false);
+      setMsg("admin-ws-status", `${updated.title} is now ${updated.closed ? "closed" : "open"}.`);
+      renderAdminWorkshops();
+    };
+  });
+  box.querySelectorAll("[data-ws-del]").forEach((btn) => confirmTwice(btn, "Tap again to remove", async () => {
+    const id = btn.dataset.wsDel;
+    if (!previewMode && db) await dbDeleteSessionDoc(id);
+    allWorkshops = allWorkshops.filter((w) => w.id !== id);
+    writeLS(STORAGE_KEYS.workshops, allWorkshops);
+    if ($("ws-edit-id")?.value === id) resetWorkshopForm();
+    setMsg("admin-ws-status", "Workshop removed.");
+    renderAdminWorkshops();
+  }, removing("admin-ws-status")));
+}
+
+if ($("admin-workshop-form")) {
+  $("admin-workshop-form").onsubmit = async (e) => {
+    e.preventDefault();
+    if (!canManageWorkshops()) return;
+    const editId = ($("ws-edit-id")?.value || "").trim();
+    const title = ($("ws-title")?.value || "").trim();
+    const host = ($("ws-host")?.value || "").trim() || userProfile?.name || "Spark Tutoring";
+    const date = ($("ws-date")?.value || "").trim();
+    const time = ($("ws-time")?.value || "").trim();
+    const capacity = Math.max(1, Number($("ws-capacity")?.value) || 12);
+    const location = ($("ws-location")?.value || "").trim() || siteConfig?.locationName || "";
+    const grades = ($("ws-grades")?.value || "").trim();
+    const description = ($("ws-desc")?.value || "").trim();
+    if (!title || !date || !time) {
+      setMsg("admin-ws-status", "Please enter a title, date, and time.", true);
+      return;
+    }
+
+    const existing = allWorkshops.find((w) => w.id === editId);
+    const id = editId || `workshop_${Date.now()}`;
+    const entry = {
+      ...(existing || {}),
+      id,
+      type: "workshop",
+      title,
+      host,
+      date,
+      time,
+      capacity,
+      location,
+      grades,
+      description,
+      closed: existing?.closed || false,
+      createdBy: existing?.createdBy || currentUser?.email || "",
+      createdAt: existing?.createdAt || Date.now(),
+      updatedAt: Date.now()
+    };
+
+    try {
+      allWorkshops = [entry, ...allWorkshops.filter((w) => w.id !== id)];
+      writeLS(STORAGE_KEYS.workshops, allWorkshops);
+      if (!previewMode && db) await dbSetSessionDoc(id, entry, false);
+      resetWorkshopForm();
+      setMsg("admin-ws-status", editId ? `Updated "${title}".` : `Created workshop "${title}" for ${formatDateLabel(date)}.`);
+      renderAdminWorkshops();
+    } catch (err) {
+      setMsg("admin-ws-status", "Could not save workshop: " + err.message, true);
     }
   };
 }
