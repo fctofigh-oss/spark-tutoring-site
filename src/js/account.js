@@ -2580,9 +2580,9 @@ function updateSessionDurPreview() {
   const startMins = Number($("log-start")?.value) || 13 * 60;
   const endMins = Number($("log-end")?.value) || startMins + 60;
   const diff = Math.max(0, endMins - startMins);
-  const hrs = diff / 60;
   const blocks = toSessionBlocks(diff, false);
-  if ($("log-dur-preview")) $("log-dur-preview").textContent = `${fmtHours(hrs)} · ${fmtSessionBlocks(blocks)}`;
+  const hrs = blocks / 2;
+  if ($("log-dur-preview")) $("log-dur-preview").textContent = `${fmtSessionBlocks(blocks)} · ${fmtHours(hrs)}`;
   document.querySelectorAll("[data-quick-dur]").forEach((b) => {
     b.classList.toggle("is-active", Number(b.dataset.quickDur) === diff);
   });
@@ -2955,7 +2955,7 @@ if ($("admin-log-form")) {
     }
 
     const rosterByKey = new Map(getKnownTutorRoster().map((t) => [t.key, t.name]));
-    const durationHours = Math.round(((endMins - startMins) / 60) * 100) / 100;
+    const durationHours = toSessionBlocks(endMins - startMins, false) / 2;
     const tutors = Array.from(sessionSelectedTutors)
       .map((k) => ({ name: rosterByKey.get(k) || k, hours: durationHours, startMins, endMins }))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -3151,8 +3151,8 @@ function computeTutorTotals(logs, filter = "all") {
         cur.shiftHours = Math.round((cur.shiftHours + hrs) * 100) / 100;
         cur.shiftCount += 1;
       } else {
-        cur.sessionHours = Math.round((cur.sessionHours + hrs) * 100) / 100;
         cur.sessionCount += toSessionBlocks(hrs, true);
+        cur.sessionHours = Math.round((cur.sessionCount / 2) * 100) / 100;
       }
       cur.totalHours = Math.round((cur.sessionHours + cur.shiftHours) * 100) / 100;
       if (log.date && log.date > cur.lastDate) cur.lastDate = log.date;
@@ -3267,15 +3267,14 @@ function renderAdminSessionLogs({ prefillIfEmpty = false } = {}) {
 
   const allTotals = computeTutorTotals(allSessionLogs, "all");
   const filteredTotals = computeTutorTotals(allSessionLogs, activeLbFilter);
-  const sessionLogs = allSessionLogs.filter((l) => l.type !== "shift_log");
   const shiftLogs = allSessionLogs.filter((l) => l.type === "shift_log");
-  const sessionHours = Math.round(sessionLogs.reduce((s, l) => s + (Number(l.totalHours) || 0), 0) * 100) / 100;
-  const shiftHours = Math.round(shiftLogs.reduce((s, l) => s + (Number(l.totalHours) || 0), 0) * 100) / 100;
   const totalThirtyMinSessions = countThirtyMinStudentSessions(allSessionLogs);
+  const sessionHours = Math.round((totalThirtyMinSessions / 2) * 100) / 100;
+  const shiftHours = Math.round(shiftLogs.reduce((s, l) => s + (Number(l.totalHours) || 0), 0) * 100) / 100;
 
   if ($("log-stats")) {
     $("log-stats").innerHTML = [
-      [fmtHours(sessionHours), "tutoring session hrs"],
+      [fmtHours(sessionHours), "tutoring hrs"],
       [fmtHours(shiftHours), "shift attendance hrs"],
       [totalThirtyMinSessions, totalThirtyMinSessions === 1 ? "30-min session" : "30-min sessions"],
       [allTotals.length, allTotals.length === 1 ? "active tutor" : "active tutors"],
