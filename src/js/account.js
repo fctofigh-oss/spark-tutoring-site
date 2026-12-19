@@ -2565,12 +2565,24 @@ function syncSessionEndOptions(preferredEndMins = null) {
   updateSessionDurPreview();
 }
 
+// Every 30-minute group counts as 1 session, rounding up (e.g. 30 min = 1, 45 min = 2, 1 hr = 2).
+function toSessionBlocks(val, isHours = false) {
+  const mins = isHours ? Math.round((Number(val) || 0) * 60) : Math.round(Number(val) || 0);
+  return Math.max(1, Math.ceil(mins / 30));
+}
+
+function fmtSessionBlocks(blocks) {
+  const n = Math.max(1, Number(blocks) || 1);
+  return `${n} ${n === 1 ? "session" : "sessions"}`;
+}
+
 function updateSessionDurPreview() {
   const startMins = Number($("log-start")?.value) || 13 * 60;
   const endMins = Number($("log-end")?.value) || startMins + 60;
   const diff = Math.max(0, endMins - startMins);
   const hrs = diff / 60;
-  if ($("log-dur-preview")) $("log-dur-preview").textContent = fmtHours(hrs);
+  const blocks = toSessionBlocks(diff, false);
+  if ($("log-dur-preview")) $("log-dur-preview").textContent = `${fmtHours(hrs)} · ${fmtSessionBlocks(blocks)}`;
   document.querySelectorAll("[data-quick-dur]").forEach((b) => {
     b.classList.toggle("is-active", Number(b.dataset.quickDur) === diff);
   });
@@ -2585,13 +2597,14 @@ function updateSessionLiveSummary() {
   const st2 = isTwo ? ($("log-student2")?.value || "").trim() : "";
   const startMins = Number($("log-start")?.value) || 13 * 60;
   const endMins = Number($("log-end")?.value) || startMins + 60;
+  const blocks = toSessionBlocks(Math.max(0, endMins - startMins), false);
   const count = sessionSelectedTutors.size;
   if (!st1 && !count) {
     el.textContent = "Pick a student and tutor to log";
     return;
   }
   const who = [st1 || "Student", st2].filter(Boolean).join(" & ");
-  el.textContent = `${who} · ${minsToLabel(startMins)}–${minsToLabel(endMins)} · ${count} tutor${count === 1 ? "" : "s"}`;
+  el.textContent = `${who} · ${minsToLabel(startMins)}–${minsToLabel(endMins)} (${fmtSessionBlocks(blocks)}) · ${count} tutor${count === 1 ? "" : "s"}`;
 }
 
 function setTwoOnOne(yes) {
@@ -3139,7 +3152,7 @@ function computeTutorTotals(logs, filter = "all") {
         cur.shiftCount += 1;
       } else {
         cur.sessionHours = Math.round((cur.sessionHours + hrs) * 100) / 100;
-        cur.sessionCount += 1;
+        cur.sessionCount += toSessionBlocks(hrs, true);
       }
       cur.totalHours = Math.round((cur.sessionHours + cur.shiftHours) * 100) / 100;
       if (log.date && log.date > cur.lastDate) cur.lastDate = log.date;
@@ -3152,16 +3165,30 @@ function computeTutorTotals(logs, filter = "all") {
   );
 }
 
-// Count unique student visits (overlapping sessions with same student + date + start/end count once)
-function countUniqueStudentVisits(logs) {
-  const seen = new Set();
+// Count 30-minute student sessions (rounding up: 45 min = 2 sessions; overlapping tutors on same student/time count once)
+function countThirtyMinStudentSessions(logs) {
+  const byVisit = new Map();
   logs.filter((l) => l.type !== "shift_log").forEach((l) => {
+    const durMins = (l.endMins && l.startMins)
+      ? Math.max(15, Number(l.endMins) - Number(l.startMins))
+      : Math.round((Number(l.durationHours) || Number(l.totalHours) || 0.5) * 60);
+    const blocks = toSessionBlocks(durMins, false);
     const base = `${l.date || ""}|${l.startMins || ""}|${l.endMins || ""}`;
-    if (l.studentName) seen.add(`${base}|${l.studentName.trim().toLowerCase()}`);
-    if (l.twoOnOne && l.studentName2) seen.add(`${base}|${l.studentName2.trim().toLowerCase()}`);
-    if (!l.studentName && l.studentsCount) seen.add(`legacy|${l.id}`);
+    if (l.studentName) {
+      const k = `${base}|${l.studentName.trim().toLowerCase()}`;
+      byVisit.set(k, Math.max(byVisit.get(k) || 0, blocks));
+    }
+    if (l.twoOnOne && l.studentName2) {
+      const k2 = `${base}|${l.studentName2.trim().toLowerCase()}`;
+      byVisit.set(k2, Math.max(byVisit.get(k2) || 0, blocks));
+    }
+    if (!l.studentName && l.studentsCount) {
+      byVisit.set(`legacy|${l.id}`, blocks * Number(l.studentsCount));
+    }
   });
-  return seen.size;
+  let sum = 0;
+  byVisit.forEach((n) => { sum += n; });
+  return sum;
 }
 
 function downloadCsv(filename, rows) {
@@ -3189,7 +3216,7 @@ if ($("log-export-tutors-btn")) {
       return;
     }
     const rows = [
-      ["Rank", "Tutor", "Tutoring Session Hours", "Sessions", "Shift SSL Hours", "Shifts", "Total Combined Hours", "Last Active"],
+      ["Rank", "Tutor", "Tutoring Session Hours", "30-Min Sessions", "Shift SSL Hours", "Shifts", "Total Combined Hours", "Last Active"],
       ...totals.map((t, idx) => [idx + 1, t.name, t.sessionHours, t.sessionCount, t.shiftHours, t.shiftCount, t.totalHours, t.lastDate])
     ];
     downloadCsv(`spark-tutor-hours-${toYMD(new Date())}.csv`, rows);
@@ -3205,17 +3232,18 @@ if ($("log-export-sessions-btn")) {
     }
     const sorted = [...allSessionLogs].sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.createdAt || 0) - (a.createdAt || 0));
     const rows = [
-      ["Type", "Date", "Time / Shift", "Student(s) / Shift Lead", "Subject", "2-on-1", "Total Tutor Hours", "Tutors & Times", "Notes"],
+      ["Type", "Date", "Time / Shift", "Student(s) / Shift Lead", "Subject", "2-on-1", "30-Min Sessions", "Total Tutor Hours", "Tutors & Times", "Notes"],
       ...sorted.map((s) => {
         const isShift = s.type === "shift_log";
         const timeText = isShift ? (s.shiftLabel || s.shiftBlock) : `${s.startTime || minsToLabel(s.startMins)}–${s.endTime || minsToLabel(s.endMins)}`;
         const who = isShift
           ? `Lead: ${s.shiftLead || ""}`
           : [s.studentName, s.twoOnOne ? s.studentName2 : ""].filter(Boolean).join(" & ");
+        const blocks = isShift ? "" : toSessionBlocks(s.durationHours || s.totalHours || 0.5, true);
         const tutorsStr = (s.tutors || []).map((t) =>
           t.partial ? `${t.name} (${minsToLabel(t.startMins)}–${minsToLabel(t.endMins)}, ${fmtHours(t.hours)})` : `${t.name} (${fmtHours(t.hours)})`
         ).join("; ");
-        return [isShift ? "Shift" : "Session", s.date || "", timeText, who, s.subject || "", s.twoOnOne ? "Yes" : "No", Number(s.totalHours) || 0, tutorsStr, s.notes || ""];
+        return [isShift ? "Shift" : "Session", s.date || "", timeText, who, s.subject || "", s.twoOnOne ? "Yes" : "No", blocks, Number(s.totalHours) || 0, tutorsStr, s.notes || ""];
       })
     ];
     downloadCsv(`spark-session-log-${toYMD(new Date())}.csv`, rows);
@@ -3243,13 +3271,13 @@ function renderAdminSessionLogs({ prefillIfEmpty = false } = {}) {
   const shiftLogs = allSessionLogs.filter((l) => l.type === "shift_log");
   const sessionHours = Math.round(sessionLogs.reduce((s, l) => s + (Number(l.totalHours) || 0), 0) * 100) / 100;
   const shiftHours = Math.round(shiftLogs.reduce((s, l) => s + (Number(l.totalHours) || 0), 0) * 100) / 100;
-  const uniqueVisits = countUniqueStudentVisits(allSessionLogs);
+  const totalThirtyMinSessions = countThirtyMinStudentSessions(allSessionLogs);
 
   if ($("log-stats")) {
     $("log-stats").innerHTML = [
       [fmtHours(sessionHours), "tutoring session hrs"],
       [fmtHours(shiftHours), "shift attendance hrs"],
-      [uniqueVisits, uniqueVisits === 1 ? "student visit" : "student visits"],
+      [totalThirtyMinSessions, totalThirtyMinSessions === 1 ? "30-min session" : "30-min sessions"],
       [allTotals.length, allTotals.length === 1 ? "active tutor" : "active tutors"],
     ].map(([n, label]) => `<div><dt>${label}</dt><dd>${esc(String(n))}</dd></div>`).join("");
   }
@@ -3265,7 +3293,7 @@ function renderAdminSessionLogs({ prefillIfEmpty = false } = {}) {
         const rank = idx + 1;
         const pct = Math.min(100, Math.round((t.totalHours / topHours) * 100));
         const parts = [];
-        if (t.sessionCount) parts.push(`${t.sessionCount} session${t.sessionCount === 1 ? "" : "s"} (${fmtHours(t.sessionHours)})`);
+        if (t.sessionCount) parts.push(`${fmtSessionBlocks(t.sessionCount)} (${fmtHours(t.sessionHours)})`);
         if (t.shiftCount) parts.push(`${t.shiftCount} shift${t.shiftCount === 1 ? "" : "s"} (${fmtHours(t.shiftHours)})`);
         if (t.lastDate) parts.push(`Last: ${formatDateLabel(t.lastDate)}`);
         const rankClass = rank === 1 ? " is-gold" : rank === 2 ? " is-silver" : rank === 3 ? " is-bronze" : "";
@@ -3308,12 +3336,14 @@ function renderAdminSessionLogs({ prefillIfEmpty = false } = {}) {
             : fmtHours(t.hours);
           return `<span class="log-tutor-chip">${esc(t.name)} <b>${esc(detail)}</b></span>`;
         }).join("");
+        const durHrs = s.durationHours || s.totalHours || 0.5;
+        const blocks = toSessionBlocks(durHrs, true);
         const title = isShift
           ? `${formatDateLabel(s.date)} · ${s.shiftLabel || s.shiftBlock} Shift`
           : `${s.studentName || "Student"}${s.twoOnOne && s.studentName2 ? ` & ${s.studentName2}` : ""} · ${formatDateLabel(s.date)}`;
         const badge = isShift
           ? `<span class="badge-soft">Shift · ${esc(fmtHours(s.totalHours))}</span>`
-          : `<span class="badge-soft">${esc(fmtHours(s.durationHours || s.totalHours))}</span>${s.twoOnOne ? ` <span class="tag-waitlist">2-on-1</span>` : ""}`;
+          : `<span class="badge-soft">${esc(fmtSessionBlocks(blocks))} · ${esc(fmtHours(durHrs))}</span>${s.twoOnOne ? ` <span class="tag-waitlist">2-on-1</span>` : ""}`;
         const meta = isShift
           ? `Shift lead: ${s.shiftLead || "—"} · ${tutors.length} tutor${tutors.length === 1 ? "" : "s"} attended`
           : [
