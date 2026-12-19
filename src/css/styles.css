@@ -1439,3 +1439,48 @@ html.a11y-underline-links a {
 }
 .log-tutor-chip b { color: var(--gold-2); font-weight: 700; }
 .log-session-note { margin-top: 6px !important; font-style: italic; color: var(--muted); }
+
+/* Quick Session vs Shift Attendance mode switch, tutor pills & partial-shift overrides */
+.log-mode-tabs {
+  display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line);
+}
+.log-mode-tabs button {
+  border: 0; background: transparent; color: var(--muted);
+  font: 600 13.5px/1.2 var(--font-body); padding: 8px 13px; border-radius: 9px;
+  cursor: pointer; transition: background 0.15s, color 0.15s;
+}
+.log-mode-tabs button:hover { color: var(--ink); }
+.log-mode-tabs button.active { background: var(--gold); color: var(--navy); }
+
+.log-quick-dur {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-top: 10px; font-size: 13.5px; color: var(--muted);
+}
+
+.log-pill-grid {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;
+}
+.log-pill {
+  min-height: 36px; padding: 0 13px; border-radius: 999px;
+  border: 1px solid var(--line-2); background: rgba(255, 255, 255, 0.03);
+  color: var(--text); font: 600 13.5px/1.2 var(--font-body); cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+.log-pill:hover { border-color: rgba(255, 214, 102, 0.55); color: var(--ink); }
+.log-pill.is-checked {
+  background: rgba(255, 192, 0, 0.18); border-color: var(--gold); color: var(--gold-2);
+}
+
+.log-extra-simple { grid-template-columns: 1fr 140px; }
+@media (max-width: 640px) { .log-extra-simple { grid-template-columns: 1fr; } }
+
+.shift-tutor-row { flex-direction: column; align-items: stretch; gap: 8px; }
+.shift-tutor-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.shift-partial-row {
+  display: flex; align-items: center; gap: 6px; padding-top: 6px;
+  border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted);
+}
+.portal-card .shift-partial-row select {
+  flex: 1; min-width: 0; min-height: 34px; padding: 4px 26px 4px 8px; font-size: 13px;
+}

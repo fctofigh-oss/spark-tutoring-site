@@ -1089,7 +1089,7 @@ async function loadSchedule() {
       remoteTeam.push(data);
     } else if (data.type === "gallery_photo" || id.startsWith("photo_")) {
       remotePhotos.push(data);
-    } else if (data.type === "session_log" || id.startsWith("log_")) {
+    } else if (data.type === "session_log" || data.type === "shift_log" || id.startsWith("log_") || id.startsWith("shift_")) {
       remoteLogs.push(data);
     } else if (data.date || /^\d{4}-\d{2}-\d{2}$/.test(id)) {
       const dateKey = data.date || id;
@@ -2396,208 +2396,455 @@ function renderAdminPhotosList() {
   }, removing("admin-photo-status")));
 }
 
-// ---------- ADMIN: Session Log, Tutor Hours (30 min / 1 hr), Totals, Leaderboard & CSV ----------
-let logDraftAttendance = new Map(); // normalizedName -> { name, hours: 0.5 | 1, present: boolean, role: string, photo: string }
-let logExtraTutors = []; // extra names added in current form session
+// ---------- ADMIN: Quick Session Log + Shift Attendance (1–3 / 3–5 PM), Totals, Leaderboard & CSV ----------
+const KNOWN_SPARK_TUTORS = [
+  "Adil Ozturk",
+  "Andrew Ryan",
+  "Avi Dhaliwal",
+  "Brady Lin",
+  "Colin Campbell",
+  "Elijah Matthews",
+  "Finn Tofigh",
+  "Jacob Lee",
+  "Jake Ryan",
+  "Jakub Halasko",
+  "Joel Park",
+  "Johnanathan Kim",
+  "Nehemiah Shin",
+  "Olivia Ahn",
+  "Reed Rimmer",
+  "Sam Patoski",
+  "Sankarsh Velga",
+  "Somesh Ambarkar",
+  "Tej Dhaliwal",
+  "Upraj Mata"
+];
+
+// 15-minute increments from 1:00 PM (780 mins) to 5:00 PM (1020 mins)
+const QUARTER_TIMES = (() => {
+  const list = [];
+  for (let mins = 13 * 60; mins <= 17 * 60; mins += 15) {
+    const h24 = Math.floor(mins / 60);
+    const m = mins % 60;
+    const h12 = ((h24 + 11) % 12) + 1;
+    list.push({ mins, label: `${h12}:${String(m).padStart(2, "0")} PM` });
+  }
+  return list;
+})();
+
+const SHIFT_BOUNDS = {
+  "1-3": { startMins: 13 * 60, endMins: 15 * 60, label: "1–3 PM" },
+  "3-5": { startMins: 15 * 60, endMins: 17 * 60, label: "3–5 PM" }
+};
+
+let activeLogMode = "session"; // 'session' | 'shift'
+let activeLbFilter = "all"; // 'all' | 'sessions' | 'shifts'
+let activeHistFilter = "all"; // 'all' | 'sessions' | 'shifts'
+let sessionSelectedTutors = new Set(); // normalized names
+let shiftAttendanceMap = new Map(); // normalizedName -> { name, present, partial, startMins, endMins }
+let extraLogTutors = []; // extra names added via "Other"
+
+function minsToLabel(mins) {
+  const hit = QUARTER_TIMES.find((t) => t.mins === Number(mins));
+  if (hit) return hit.label;
+  const h24 = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${((h24 + 11) % 12) + 1}:${String(m).padStart(2, "0")} PM`;
+}
 
 function fmtHours(h) {
   const n = Math.round((Number(h) || 0) * 100) / 100;
+  if (n === 0) return "0 hrs";
+  if (n === 0.25) return "15 min";
   if (n === 0.5) return "30 min";
+  if (n === 0.75) return "45 min";
   if (n === 1) return "1 hr";
-  return `${n % 1 === 0 ? n.toFixed(0) : n.toFixed(1)} hrs`;
-}
-
-function fmtHoursShort(h) {
-  return Number(h) === 0.5 ? "30 min" : "1 hr";
+  return `${n % 1 === 0 ? n.toFixed(0) : Number(n.toFixed(2))} hrs`;
 }
 
 function getKnownTutorRoster() {
   const byKey = new Map();
-  // 1. All active Team members (tutors + executives)
-  resolveTeamList(allTeamMembers).forEach((m) => {
-    const key = (m.name || "").trim().toLowerCase();
+  const add = (rawName, role = "Tutor", photo = "") => {
+    const name = String(rawName || "").trim();
+    const key = name.toLowerCase();
     if (!key) return;
-    byKey.set(key, {
-      key,
-      name: m.name.trim(),
-      role: m.group === "executive" ? "Executive" : "Tutor",
-      photo: m.photoDataUrl || ""
-    });
-  });
-  // 2. Any tutor names from past session logs
-  allSessionLogs.forEach((log) => {
-    (log.tutors || []).forEach((t) => {
-      const name = (t.name || "").trim();
-      const key = name.toLowerCase();
-      if (!key || byKey.has(key)) return;
-      byKey.set(key, { key, name, role: "Guest tutor", photo: "" });
-    });
-  });
-  // 3. Any extra tutor added during current form entry
-  logExtraTutors.forEach((name) => {
-    const clean = name.trim();
-    const key = clean.toLowerCase();
-    if (!key || byKey.has(key)) return;
-    byKey.set(key, { key, name: clean, role: "Added", photo: "" });
-  });
+    if (!byKey.has(key)) byKey.set(key, { key, name, role, photo });
+    else if (photo && !byKey.get(key).photo) byKey.get(key).photo = photo;
+  };
+  // 1. Active Team members (with photos)
+  resolveTeamList(allTeamMembers).forEach((m) => add(m.name, m.group === "executive" ? "Executive" : "Tutor", m.photoDataUrl || ""));
+  // 2. Built-in Spark Tutoring tutor list
+  KNOWN_SPARK_TUTORS.forEach((n) => add(n, "Tutor"));
+  // 3. Any tutors from past logs
+  allSessionLogs.forEach((log) => (log.tutors || []).forEach((t) => add(t.name, "Tutor")));
+  // 4. Any unlisted tutors added during this session
+  extraLogTutors.forEach((n) => add(n, "Added"));
   return Array.from(byKey.values()).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function renderLogTutorPicker() {
+function setLogMode(mode) {
+  activeLogMode = mode === "shift" ? "shift" : "session";
+  const isShift = activeLogMode === "shift";
+  $("log-mode-session")?.classList.toggle("active", !isShift);
+  $("log-mode-shift")?.classList.toggle("active", isShift);
+  $("log-mode-session")?.setAttribute("aria-selected", String(!isShift));
+  $("log-mode-shift")?.setAttribute("aria-selected", String(isShift));
+  $("admin-log-form")?.classList.toggle("hidden", isShift);
+  $("admin-shift-form")?.classList.toggle("hidden", !isShift);
+  if (isShift) renderShiftTutorPicker();
+  else renderSessionTutorPicker();
+}
+
+if ($("log-mode-session")) $("log-mode-session").onclick = () => setLogMode("session");
+if ($("log-mode-shift")) $("log-mode-shift").onclick = () => setLogMode("shift");
+
+// Populate 15-min start/end dropdowns for Quick Session Log
+function initSessionTimeSelects() {
+  const startSel = $("log-start");
+  const endSel = $("log-end");
+  if (!startSel || !endSel) return;
+  if (!startSel.options.length) {
+    startSel.innerHTML = QUARTER_TIMES.slice(0, -1).map((t) => `<option value="${t.mins}">${t.label}</option>`).join("");
+    startSel.value = String(13 * 60); // 1:00 PM
+  }
+  syncSessionEndOptions(14 * 60); // default 1 hr (2:00 PM)
+}
+
+function syncSessionEndOptions(preferredEndMins = null) {
+  const startSel = $("log-start");
+  const endSel = $("log-end");
+  if (!startSel || !endSel) return;
+  const startMins = Number(startSel.value) || 13 * 60;
+  const prevEnd = preferredEndMins ?? (Number(endSel.value) || startMins + 60);
+  const validEnds = QUARTER_TIMES.filter((t) => t.mins > startMins);
+  endSel.innerHTML = validEnds.map((t) => `<option value="${t.mins}">${t.label}</option>`).join("");
+  const chosen = validEnds.some((t) => t.mins === prevEnd) ? prevEnd : (validEnds.find((t) => t.mins === startMins + 60) || validEnds[0])?.mins;
+  if (chosen) endSel.value = String(chosen);
+  updateSessionDurPreview();
+}
+
+function updateSessionDurPreview() {
+  const startMins = Number($("log-start")?.value) || 13 * 60;
+  const endMins = Number($("log-end")?.value) || startMins + 60;
+  const hrs = Math.max(0, (endMins - startMins) / 60);
+  if ($("log-dur-preview")) $("log-dur-preview").textContent = fmtHours(hrs);
+}
+
+if ($("log-start")) $("log-start").onchange = () => syncSessionEndOptions();
+if ($("log-end")) $("log-end").onchange = updateSessionDurPreview;
+
+document.querySelectorAll("[data-quick-dur]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const startMins = Number($("log-start")?.value) || 13 * 60;
+    const add = Number(btn.dataset.quickDur) || 60;
+    const target = Math.min(17 * 60, startMins + add);
+    syncSessionEndOptions(target);
+  });
+});
+
+if ($("log-two-on-one")) {
+  $("log-two-on-one").onchange = () => {
+    const yes = $("log-two-on-one").value === "yes";
+    $("log-student2-wrap")?.classList.toggle("hidden", !yes);
+    if ($("log-student2")) $("log-student2").required = yes;
+  };
+}
+
+if ($("shift-lead")) {
+  $("shift-lead").onchange = () => {
+    const other = $("shift-lead").value === "__other__";
+    $("shift-lead-other-wrap")?.classList.toggle("hidden", !other);
+    if ($("shift-lead-other")) $("shift-lead-other").required = other;
+  };
+}
+
+if ($("shift-block")) {
+  $("shift-block").onchange = () => {
+    const b = SHIFT_BOUNDS[$("shift-block").value] || SHIFT_BOUNDS["1-3"];
+    shiftAttendanceMap.forEach((v) => {
+      if (!v.partial) {
+        v.startMins = b.startMins;
+        v.endMins = b.endMins;
+      } else {
+        v.startMins = Math.max(b.startMins, Math.min(b.endMins - 15, v.startMins));
+        v.endMins = Math.max(v.startMins + 15, Math.min(b.endMins, v.endMins));
+      }
+    });
+    renderShiftTutorPicker();
+  };
+}
+
+function renderSessionTutorPicker() {
   const wrap = $("log-tutor-picker");
   if (!wrap) return;
   const roster = getKnownTutorRoster();
-  if (!roster.length) {
-    wrap.innerHTML = `<p style="color:var(--muted);margin:0;">Add tutors below to start logging hours.</p>`;
-    return;
-  }
   wrap.innerHTML = roster.map((t) => {
-    const state = logDraftAttendance.get(t.key) || { name: t.name, present: false, hours: 1 };
-    const checked = Boolean(state.present);
-    const hrs = Number(state.hours) === 0.5 ? 0.5 : 1;
+    const on = sessionSelectedTutors.has(t.key);
     return `
-      <div class="log-tutor-row${checked ? " is-checked" : ""}" data-tutor-key="${esc(t.key)}" data-tutor-name="${esc(t.name)}">
-        <label class="log-tutor-check">
-          <input type="checkbox" data-tutor-toggle="${esc(t.key)}" ${checked ? "checked" : ""}>
-          <span><strong>${esc(t.name)}</strong><small>${esc(t.role)}</small></span>
-        </label>
-        <div class="log-dur-group" role="group" aria-label="Time for ${esc(t.name)}">
-          <button type="button" class="log-dur-btn${checked && hrs === 0.5 ? " is-active" : ""}" data-tutor-dur="0.5" data-for="${esc(t.key)}">30 min</button>
-          <button type="button" class="log-dur-btn${checked && hrs === 1 ? " is-active" : ""}" data-tutor-dur="1" data-for="${esc(t.key)}">1 hr</button>
+      <button type="button" class="log-pill${on ? " is-checked" : ""}" data-sess-tutor="${esc(t.key)}" aria-pressed="${on}">
+        <span>${esc(t.name)}</span>
+      </button>
+    `;
+  }).join("");
+  wrap.querySelectorAll("[data-sess-tutor]").forEach((btn) => {
+    btn.onclick = () => {
+      const k = btn.dataset.sessTutor;
+      if (sessionSelectedTutors.has(k)) sessionSelectedTutors.delete(k);
+      else sessionSelectedTutors.add(k);
+      renderSessionTutorPicker();
+    };
+  });
+}
+
+function renderShiftTutorPicker() {
+  const wrap = $("shift-tutor-picker");
+  if (!wrap) return;
+  const shiftKey = $("shift-block")?.value || "1-3";
+  const bounds = SHIFT_BOUNDS[shiftKey] || SHIFT_BOUNDS["1-3"];
+  const shiftTimes = QUARTER_TIMES.filter((t) => t.mins >= bounds.startMins && t.mins <= bounds.endMins);
+  const roster = getKnownTutorRoster();
+
+  wrap.innerHTML = roster.map((t) => {
+    const st = shiftAttendanceMap.get(t.key) || {
+      name: t.name,
+      present: false,
+      partial: false,
+      startMins: bounds.startMins,
+      endMins: bounds.endMins
+    };
+    const hrs = st.present ? Math.max(0.25, (st.endMins - st.startMins) / 60) : 0;
+    const partialControls = st.present && st.partial ? `
+      <div class="shift-partial-row">
+        <select data-shift-start="${esc(t.key)}" aria-label="${esc(t.name)} arrival time">
+          ${shiftTimes.slice(0, -1).map((opt) => `<option value="${opt.mins}"${opt.mins === st.startMins ? " selected" : ""}>${opt.label}</option>`).join("")}
+        </select>
+        <span>to</span>
+        <select data-shift-end="${esc(t.key)}" aria-label="${esc(t.name)} departure time">
+          ${shiftTimes.filter((opt) => opt.mins > st.startMins).map((opt) => `<option value="${opt.mins}"${opt.mins === st.endMins ? " selected" : ""}>${opt.label}</option>`).join("")}
+        </select>
+      </div>
+    ` : "";
+    return `
+      <div class="log-tutor-row shift-tutor-row${st.present ? " is-checked" : ""}" data-tutor-key="${esc(t.key)}" data-tutor-name="${esc(t.name)}">
+        <div class="shift-tutor-top">
+          <label class="log-tutor-check">
+            <input type="checkbox" data-shift-toggle="${esc(t.key)}" ${st.present ? "checked" : ""}>
+            <span><strong>${esc(t.name)}</strong><small>${st.present ? (st.partial ? `${minsToLabel(st.startMins)}–${minsToLabel(st.endMins)} (${fmtHours(hrs)})` : `Full shift (${fmtHours(hrs)})`) : t.role}</small></span>
+          </label>
+          ${st.present ? `<button type="button" class="log-dur-btn${st.partial ? " is-active" : ""}" data-shift-partial="${esc(t.key)}">${st.partial ? "Full shift" : "Late/early"}</button>` : ""}
         </div>
+        ${partialControls}
       </div>
     `;
   }).join("");
 
-  wrap.querySelectorAll("[data-tutor-toggle]").forEach((cb) => {
+  wrap.querySelectorAll("[data-shift-toggle]").forEach((cb) => {
     cb.onchange = () => {
-      const key = cb.dataset.tutorToggle;
-      const row = cb.closest(".log-tutor-row");
-      const name = row?.dataset.tutorName || key;
-      const prev = logDraftAttendance.get(key) || { name, present: false, hours: 1 };
-      logDraftAttendance.set(key, { name, present: cb.checked, hours: prev.hours || 1 });
-      renderLogTutorPicker();
+      const k = cb.dataset.shiftToggle;
+      const name = cb.closest(".log-tutor-row")?.dataset.tutorName || k;
+      const prev = shiftAttendanceMap.get(k);
+      shiftAttendanceMap.set(k, {
+        name,
+        present: cb.checked,
+        partial: prev?.partial || false,
+        startMins: prev?.partial ? prev.startMins : bounds.startMins,
+        endMins: prev?.partial ? prev.endMins : bounds.endMins
+      });
+      renderShiftTutorPicker();
     };
   });
 
-  wrap.querySelectorAll("[data-tutor-dur]").forEach((btn) => {
+  wrap.querySelectorAll("[data-shift-partial]").forEach((btn) => {
     btn.onclick = () => {
-      const key = btn.dataset.for;
-      const hours = Number(btn.dataset.tutorDur) === 0.5 ? 0.5 : 1;
-      const row = btn.closest(".log-tutor-row");
-      const name = row?.dataset.tutorName || key;
-      logDraftAttendance.set(key, { name, present: true, hours });
-      renderLogTutorPicker();
+      const k = btn.dataset.shiftPartial;
+      const prev = shiftAttendanceMap.get(k);
+      if (!prev) return;
+      const nextPartial = !prev.partial;
+      shiftAttendanceMap.set(k, {
+        ...prev,
+        partial: nextPartial,
+        startMins: bounds.startMins,
+        endMins: bounds.endMins
+      });
+      renderShiftTutorPicker();
     };
   });
-}
 
-async function prefillSessionLogFromSelected(showNotice = false) {
-  const date = $("admin-date-select")?.value || thisSaturdayYMD();
-  const sat = allSaturdays.find((s) => s.date === date);
-  if ($("log-date")) $("log-date").value = date || toYMD(new Date());
-  if ($("log-location")) {
-    $("log-location").value = formatLocationLine(sat?.location || "").split("·")[0].trim();
-  }
-  if (date && $("log-students")) {
-    try {
-      const list = await getActiveTutoringBookingsForDate(date);
-      const uniqueStudents = new Set(list.map(studentKey).filter(Boolean)).size;
-      $("log-students").value = String(uniqueStudents);
-    } catch {
-      $("log-students").value = "0";
-    }
-  }
-  if (showNotice) {
-    setMsg("admin-log-status", `Pre-filled date, location, and student count from ${formatDateLabel(date)}.`);
-  }
-}
-
-function resetSessionLogForm({ prefill = true } = {}) {
-  $("admin-log-form")?.reset();
-  if ($("log-edit-id")) $("log-edit-id").value = "";
-  logDraftAttendance = new Map();
-  logExtraTutors = [];
-  if ($("h-logadd")) $("h-logadd").textContent = "Log a session";
-  if ($("log-form-sub")) $("log-form-sub").textContent = "Check off the tutors who came and choose 30 min or 1 hr for each tutor.";
-  if ($("log-submit-btn")) $("log-submit-btn").textContent = "Submit Session";
-  $("log-cancel-edit-btn")?.classList.add("hidden");
-  renderLogTutorPicker();
-  if (prefill) prefillSessionLogFromSelected(false);
-}
-
-function startEditSessionLog(log) {
-  if (!log) return;
-  if ($("log-edit-id")) $("log-edit-id").value = log.id;
-  if ($("log-date")) $("log-date").value = log.date || "";
-  if ($("log-students")) $("log-students").value = String(Number(log.studentsCount) || 0);
-  if ($("log-location")) $("log-location").value = log.location || "";
-  if ($("log-notes")) $("log-notes").value = log.notes || "";
-  logDraftAttendance = new Map();
-  logExtraTutors = [];
-  (log.tutors || []).forEach((t) => {
-    const name = (t.name || "").trim();
-    const key = name.toLowerCase();
-    if (!key) return;
-    logDraftAttendance.set(key, { name, present: true, hours: Number(t.hours) === 0.5 ? 0.5 : 1 });
+  wrap.querySelectorAll("[data-shift-start]").forEach((sel) => {
+    sel.onchange = () => {
+      const k = sel.dataset.shiftStart;
+      const prev = shiftAttendanceMap.get(k);
+      if (!prev) return;
+      const startMins = Number(sel.value);
+      const endMins = Math.max(startMins + 15, prev.endMins);
+      shiftAttendanceMap.set(k, { ...prev, startMins, endMins: Math.min(bounds.endMins, endMins) });
+      renderShiftTutorPicker();
+    };
   });
-  renderLogTutorPicker();
-  if ($("h-logadd")) $("h-logadd").textContent = `Edit session (${formatDateLabel(log.date)})`;
-  if ($("log-form-sub")) $("log-form-sub").textContent = "Update tutor attendance, hours, student count, or notes.";
-  if ($("log-submit-btn")) $("log-submit-btn").textContent = "Save Session";
-  $("log-cancel-edit-btn")?.classList.remove("hidden");
-  $("admin-log-add")?.scrollIntoView({ behavior: "smooth", block: "start" });
-}
 
-if ($("log-prefill-btn")) {
-  $("log-prefill-btn").onclick = () => prefillSessionLogFromSelected(true);
-}
-
-if ($("log-cancel-edit-btn")) {
-  $("log-cancel-edit-btn").onclick = () => {
-    resetSessionLogForm({ prefill: true });
-    setMsg("admin-log-status", "");
-  };
+  wrap.querySelectorAll("[data-shift-end]").forEach((sel) => {
+    sel.onchange = () => {
+      const k = sel.dataset.shiftEnd;
+      const prev = shiftAttendanceMap.get(k);
+      if (!prev) return;
+      shiftAttendanceMap.set(k, { ...prev, endMins: Number(sel.value) });
+      renderShiftTutorPicker();
+    };
+  });
 }
 
 if ($("log-extra-add-btn")) {
   $("log-extra-add-btn").onclick = () => {
     const name = ($("log-extra-name")?.value || "").trim();
     if (!name) return;
-    const hours = Number($("log-extra-hours")?.value) === 0.5 ? 0.5 : 1;
     const key = name.toLowerCase();
-    if (!logExtraTutors.some((n) => n.toLowerCase() === key)) {
-      logExtraTutors.push(name);
-    }
-    logDraftAttendance.set(key, { name, present: true, hours });
+    if (!extraLogTutors.some((n) => n.toLowerCase() === key)) extraLogTutors.push(name);
+    sessionSelectedTutors.add(key);
     $("log-extra-name").value = "";
-    renderLogTutorPicker();
+    renderSessionTutorPicker();
   };
 }
 
+if ($("shift-extra-add-btn")) {
+  $("shift-extra-add-btn").onclick = () => {
+    const name = ($("shift-extra-name")?.value || "").trim();
+    if (!name) return;
+    const key = name.toLowerCase();
+    const bounds = SHIFT_BOUNDS[$("shift-block")?.value || "1-3"] || SHIFT_BOUNDS["1-3"];
+    if (!extraLogTutors.some((n) => n.toLowerCase() === key)) extraLogTutors.push(name);
+    shiftAttendanceMap.set(key, { name, present: true, partial: false, startMins: bounds.startMins, endMins: bounds.endMins });
+    $("shift-extra-name").value = "";
+    renderShiftTutorPicker();
+  };
+}
+
+function resetQuickSessionForm() {
+  $("admin-log-form")?.reset();
+  if ($("log-edit-id")) $("log-edit-id").value = "";
+  if ($("log-date")) $("log-date").value = $("admin-date-select")?.value || toYMD(new Date());
+  $("log-student2-wrap")?.classList.add("hidden");
+  if ($("log-student2")) $("log-student2").required = false;
+  sessionSelectedTutors = new Set();
+  initSessionTimeSelects();
+  renderSessionTutorPicker();
+  if ($("log-submit-btn")) $("log-submit-btn").textContent = "Submit Session";
+  $("log-cancel-edit-btn")?.classList.add("hidden");
+}
+
+function resetShiftForm() {
+  $("admin-shift-form")?.reset();
+  if ($("shift-edit-id")) $("shift-edit-id").value = "";
+  $("shift-lead-other-wrap")?.classList.add("hidden");
+  if ($("shift-lead-other")) $("shift-lead-other").required = false;
+  shiftAttendanceMap = new Map();
+  renderShiftTutorPicker();
+  if ($("shift-submit-btn")) $("shift-submit-btn").textContent = "Submit Shift Attendance";
+  $("shift-cancel-edit-btn")?.classList.add("hidden");
+}
+
+if ($("log-cancel-edit-btn")) $("log-cancel-edit-btn").onclick = () => { resetQuickSessionForm(); setMsg("admin-log-status", ""); };
+if ($("shift-cancel-edit-btn")) $("shift-cancel-edit-btn").onclick = () => { resetShiftForm(); setMsg("admin-log-status", ""); };
+
+function startEditLogEntry(entry) {
+  if (!entry) return;
+  if (entry.type === "shift_log") {
+    setLogMode("shift");
+    if ($("shift-edit-id")) $("shift-edit-id").value = entry.id;
+    if ($("shift-block")) $("shift-block").value = entry.shiftBlock || "1-3";
+    const leadOpts = Array.from($("shift-lead")?.options || []).map((o) => o.value);
+    if (leadOpts.includes(entry.shiftLead)) {
+      $("shift-lead").value = entry.shiftLead;
+      $("shift-lead-other-wrap")?.classList.add("hidden");
+    } else {
+      $("shift-lead").value = "__other__";
+      $("shift-lead-other-wrap")?.classList.remove("hidden");
+      $("shift-lead-other").value = entry.shiftLead || "";
+    }
+    if ($("shift-date")) $("shift-date").value = entry.date || "";
+    if ($("shift-notes")) $("shift-notes").value = entry.notes || "";
+    const bounds = SHIFT_BOUNDS[entry.shiftBlock || "1-3"] || SHIFT_BOUNDS["1-3"];
+    shiftAttendanceMap = new Map();
+    (entry.tutors || []).forEach((t) => {
+      const name = (t.name || "").trim();
+      const key = name.toLowerCase();
+      if (!key) return;
+      const sm = Number(t.startMins) || bounds.startMins;
+      const em = Number(t.endMins) || bounds.endMins;
+      shiftAttendanceMap.set(key, {
+        name,
+        present: true,
+        partial: sm !== bounds.startMins || em !== bounds.endMins,
+        startMins: sm,
+        endMins: em
+      });
+    });
+    renderShiftTutorPicker();
+    if ($("shift-submit-btn")) $("shift-submit-btn").textContent = "Save Shift";
+    $("shift-cancel-edit-btn")?.classList.remove("hidden");
+  } else {
+    setLogMode("session");
+    if ($("log-edit-id")) $("log-edit-id").value = entry.id;
+    if ($("log-student")) $("log-student").value = entry.studentName || "";
+    if ($("log-subject")) $("log-subject").value = entry.subject || "";
+    if ($("log-date")) $("log-date").value = entry.date || toYMD(new Date());
+    const isTwo = Boolean(entry.twoOnOne);
+    if ($("log-two-on-one")) $("log-two-on-one").value = isTwo ? "yes" : "no";
+    $("log-student2-wrap")?.classList.toggle("hidden", !isTwo);
+    if ($("log-student2")) {
+      $("log-student2").required = isTwo;
+      $("log-student2").value = entry.studentName2 || "";
+    }
+    initSessionTimeSelects();
+    if (entry.startMins) $("log-start").value = String(entry.startMins);
+    syncSessionEndOptions(entry.endMins || (Number($("log-start").value) + 60));
+    if ($("log-notes")) $("log-notes").value = entry.notes || "";
+    sessionSelectedTutors = new Set((entry.tutors || []).map((t) => (t.name || "").trim().toLowerCase()).filter(Boolean));
+    renderSessionTutorPicker();
+    if ($("log-submit-btn")) $("log-submit-btn").textContent = "Save Session";
+    $("log-cancel-edit-btn")?.classList.remove("hidden");
+  }
+  $("admin-log-add")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// Submit Mode 1: Quick Session Log
 if ($("admin-log-form")) {
   $("admin-log-form").onsubmit = async (e) => {
     e.preventDefault();
     const editId = ($("log-edit-id")?.value || "").trim();
-    const date = ($("log-date")?.value || "").trim();
-    const studentsCount = Math.max(0, parseInt($("log-students")?.value || "0", 10) || 0);
-    const location = ($("log-location")?.value || "").trim();
+    const studentName = ($("log-student")?.value || "").trim();
+    const twoOnOne = $("log-two-on-one")?.value === "yes";
+    const studentName2 = twoOnOne ? ($("log-student2")?.value || "").trim() : "";
+    const subject = ($("log-subject")?.value || "").trim();
+    const date = ($("log-date")?.value || "").trim() || toYMD(new Date());
+    const startMins = Number($("log-start")?.value) || 13 * 60;
+    const endMins = Number($("log-end")?.value) || startMins + 60;
     const notes = ($("log-notes")?.value || "").trim();
-    const tutors = Array.from(logDraftAttendance.values())
-      .filter((t) => t.present && t.name)
-      .map((t) => ({ name: t.name.trim(), hours: Number(t.hours) === 0.5 ? 0.5 : 1 }))
+
+    if (!studentName || !subject) {
+      setMsg("admin-log-status", "Please enter the student name and subject / activity.", true);
+      return;
+    }
+    if (twoOnOne && !studentName2) {
+      setMsg("admin-log-status", "Please enter the second student's name for a 2-on-1 session.", true);
+      return;
+    }
+    if (endMins <= startMins) {
+      setMsg("admin-log-status", "End time must be later than start time.", true);
+      return;
+    }
+
+    const rosterByKey = new Map(getKnownTutorRoster().map((t) => [t.key, t.name]));
+    const durationHours = Math.round(((endMins - startMins) / 60) * 100) / 100;
+    const tutors = Array.from(sessionSelectedTutors)
+      .map((k) => ({ name: rosterByKey.get(k) || k, hours: durationHours, startMins, endMins }))
       .sort((a, b) => a.name.localeCompare(b.name));
 
-    if (!date) {
-      setMsg("admin-log-status", "Please choose a session date.", true);
-      return;
-    }
     if (!tutors.length) {
-      setMsg("admin-log-status", "Please check off at least one tutor who came to this session.", true);
+      setMsg("admin-log-status", "Please select at least one tutor who helped.", true);
       return;
     }
 
-    const totalHours = tutors.reduce((sum, t) => sum + t.hours, 0);
+    const totalHours = Math.round(tutors.reduce((sum, t) => sum + t.hours, 0) * 100) / 100;
     const isEditing = Boolean(editId);
     const existing = allSessionLogs.find((l) => l.id === editId);
     const id = isEditing ? editId : `log_${Date.now()}`;
@@ -2606,8 +2853,16 @@ if ($("admin-log-form")) {
       id,
       type: "session_log",
       date,
-      location,
-      studentsCount,
+      studentName,
+      studentName2,
+      twoOnOne,
+      studentsCount: twoOnOne ? 2 : 1,
+      subject,
+      startMins,
+      endMins,
+      startTime: minsToLabel(startMins),
+      endTime: minsToLabel(endMins),
+      durationHours,
       tutors,
       totalHours,
       notes,
@@ -2623,24 +2878,126 @@ if ($("admin-log-form")) {
         allSessionLogs = prev;
         throw new Error("Could not save to browser storage.");
       }
-      if (!previewMode && db) {
-        await dbSetSessionDoc(id, entry, false);
-      }
-      resetSessionLogForm({ prefill: false });
+      if (!previewMode && db) await dbSetSessionDoc(id, entry, false);
+      resetQuickSessionForm();
       setMsg(
         "admin-log-status",
         isEditing
-          ? `Updated session for ${formatDateLabel(date)} (${fmtHours(totalHours)} across ${tutors.length} tutor${tutors.length === 1 ? "" : "s"}).`
-          : `Logged ${formatDateLabel(date)} — ${fmtHours(totalHours)} across ${tutors.length} tutor${tutors.length === 1 ? "" : "s"}!`
+          ? `Updated session for ${studentName} (${minsToLabel(startMins)}–${minsToLabel(endMins)}).`
+          : `Logged ${studentName}${twoOnOne ? ` & ${studentName2}` : ""} · ${minsToLabel(startMins)}–${minsToLabel(endMins)} (${fmtHours(durationHours)} each for ${tutors.length} tutor${tutors.length === 1 ? "" : "s"}).`
       );
       renderAdminSessionLogs();
     } catch (err) {
-      setMsg("admin-log-status", "Could not save session log: " + err.message, true);
+      setMsg("admin-log-status", "Could not save session: " + err.message, true);
     }
   };
 }
 
-function computeTutorTotals(logs) {
+// Submit Mode 2: Shift Attendance Log (1–3 PM / 3–5 PM)
+if ($("admin-shift-form")) {
+  $("admin-shift-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const editId = ($("shift-edit-id")?.value || "").trim();
+    const shiftBlock = $("shift-block")?.value === "3-5" ? "3-5" : "1-3";
+    const bounds = SHIFT_BOUNDS[shiftBlock];
+    const leadSel = $("shift-lead")?.value || "";
+    const shiftLead = leadSel === "__other__" ? ($("shift-lead-other")?.value || "").trim() : leadSel;
+    const date = ($("shift-date")?.value || "").trim() || toYMD(new Date());
+    const notes = ($("shift-notes")?.value || "").trim();
+
+    if (!shiftLead) {
+      setMsg("admin-log-status", "Please select or enter the shift lead.", true);
+      return;
+    }
+
+    const tutors = Array.from(shiftAttendanceMap.values())
+      .filter((t) => t.present && t.name)
+      .map((t) => {
+        const sm = t.partial ? t.startMins : bounds.startMins;
+        const em = t.partial ? t.endMins : bounds.endMins;
+        const hours = Math.round(((em - sm) / 60) * 100) / 100;
+        return {
+          name: t.name.trim(),
+          hours,
+          startMins: sm,
+          endMins: em,
+          partial: Boolean(t.partial && (sm !== bounds.startMins || em !== bounds.endMins))
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    if (!tutors.length) {
+      setMsg("admin-log-status", "Please check off at least one tutor who attended this shift.", true);
+      return;
+    }
+
+    const totalHours = Math.round(tutors.reduce((sum, t) => sum + t.hours, 0) * 100) / 100;
+    const isEditing = Boolean(editId);
+    const existing = allSessionLogs.find((l) => l.id === editId);
+    const id = isEditing ? editId : `shift_${Date.now()}`;
+    const entry = {
+      ...(existing || {}),
+      id,
+      type: "shift_log",
+      date,
+      shiftBlock,
+      shiftLabel: bounds.label,
+      shiftLead,
+      startMins: bounds.startMins,
+      endMins: bounds.endMins,
+      tutors,
+      totalHours,
+      notes,
+      loggedBy: userProfile?.name || currentUser?.email || "Admin",
+      createdAt: existing?.createdAt || Date.now(),
+      updatedAt: Date.now()
+    };
+
+    try {
+      const prev = allSessionLogs;
+      allSessionLogs = [entry, ...allSessionLogs.filter((l) => l.id !== id)];
+      if (!writeLS(STORAGE_KEYS.sessionLogs, allSessionLogs)) {
+        allSessionLogs = prev;
+        throw new Error("Could not save to browser storage.");
+      }
+      if (!previewMode && db) await dbSetSessionDoc(id, entry, false);
+      resetShiftForm();
+      setMsg(
+        "admin-log-status",
+        isEditing
+          ? `Updated ${bounds.label} shift on ${formatDateLabel(date)}.`
+          : `Logged ${bounds.label} shift (${formatDateLabel(date)}) — ${tutors.length} tutor${tutors.length === 1 ? "" : "s"}, ${fmtHours(totalHours)} total.`
+      );
+      renderAdminSessionLogs();
+    } catch (err) {
+      setMsg("admin-log-status", "Could not save shift attendance: " + err.message, true);
+    }
+  };
+}
+
+function setLeaderboardFilter(f) {
+  activeLbFilter = f;
+  [["all", "lb-filter-all"], ["sessions", "lb-filter-sessions"], ["shifts", "lb-filter-shifts"]].forEach(([k, id]) => {
+    $(id)?.classList.toggle("active", k === f);
+  });
+  renderAdminSessionLogs();
+}
+if ($("lb-filter-all")) $("lb-filter-all").onclick = () => setLeaderboardFilter("all");
+if ($("lb-filter-sessions")) $("lb-filter-sessions").onclick = () => setLeaderboardFilter("sessions");
+if ($("lb-filter-shifts")) $("lb-filter-shifts").onclick = () => setLeaderboardFilter("shifts");
+
+function setHistoryFilter(f) {
+  activeHistFilter = f;
+  [["all", "hist-filter-all"], ["sessions", "hist-filter-sessions"], ["shifts", "hist-filter-shifts"]].forEach(([k, id]) => {
+    $(id)?.classList.toggle("active", k === f);
+  });
+  renderAdminSessionLogs();
+}
+if ($("hist-filter-all")) $("hist-filter-all").onclick = () => setHistoryFilter("all");
+if ($("hist-filter-sessions")) $("hist-filter-sessions").onclick = () => setHistoryFilter("sessions");
+if ($("hist-filter-shifts")) $("hist-filter-shifts").onclick = () => setHistoryFilter("shifts");
+
+function computeTutorTotals(logs, filter = "all") {
   const byTutor = new Map();
   const teamByKey = new Map();
   resolveTeamList(allTeamMembers).forEach((m) => {
@@ -2649,33 +3006,54 @@ function computeTutorTotals(logs) {
   });
 
   logs.forEach((log) => {
+    const isShift = log.type === "shift_log";
+    if (filter === "sessions" && isShift) return;
+    if (filter === "shifts" && !isShift) return;
+
     (log.tutors || []).forEach((t) => {
       const name = (t.name || "").trim();
       const key = name.toLowerCase();
       if (!key) return;
-      const hrs = Number(t.hours) === 0.5 ? 0.5 : 1;
+      const hrs = Number(t.hours) || 0;
       const cur = byTutor.get(key) || {
         key,
         name: teamByKey.get(key)?.name || name,
         photo: teamByKey.get(key)?.photoDataUrl || "",
+        sessionHours: 0,
+        sessionCount: 0,
+        shiftHours: 0,
+        shiftCount: 0,
         totalHours: 0,
-        sessions: 0,
-        fullHoursCount: 0,
-        halfHoursCount: 0,
         lastDate: ""
       };
-      cur.totalHours = Math.round((cur.totalHours + hrs) * 100) / 100;
-      cur.sessions += 1;
-      if (hrs === 0.5) cur.halfHoursCount += 1;
-      else cur.fullHoursCount += 1;
+      if (isShift) {
+        cur.shiftHours = Math.round((cur.shiftHours + hrs) * 100) / 100;
+        cur.shiftCount += 1;
+      } else {
+        cur.sessionHours = Math.round((cur.sessionHours + hrs) * 100) / 100;
+        cur.sessionCount += 1;
+      }
+      cur.totalHours = Math.round((cur.sessionHours + cur.shiftHours) * 100) / 100;
       if (log.date && log.date > cur.lastDate) cur.lastDate = log.date;
       byTutor.set(key, cur);
     });
   });
 
   return Array.from(byTutor.values()).sort((a, b) =>
-    b.totalHours - a.totalHours || b.sessions - a.sessions || a.name.localeCompare(b.name)
+    b.totalHours - a.totalHours || (b.sessionCount + b.shiftCount) - (a.sessionCount + a.shiftCount) || a.name.localeCompare(b.name)
   );
+}
+
+// Count unique student visits (overlapping sessions with same student + date + start/end count once)
+function countUniqueStudentVisits(logs) {
+  const seen = new Set();
+  logs.filter((l) => l.type !== "shift_log").forEach((l) => {
+    const base = `${l.date || ""}|${l.startMins || ""}|${l.endMins || ""}`;
+    if (l.studentName) seen.add(`${base}|${l.studentName.trim().toLowerCase()}`);
+    if (l.twoOnOne && l.studentName2) seen.add(`${base}|${l.studentName2.trim().toLowerCase()}`);
+    if (!l.studentName && l.studentsCount) seen.add(`legacy|${l.id}`);
+  });
+  return seen.size;
 }
 
 function downloadCsv(filename, rows) {
@@ -2697,14 +3075,14 @@ function downloadCsv(filename, rows) {
 
 if ($("log-export-tutors-btn")) {
   $("log-export-tutors-btn").onclick = () => {
-    const totals = computeTutorTotals(allSessionLogs);
+    const totals = computeTutorTotals(allSessionLogs, "all");
     if (!totals.length) {
-      setMsg("admin-log-status", "Log at least one session before exporting tutor hours.", true);
+      setMsg("admin-log-status", "Log at least one session or shift before exporting tutor hours.", true);
       return;
     }
     const rows = [
-      ["Rank", "Tutor", "Total Hours", "Sessions", "1 hr Sessions", "30 min Sessions", "Last Session"],
-      ...totals.map((t, idx) => [idx + 1, t.name, t.totalHours, t.sessions, t.fullHoursCount, t.halfHoursCount, t.lastDate])
+      ["Rank", "Tutor", "Tutoring Session Hours", "Sessions", "Shift SSL Hours", "Shifts", "Total Combined Hours", "Last Active"],
+      ...totals.map((t, idx) => [idx + 1, t.name, t.sessionHours, t.sessionCount, t.shiftHours, t.shiftCount, t.totalHours, t.lastDate])
     ];
     downloadCsv(`spark-tutor-hours-${toYMD(new Date())}.csv`, rows);
     setMsg("admin-log-status", `Exported ${totals.length} tutor total${totals.length === 1 ? "" : "s"} to CSV.`);
@@ -2714,23 +3092,26 @@ if ($("log-export-tutors-btn")) {
 if ($("log-export-sessions-btn")) {
   $("log-export-sessions-btn").onclick = () => {
     if (!allSessionLogs.length) {
-      setMsg("admin-log-status", "No logged sessions to export yet.", true);
+      setMsg("admin-log-status", "No logged sessions or shifts to export yet.", true);
       return;
     }
     const sorted = [...allSessionLogs].sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.createdAt || 0) - (a.createdAt || 0));
     const rows = [
-      ["Date", "Location", "Students Tutored", "Total Tutor Hours", "Tutors & Hours", "Notes"],
-      ...sorted.map((s) => [
-        s.date || "",
-        s.location || "",
-        Number(s.studentsCount) || 0,
-        Number(s.totalHours) || 0,
-        (s.tutors || []).map((t) => `${t.name} (${fmtHoursShort(t.hours)})`).join("; "),
-        s.notes || ""
-      ])
+      ["Type", "Date", "Time / Shift", "Student(s) / Shift Lead", "Subject", "2-on-1", "Total Tutor Hours", "Tutors & Times", "Notes"],
+      ...sorted.map((s) => {
+        const isShift = s.type === "shift_log";
+        const timeText = isShift ? (s.shiftLabel || s.shiftBlock) : `${s.startTime || minsToLabel(s.startMins)}–${s.endTime || minsToLabel(s.endMins)}`;
+        const who = isShift
+          ? `Lead: ${s.shiftLead || ""}`
+          : [s.studentName, s.twoOnOne ? s.studentName2 : ""].filter(Boolean).join(" & ");
+        const tutorsStr = (s.tutors || []).map((t) =>
+          t.partial ? `${t.name} (${minsToLabel(t.startMins)}–${minsToLabel(t.endMins)}, ${fmtHours(t.hours)})` : `${t.name} (${fmtHours(t.hours)})`
+        ).join("; ");
+        return [isShift ? "Shift" : "Session", s.date || "", timeText, who, s.subject || "", s.twoOnOne ? "Yes" : "No", Number(s.totalHours) || 0, tutorsStr, s.notes || ""];
+      })
     ];
     downloadCsv(`spark-session-log-${toYMD(new Date())}.csv`, rows);
-    setMsg("admin-log-status", `Exported ${sorted.length} session${sorted.length === 1 ? "" : "s"} to CSV.`);
+    setMsg("admin-log-status", `Exported ${sorted.length} entry${sorted.length === 1 ? "" : " entries"} to CSV.`);
   };
 }
 
@@ -2741,38 +3122,44 @@ function renderAdminSessionLogs({ prefillIfEmpty = false } = {}) {
     countEl.classList.toggle("hidden", allSessionLogs.length === 0);
   }
 
-  renderLogTutorPicker();
+  initSessionTimeSelects();
+  renderSessionTutorPicker();
+  renderShiftTutorPicker();
   if (prefillIfEmpty && $("log-date") && !$("log-date").value && !$("log-edit-id")?.value) {
-    prefillSessionLogFromSelected(false);
+    $("log-date").value = $("admin-date-select")?.value || toYMD(new Date());
   }
 
-  const totals = computeTutorTotals(allSessionLogs);
-  const grandHours = Math.round(allSessionLogs.reduce((sum, s) => sum + (Number(s.totalHours) || 0), 0) * 100) / 100;
-  const totalStudents = allSessionLogs.reduce((sum, s) => sum + (Number(s.studentsCount) || 0), 0);
+  const allTotals = computeTutorTotals(allSessionLogs, "all");
+  const filteredTotals = computeTutorTotals(allSessionLogs, activeLbFilter);
+  const sessionLogs = allSessionLogs.filter((l) => l.type !== "shift_log");
+  const shiftLogs = allSessionLogs.filter((l) => l.type === "shift_log");
+  const sessionHours = Math.round(sessionLogs.reduce((s, l) => s + (Number(l.totalHours) || 0), 0) * 100) / 100;
+  const shiftHours = Math.round(shiftLogs.reduce((s, l) => s + (Number(l.totalHours) || 0), 0) * 100) / 100;
+  const uniqueVisits = countUniqueStudentVisits(allSessionLogs);
 
   if ($("log-stats")) {
     $("log-stats").innerHTML = [
-      [fmtHours(grandHours), "total tutor time"],
-      [allSessionLogs.length, allSessionLogs.length === 1 ? "session logged" : "sessions logged"],
-      [totals.length, totals.length === 1 ? "active tutor" : "active tutors"],
-      [totalStudents, totalStudents === 1 ? "student tutored" : "students tutored"],
+      [fmtHours(sessionHours), "tutoring session hrs"],
+      [fmtHours(shiftHours), "shift attendance hrs"],
+      [uniqueVisits, uniqueVisits === 1 ? "student visit" : "student visits"],
+      [allTotals.length, allTotals.length === 1 ? "active tutor" : "active tutors"],
     ].map(([n, label]) => `<div><dt>${label}</dt><dd>${esc(String(n))}</dd></div>`).join("");
   }
 
   // Leaderboard & tutor totals
   const boardEl = $("log-leaderboard");
   if (boardEl) {
-    if (!totals.length) {
-      boardEl.innerHTML = emptyNote("No tutor hours logged yet. Submit your first session above to build the leaderboard.");
+    if (!filteredTotals.length) {
+      boardEl.innerHTML = emptyNote("No tutor hours logged for this filter yet. Submit a session or shift above.");
     } else {
-      const topHours = Math.max(0.5, totals[0].totalHours);
-      boardEl.innerHTML = `<ol class="log-leader-list">${totals.map((t, idx) => {
+      const topHours = Math.max(0.25, filteredTotals[0].totalHours);
+      boardEl.innerHTML = `<ol class="log-leader-list">${filteredTotals.map((t, idx) => {
         const rank = idx + 1;
         const pct = Math.min(100, Math.round((t.totalHours / topHours) * 100));
-        const breakdown = [
-          t.fullHoursCount ? `${t.fullHoursCount} × 1 hr` : "",
-          t.halfHoursCount ? `${t.halfHoursCount} × 30 min` : ""
-        ].filter(Boolean).join(" · ");
+        const parts = [];
+        if (t.sessionCount) parts.push(`${t.sessionCount} session${t.sessionCount === 1 ? "" : "s"} (${fmtHours(t.sessionHours)})`);
+        if (t.shiftCount) parts.push(`${t.shiftCount} shift${t.shiftCount === 1 ? "" : "s"} (${fmtHours(t.shiftHours)})`);
+        if (t.lastDate) parts.push(`Last: ${formatDateLabel(t.lastDate)}`);
         const rankClass = rank === 1 ? " is-gold" : rank === 2 ? " is-silver" : rank === 3 ? " is-bronze" : "";
         return `
           <li class="log-leader-row">
@@ -2784,7 +3171,7 @@ function renderAdminSessionLogs({ prefillIfEmpty = false } = {}) {
                 <span class="log-leader-hours">${esc(fmtHours(t.totalHours))}</span>
               </div>
               <div class="log-leader-bar"><i style="width:${pct}%"></i></div>
-              <p class="log-leader-sub">${t.sessions} session${t.sessions === 1 ? "" : "s"}${breakdown ? ` (${breakdown})` : ""}${t.lastDate ? ` · Last: ${esc(formatDateLabel(t.lastDate))}` : ""}</p>
+              <p class="log-leader-sub">${esc(parts.join(" · "))}</p>
             </div>
           </li>
         `;
@@ -2792,26 +3179,44 @@ function renderAdminSessionLogs({ prefillIfEmpty = false } = {}) {
     }
   }
 
-  // Individual sessions history
+  // Individual sessions & shifts history
   const histEl = $("log-sessions-list");
   if (histEl) {
-    if (!allSessionLogs.length) {
-      histEl.innerHTML = emptyNote("No individual sessions logged yet.");
+    const filtered = allSessionLogs.filter((l) => {
+      if (activeHistFilter === "sessions") return l.type !== "shift_log";
+      if (activeHistFilter === "shifts") return l.type === "shift_log";
+      return true;
+    });
+    if (!filtered.length) {
+      histEl.innerHTML = emptyNote("No entries logged yet.");
     } else {
-      const sorted = [...allSessionLogs].sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.createdAt || 0) - (a.createdAt || 0));
+      const sorted = [...filtered].sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.createdAt || 0) - (a.createdAt || 0));
       histEl.innerHTML = `<ul class="dash-list">${sorted.map((s) => {
+        const isShift = s.type === "shift_log";
         const tutors = s.tutors || [];
-        const chips = tutors.map((t) => `<span class="log-tutor-chip">${esc(t.name)} <b>${esc(fmtHoursShort(t.hours))}</b></span>`).join("");
-        const meta = [
-          s.location,
-          `${Number(s.studentsCount) || 0} student${Number(s.studentsCount) === 1 ? "" : "s"}`,
-          `${tutors.length} tutor${tutors.length === 1 ? "" : "s"}`
-        ].filter(Boolean).join(" · ");
+        const chips = tutors.map((t) => {
+          const detail = t.partial
+            ? `${minsToLabel(t.startMins)}–${minsToLabel(t.endMins)} (${fmtHours(t.hours)})`
+            : fmtHours(t.hours);
+          return `<span class="log-tutor-chip">${esc(t.name)} <b>${esc(detail)}</b></span>`;
+        }).join("");
+        const title = isShift
+          ? `${formatDateLabel(s.date)} · ${s.shiftLabel || s.shiftBlock} Shift`
+          : `${s.studentName || "Student"}${s.twoOnOne && s.studentName2 ? ` & ${s.studentName2}` : ""} · ${formatDateLabel(s.date)}`;
+        const badge = isShift
+          ? `<span class="badge-soft">Shift · ${esc(fmtHours(s.totalHours))}</span>`
+          : `<span class="badge-soft">${esc(fmtHours(s.durationHours || s.totalHours))}</span>${s.twoOnOne ? ` <span class="tag-waitlist">2-on-1</span>` : ""}`;
+        const meta = isShift
+          ? `Shift lead: ${s.shiftLead || "—"} · ${tutors.length} tutor${tutors.length === 1 ? "" : "s"} attended`
+          : [
+              s.startTime && s.endTime ? `${s.startTime}–${s.endTime}` : "",
+              s.subject,
+              `${tutors.length} tutor${tutors.length === 1 ? "" : "s"}`
+            ].filter(Boolean).join(" · ");
         return `
           <li class="dash-row log-session-item">
             <div class="dash-row-main">
-              <strong>${esc(formatDateLabel(s.date))}</strong>
-              <span class="badge-soft">${esc(fmtHours(s.totalHours))}</span>
+              <strong>${esc(title)}</strong> ${badge}
               <p>${esc(meta)}</p>
               <div class="log-chip-row">${chips}</div>
               ${s.notes ? `<p class="log-session-note">${esc(s.notes)}</p>` : ""}
@@ -2819,7 +3224,7 @@ function renderAdminSessionLogs({ prefillIfEmpty = false } = {}) {
             <div class="dash-row-actions">
               <div class="inline-actions">
                 <button class="btn btn-outline btn-sm" type="button" data-log-edit="${esc(s.id)}">Edit</button>
-                <button class="link-danger" type="button" data-log-del="${esc(s.id)}" aria-label="Remove session log">Remove</button>
+                <button class="link-danger" type="button" data-log-del="${esc(s.id)}" aria-label="Remove log entry">Remove</button>
               </div>
             </div>
           </li>
@@ -2829,7 +3234,7 @@ function renderAdminSessionLogs({ prefillIfEmpty = false } = {}) {
       histEl.querySelectorAll("[data-log-edit]").forEach((btn) => {
         btn.onclick = () => {
           const item = allSessionLogs.find((l) => l.id === btn.dataset.logEdit);
-          startEditSessionLog(item);
+          startEditLogEntry(item);
         };
       });
       histEl.querySelectorAll("[data-log-del]").forEach((btn) => confirmTwice(btn, "Tap again to remove", async () => {
@@ -2837,8 +3242,9 @@ function renderAdminSessionLogs({ prefillIfEmpty = false } = {}) {
         if (!previewMode && db) await dbDeleteSessionDoc(id);
         allSessionLogs = allSessionLogs.filter((l) => l.id !== id);
         writeLS(STORAGE_KEYS.sessionLogs, allSessionLogs);
-        if ($("log-edit-id")?.value === id) resetSessionLogForm({ prefill: false });
-        setMsg("admin-log-status", "Session log removed.");
+        if ($("log-edit-id")?.value === id) resetQuickSessionForm();
+        if ($("shift-edit-id")?.value === id) resetShiftForm();
+        setMsg("admin-log-status", "Entry removed.");
         renderAdminSessionLogs();
       }, removing("admin-log-status")));
     }
