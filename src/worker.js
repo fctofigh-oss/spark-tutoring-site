@@ -33,7 +33,7 @@ function wrapEmailHtml(title, bodyHtml, ctaLabel = '', ctaUrl = '') {
       ${cta}
     </div>
     <div style="padding:16px 28px;background:#f9fafb;border-top:1px solid #e5e7eb;font-size:12px;color:#6b7280;">
-      Spark Tutoring · Free K–8 STEM+ Tutoring · Howard County, MD<br>
+      Spark Tutoring · Free K–10 STEM+ Tutoring · Howard County, MD<br>
       Questions? Reply to this email or contact <a href="mailto:Fctofigh@gmail.com" style="color:#071538;">Fctofigh@gmail.com</a>.
     </div>
   </div>
@@ -238,7 +238,7 @@ async function handleEmailApi(request, env, origin) {
     const messageLines = String(d.message || '').trim().split(/\n+/).map((p) => `<p>${esc(p)}</p>`).join('');
     const ctaLabel = String(d.ctaLabel || 'Book a Weekly Session').trim();
     const ctaUrl = String(d.ctaUrl || `${siteUrl}/book`).trim();
-    const html = wrapEmailHtml(heading, messageLines || '<p>Book your free weekly K–8 STEM+ tutoring spot online anytime.</p>', ctaLabel, ctaUrl);
+    const html = wrapEmailHtml(heading, messageLines || '<p>Book your free weekly K–10 STEM+ tutoring spot online anytime.</p>', ctaLabel, ctaUrl);
     const payloads = recipients.map((to) => ({
       from,
       to: [to.trim()],
