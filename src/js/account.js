@@ -621,6 +621,19 @@ async function seedSavedStudentsFromPastBookings() {
   } catch { /* ignore */ }
 }
 
+// ---------- Back to booking ----------
+// The booking page sends signed-out families here as /account?next=book&times=13:00,13:30
+const pageQuery = new URLSearchParams(window.location.search);
+const nextTimes = pageQuery.get("times") || "";
+const bookNext = pageQuery.get("next") === "book"
+  ? `/book${/^\d\d:\d\d(,\d\d:\d\d)*$/.test(nextTimes) ? `?times=${nextTimes}` : ""}`
+  : "";
+let signingIn = false; // a form is still saving the profile, so don't leave the page yet
+function returnToBooking() {
+  signingIn = false;
+  if (bookNext) window.location.replace(bookNext);
+}
+
 // ---------- Auth tabs ----------
 function setAuthMode(mode) {
   const isSignup = mode === "signup";
@@ -631,7 +644,9 @@ function setAuthMode(mode) {
   $("login-form").classList.toggle("hidden", isSignup);
   $("signup-form").classList.toggle("hidden", !isSignup);
   $("auth-heading").textContent = isSignup ? "Create a family account" : "Welcome back";
-  $("auth-sub").textContent = isSignup
+  $("auth-sub").textContent = bookNext
+    ? `${isSignup ? "Make a free account" : "Log in"} and we’ll take you back to your booking.`
+    : isSignup
     ? "Sign up once, then book the coming Saturday whenever you need it."
     : "Sign in to see your bookings.";
   setMsg("auth-status", "");
@@ -1016,6 +1031,7 @@ $("google-signin-btn").onclick = async () => {
     return;
   }
   setMsg("auth-status", "Signing in with Google...");
+  signingIn = true;
   try {
     await ensureFirebase();
     const provider = new GoogleAuthProvider();
@@ -1045,7 +1061,9 @@ $("google-signin-btn").onclick = async () => {
     $("user-name").textContent = userProfile.name || user.displayName || "Parent";
     syncPortalHeaderUser();
     setMsg("auth-status", "");
+    returnToBooking();
   } catch (err) {
+    signingIn = false;
     if (err?.code === "auth/popup-closed-by-user") {
       setMsg("auth-status", "");
       return;
@@ -1072,6 +1090,7 @@ $("signup-form").onsubmit = async (e) => {
     return;
   }
   setMsg("auth-status", "Creating account...");
+  signingIn = true;
   try {
     await ensureFirebase();
     const name = $("signup-name").value.trim();
@@ -1092,7 +1111,8 @@ $("signup-form").onsubmit = async (e) => {
     $("user-name").textContent = name;
     hydrateSavedStudentsFromProfile();
     syncPortalHeaderUser();
-  } catch (err) { setMsg("auth-status", err.message.replace("Firebase: ", ""), true); }
+    returnToBooking();
+  } catch (err) { signingIn = false; setMsg("auth-status", err.message.replace("Firebase: ", ""), true); }
 };
 
 $("login-form").onsubmit = async (e) => {
@@ -4880,6 +4900,7 @@ if (PAUSE_AUTH_FOR_PREVIEW) {
 
     onAuthStateChanged(auth, async (user) => {
       currentUser = user;
+      if (user && bookNext && !signingIn) return returnToBooking();
       if (user) {
         previewMode = false;
         if (shownUid && shownUid !== user.uid) clearFamily();

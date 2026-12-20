@@ -41,12 +41,12 @@ test('the week moves on at 5 PM Eastern, whatever the season', () => {
 
 test('weeks off', () => {
   const now = at('2026-12-21T15:00:00Z');
-  assert.deepEqual(weekStatus({ now }), { date: '2026-12-26', off: true, nextDate: '2027-01-02', nextOpensAt: at('2026-12-26T22:00:00Z') });
+  assert.deepEqual(weekStatus({ now }), { date: '2026-12-26', off: true, nextDate: '2027-01-09', nextOpensAt: at('2027-01-02T22:00:00Z') });
   assert.equal(weekStatus({ now: at('2026-12-26T22:00:00Z') }).date, '2027-01-02');
-  assert.equal(weekStatus({ now: at('2026-12-26T22:00:00Z') }).off, false);
+  assert.equal(weekStatus({ now: at('2026-12-26T22:00:00Z') }).off, true);
   // the dashboard can reopen it, or close more weeks
   assert.equal(weekStatus({ now, flagFor: (d) => (d === '2026-12-26' ? false : undefined) }).off, false);
-  assert.equal(weekStatus({ now, flagFor: (d) => (d === '2027-01-02' ? true : undefined) }).nextDate, '2027-01-09');
+  assert.equal(weekStatus({ now, flagFor: (d) => (d === '2027-01-02' ? false : undefined) }).nextDate, '2027-01-02');
   // an opened Sunday replaces the closed Saturday
   assert.equal(weekStatus({ now, flagFor: (d) => (d === '2026-12-27' ? false : undefined) }).date, '2026-12-27');
   assert.equal(isClosedDay('2027-01-03', undefined, 6), true);
@@ -62,7 +62,7 @@ test('times and typed-in text', () => {
 });
 
 test('reminders: one email per parent, only for tomorrow', async () => {
-  const mails = fake({ bookings: [
+  const mails = fake({ days: { '2027-01-02': { closed: false } }, bookings: [ // reopened in the dashboard
     book({ id: '1' }), book({ id: '2', time: '1:30 PM' }), book({ id: '3', studentName: 'Mia Ruiz', time: '2:00 PM', manageToken: 'b'.repeat(20) }),
     book({ id: '4', parentEmail: 'bo@example.com', date: '2026-11-07', startDate: '2026-11-07', recurring: true }),
     book({ id: '5', parentEmail: 'skip@example.com', date: '2026-11-07', recurring: true, cancelledDates: ['2027-01-02'] }),
@@ -79,7 +79,7 @@ test('reminders: one email per parent, only for tomorrow', async () => {
 });
 
 test('reminders stay quiet when they should', async () => {
-  const mails = fake({ days: { '2027-01-09': { closed: true } }, bookings: [book({ date: '2026-12-26' }), book({ date: '2027-01-09' }), book({})] });
+  const mails = fake({ days: { '2027-01-02': { closed: false }, '2027-01-09': { closed: true } }, bookings: [book({ date: '2026-12-26' }), book({ date: '2027-01-09' }), book({})] });
   const go = (env, t) => sendReminders(env, at(t), 'https://s', 0);
   assert.equal((await go(ON, '2026-12-25T22:00:00Z')).skipped, 'tomorrow is off');
   assert.equal((await go(ON, '2027-01-08T22:00:00Z')).skipped, 'tomorrow is off');

@@ -148,6 +148,8 @@ let lastBooking = null;
 let submitting = false;
 let signedInUser = null;
 let signedInProfile = null;
+let markAuthKnown;
+const authKnown = new Promise((r) => { markAuthKnown = r; }); // settles once we know who is (or isn't) signed in
 let savedKids = [];
 
 // Step navigation (TD 3-step flow: 1 Times -> 2 Student -> 3 Parent)
@@ -245,33 +247,6 @@ function withTimeout(promise, ms = 4000) {
 }
 
 let weekendDays = [];
-
-function getUpcomingClosedMainDates() {
-  const mainDay = Number(siteConfig.defaultDay) === 0 ? 0 : 6;
-  const today = toYMD(new Date());
-  const candidates = new Set();
-  const first = getClosestUpcomingWeekday(mainDay);
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(first);
-  if (m) {
-    const base = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-    for (let i = 0; i < 6; i++) {
-      const d = new Date(base);
-      d.setDate(base.getDate() + i * 7);
-      candidates.add(toYMD(d));
-    }
-  }
-  sessionDocsByDate.forEach((doc, dateKey) => {
-    if (dateKey >= today && doc.closed === true) candidates.add(dateKey);
-  });
-  return Array.from(candidates)
-    .filter((date) => {
-      const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-      if (!dm) return false;
-      const dow = new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3])).getDay();
-      return dow === mainDay && isClosedDay(date, sessionDocsByDate.get(date)?.closed, mainDay);
-    })
-    .sort((a, b) => a.localeCompare(b));
-}
 
 function buildWeekendCandidate(date, isMain) {
   const ov = sessionDocsByDate.get(date);
@@ -456,7 +431,7 @@ function renderSlots() {
   submitBtn.disabled = false;
   if (hint) {
     hint.hidden = false;
-    hint.textContent = 'All times are PM. Sign up once — your weekly spot repeats every week until you cancel.';
+    hint.textContent = 'All times are PM. Choose one or more 30-minute blocks.';
   }
 
   const existing = new Map($$('.slot', slotWrap).map((b) => [b.dataset.time, b]));
@@ -602,6 +577,15 @@ form.addEventListener('submit', async (e) => {
     $('input, button, textarea', bad)?.focus();
     return;
   }
+  if (!signedInUser) {
+    submitBtn.disabled = true;
+    await Promise.race([authKnown, new Promise((r) => { setTimeout(r, 6000); })]);
+    submitBtn.disabled = false;
+    if (!signedInUser) {
+      location.href = accountUrl(); // an account is needed to book; the picked times come back with them
+      return;
+    }
+  }
   if (step < 3) {
     goStep(step + 1);
     return;
@@ -628,9 +612,11 @@ form.addEventListener('submit', async (e) => {
     if (!(await fetchScheduleFromFirestore())) {
       throw new Error('We couldn’t reach the schedule, so nothing was booked. Check your connection and try again.');
     }
+    if (thisSaturday.date !== d.sessionDate) throw new Error('Booking has moved on to the next Saturday. Please refresh the page.');
+    if (thisSaturday.closed) throw new Error('This Saturday’s session has been closed, so nothing was booked. Please check back next week.');
     currentSession.sat = thisSaturday;
     if (isLockedForVisitor(currentSession.sat)) {
-      throw new Error('Early access code required to book right now.');
+      throw new Error('This Saturday requires the 4-digit early access code.');
     }
 
     const activeBookings = await fetchBookingsForDate(d.sessionDate);
@@ -904,6 +890,14 @@ $('#bwl-submit')?.addEventListener('click', async (e) => {
   }
 });
 
+/* ---------------- Booking needs an account ---------------- */
+const accountUrl = () => `/account?tab=signup&next=book${selected.size ? `&times=${[...selected].sort().join(',')}` : ''}`;
+
+function showAccountNeed() {
+  $('[data-need-account]').hidden = Boolean(signedInUser);
+  $$('[data-make-account]').forEach((a) => { a.hidden = Boolean(signedInUser); });
+}
+
 /* ---------------- A week with no tutoring ---------------- */
 function showWeekOff() {
   currentSession = null;
@@ -916,7 +910,8 @@ function showWeekOff() {
   $('[data-msg-body]').innerHTML = `We’re off ${fmtDay(week.date)}.<br>${week.nextDate
     ? `Tutoring is back ${fmtDay(week.nextDate)}, 1–5&nbsp;PM.<br>Sign-ups open ${fmtDay(week.nextOpensAt)} at ${fmtTime(week.nextOpensAt).replace(' ', '&nbsp;')}.`
     : 'Please check back soon.'}`;
-  $('[data-msg-actions]').innerHTML = '';
+  $('[data-msg-actions]').innerHTML = '<a class="button button-gold" href="/account?tab=signup" data-make-account hidden>Create an account</a>';
+  authKnown.then(showAccountNeed);
   renderMyBookings();
   if (states.success.hidden) show('message');
 }
@@ -929,6 +924,10 @@ async function loadDate(date, { preserveSelected = false } = {}) {
   }
   const sat = thisSaturday;
   if (!sat) return;
+  if (sat.closed) {
+    showWeekOff();
+    return;
+  }
 
   const bookings = await fetchBookingsForDate(sat.date);
   const slots = SLOTS_META.map((m) => {
@@ -944,24 +943,13 @@ async function loadDate(date, { preserveSelected = false } = {}) {
   const whereEl = $('[data-where]');
   if (whereEl) whereEl.textContent = locLine.split('·')[0].trim();
 
-  const noticeEl = $('[data-countdown-label]');
-  if (noticeEl) {
-    const closedUpcoming = getUpcomingClosedMainDates();
-    if (closedUpcoming.length) {
-      const labels = closedUpcoming.slice(0, 3).map((d) => fmtDay(d, true)).join(', ');
-      noticeEl.textContent = `Heads up: No tutoring on ${labels}. Sign up anytime — your weekly spot repeats until you cancel.`;
-    } else {
-      noticeEl.textContent = 'Sign up once — your weekly spot repeats every week until you cancel.';
-    }
-  }
-
   renderMyBookings();
   renderSlots();
   renderSummary();
   if (states.success.hidden) show('form');
 }
 
-/* ---------------- Cancel by parent name or email (no account needed!) ---------------- */
+/* ---------------- Cancel by parent name or email (no sign-in needed) ---------------- */
 function openCancel() {
   if (location.hash === '#cancel') {
     const el = $('#cancel');
@@ -1130,12 +1118,17 @@ onNewWeek(async () => {
   if (!states.form.hidden) goStep(1, { push: false, scroll: false });
 });
 
+function showLoadError() {
+  $('[data-msg-title]').textContent = 'We couldn’t load this Saturday’s times';
+  $('[data-msg-body]').textContent = 'Check your connection and try again. If it keeps happening, email Fctofigh@gmail.com and we’ll book you in.';
+  $('[data-msg-actions]').innerHTML = '<button class="button button-gold" type="button" onclick="location.reload()">Try again</button><a class="button" href="mailto:Fctofigh@gmail.com">Email us</a>';
+  show('message');
+}
+
 (async () => {
   if (!(await fetchScheduleFromFirestore())) {
-    $('[data-msg-title]').textContent = 'We couldn’t load this Saturday’s times';
-    $('[data-msg-body]').textContent = 'Check your connection and try again. If it keeps happening, email Fctofigh@gmail.com and we’ll book you in.';
-    $('[data-msg-actions]').innerHTML = '<button class="button button-gold" type="button" onclick="location.reload()">Try again</button><a class="button" href="mailto:Fctofigh@gmail.com">Email us</a>';
-    show('message');
+    markAuthKnown();
+    showLoadError();
     return;
   }
   await loadDate(currentDate);
@@ -1163,7 +1156,12 @@ onNewWeek(async () => {
           applySignedInPrefill();
           renderSlots();
         }
+        markAuthKnown();
+        showAccountNeed();
       });
     }
-  } catch { /* offline / guest mode continues normally */ }
-})();
+  } catch { /* offline: booking will ask them to sign in */ }
+})().catch((err) => {
+  console.error(err);
+  if (!states.loading.hidden) showLoadError(); // never leave the page stuck on its placeholder
+});

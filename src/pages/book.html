@@ -1,6 +1,6 @@
 <!--{
   "title": "Book a session",
-  "description": "Sign up for free Saturday K–8 STEM+ tutoring at Howard County Library. Pick 30-minute blocks between 1 and 5 PM — no account required.",
+  "description": "Sign up for free Saturday K–8 STEM+ tutoring at Howard County Library. Pick 30-minute blocks between 1 and 5 PM with a free account.",
   "nav": "book",
   "scripts": ["book"],
   "sky": "book"
@@ -34,7 +34,7 @@
       <p data-success-body></p>
       <dl class="ticket" data-ticket></dl>
       <div class="manage-link">
-        <p>Save this link to view or cancel your booking anytime — even without an account.</p>
+        <p>Save this link to view or cancel your booking anytime.</p>
         <button class="button button-sm" type="button" data-copy-link>Copy link</button>
       </div>
       <div class="cal-row" data-cal></div>
@@ -68,6 +68,7 @@
         </div>
 
         <p class="hint" data-slot-hint>All times are PM. Choose one or more 30-minute blocks.</p>
+        <p class="hint" data-need-account hidden>You’ll need a free account to book. Pick your times, then sign up or log in.</p>
         <div class="field" data-field="slots">
           <div class="slot-grid" data-slots role="group" aria-label="Available times"></div>
           <p class="field-error" data-error="slots"></p>
@@ -145,7 +146,7 @@
 
       <fieldset class="book-section" data-step="3" hidden>
         <legend>Parent or guardian</legend>
-        <p class="account-hint" data-account-hint>No account needed — just enter your email below. <a href="/account">Sign in</a> if you’d like to save your details and manage all bookings in one place (optional).</p>
+        <p class="account-hint" data-account-hint></p>
         <div class="field" data-field="parentName">
           <label class="label" for="parentName">Full name</label>
           <input class="input" id="parentName" name="parentName" autocomplete="name" maxlength="100" required>
