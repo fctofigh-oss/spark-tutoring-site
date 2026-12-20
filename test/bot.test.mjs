@@ -73,7 +73,7 @@ test('reminders: one email per parent, only for tomorrow', async () => {
   const r = await sendReminders(ON, at('2027-01-01T22:00:00Z'), 'https://s', 0);
   assert.deepEqual(r, { date: '2027-01-02', sent: 2, failed: 0 });
   assert.deepEqual(mails.map((m) => m.to[0]).sort(), ['ana@example.com', 'bo@example.com']);
-  assert.match(mails[0].text, /Leo: 1:00–2:00 PM[\s\S]*Mia: 2:00–2:30 PM/);
+  assert.match(mails[0].text, /Time: 1:00–2:00 PM \(Leo, Math\)[\s\S]*Time: 2:00–2:30 PM \(Mia, Math\)/);
   assert.match(mails[0].html, /#cancel/); // two bookings, so no single manage link
   assert.notEqual(mails[0].key, mails[1].key);
 });

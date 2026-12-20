@@ -44,7 +44,7 @@ export function emailShell({ title, heading, preheader = '', body, cta, ctaUrl, 
   </td></tr>
   <tr><td bgcolor="#f5f7fc" style="background:#f5f7fc;border-radius:0 0 18px 18px;padding:20px 32px;font-size:13px;line-height:1.6;color:#46506d;">
     Questions? Reply to this email or write to <a href="mailto:${CONTACT}" style="color:#12307c;">${CONTACT}</a>.<br>
-    Spark Tutoring, free K–10 tutoring in Columbia, MD${unsubscribe ? `<br>
+    Spark Tutoring, free K–8 tutoring in Columbia, MD${unsubscribe ? `<br>
     Don’t want news from Spark? <a href="${esc(unsubscribe)}" style="color:#12307c;">Unsubscribe from the mailing list</a>.` : ''}
   </td></tr>
 </table></td></tr></table>
@@ -73,19 +73,22 @@ export function timeText(slots) {
 
 const row = (label, value) => `<tr><td valign="top" width="84" style="padding:11px 0;border-top:1px solid #e3e8f3;font-size:14px;color:#46506d;">${label}</td><td valign="top" style="padding:11px 0;border-top:1px solid #e3e8f3;font-size:16px;font-weight:600;color:#0a1c4e;">${value}</td></tr>`;
 
+// With one student the email already says who it's for; with more, each time needs a name beside it.
+const about = (s, students) => [students.length > 1 ? firstName(s.name) : '', clean(s.subject), clean(s.topic, 120)].filter(Boolean);
+
 function details({ date, students, location }) {
   const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`;
   const [place, ...rest] = location.split(' · ');
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;border-bottom:1px solid #e3e8f3;">
     ${row('Day', esc(longDay(date)))}
-    ${students.map((s) => row(esc(firstName(s.name)), `${esc(timeText(s.slots))}<br><span style="font-size:14px;font-weight:400;color:#46506d;">${esc([clean(s.subject), clean(s.topic, 120)].filter(Boolean).join(' · '))}</span>`)).join('')}
+    ${students.map((s) => row('Time', `${esc(timeText(s.slots))}<br><span style="font-size:14px;font-weight:400;color:#46506d;">${esc(about(s, students).join(' · '))}</span>`)).join('')}
     ${row('Place', `${esc(place)}${rest.length ? `<br><span style="font-size:14px;font-weight:400;color:#46506d;">${esc(rest.join(' · '))}</span>` : ''}<br><a href="${esc(maps)}" style="font-size:14px;font-weight:600;color:#12307c;">Get directions</a>`)}
   </table>`;
 }
 
 const plain = ({ date, students, location }) => [
   `Day: ${longDay(date)}`,
-  ...students.map((s) => `${firstName(s.name)}: ${timeText(s.slots)}${s.subject ? ` (${clean(s.subject)})` : ''}`),
+  ...students.map((s) => `Time: ${timeText(s.slots)}${about(s, students).length ? ` (${about(s, students).join(', ')})` : ''}`),
   `Place: ${location}`,
 ].join('\n');
 

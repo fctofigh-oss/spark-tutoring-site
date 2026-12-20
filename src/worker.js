@@ -230,7 +230,7 @@ async function handleEmailApi(request, env, origin) {
         to: [to.trim()],
         reply_to: adminEmail,
         subject,
-        html: wrapEmailHtml(heading, messageLines || '<p>Book your free weekly K–10 STEM+ tutoring spot online anytime.</p>', ctaLabel, ctaUrl, leave),
+        html: wrapEmailHtml(heading, messageLines || '<p>Book your free weekly K–8 STEM+ tutoring spot online anytime.</p>', ctaLabel, ctaUrl, leave),
         headers: { 'List-Unsubscribe': `<${leave}>` },
       };
     }));
