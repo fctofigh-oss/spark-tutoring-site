@@ -4,6 +4,7 @@
 // Nothing goes to parents unless PARENT_EMAILS is "on" in wrangler.jsonc.
 import { SLOTS, addDays, isClosedDay, slotLabel, todayYMD, weekStatus, weekdayOf, zonedParts } from './schedule.js';
 import { confirmationEmail, reminderEmail } from './emails.js';
+import { unsubscribeUrl } from './mailing.js';
 
 const PROJECT = 'spark-tutoring-2826d';
 const API_KEY = 'AIzaSyBke7emEN0kjDmwVKtYSAwjVatEavQwFXg'; // Firebase's public web key, the same one the pages use
@@ -58,6 +59,33 @@ async function queryBookings(field, value) {
   }));
 }
 
+/* ---------- who left the mailing list ---------- */
+const sha = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].slice(0, 10).map((x) => x.toString(16).padStart(2, '0')).join('');
+const optOutId = async (email) => `mail_${await sha(email)}`;
+
+export const optOutRecords = () => queryBookings('unsubscribed', { booleanValue: true });
+
+export async function optOutRecord(email) {
+  const [r] = await fsPost('batchGet', { documents: [`${ROOT}/bookings/${await optOutId(email)}`] });
+  return r?.found ? fields(r.found.fields) : null;
+}
+
+/** The status is its own word so the dashboard never mistakes this record for someone on the waitlist. */
+export async function saveOptOut(email, unsubscribed) {
+  await fsPost('commit', {
+    writes: [{
+      update: {
+        name: `${ROOT}/bookings/${await optOutId(email)}`,
+        fields: {
+          type: { stringValue: 'mailing_list' }, status: { stringValue: 'preference' },
+          parentEmail: { stringValue: email }, unsubscribed: { booleanValue: unsubscribed },
+        },
+      },
+      updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+    }],
+  });
+}
+
 /* ---------- the week, for the home page ---------- */
 let cache = { until: 0 };
 export async function currentWeek(now, timeZone) {
@@ -74,7 +102,7 @@ export async function currentWeek(now, timeZone) {
 }
 
 /* ---------- bookings -> one email each ---------- */
-const isEmail = (s) => /^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/.test(String(s || '').trim());
+export const isEmail = (s) => /^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/.test(String(s || '').trim());
 const LABEL_TO_SLOT = new Map(SLOTS.map((s) => [`${slotLabel(s).start} PM`, s]));
 
 function placeFor(schedule, date, booked) {
@@ -135,7 +163,7 @@ export async function sendConfirmation(env, token, siteUrl) {
   const schedule = await readSchedule(rows[0].date).catch(() => null);
   const [b] = groupByParent(rows, rows[0].date, schedule);
   if (!b) return { ok: false, error: 'Unknown booking.' };
-  return send(env, { to: b.email, ...confirmationEmail(b, siteUrl) }, `confirm/${token}`);
+  return send(env, { to: b.email, ...confirmationEmail(b, siteUrl, await unsubscribeUrl(env, b.email, siteUrl)) }, `confirm/${token}`);
 }
 
 /** Runs on a timer. At 5 PM the day before an open session, every booked parent gets one reminder. */
@@ -156,10 +184,8 @@ export async function sendReminders(env, now, siteUrl, pause = 600) {
   let sent = 0;
   let failed = 0;
   for (const b of groupByParent(rows, date, schedule)) {
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(b.email));
-    const id = [...new Uint8Array(digest)].slice(0, 10).map((x) => x.toString(16).padStart(2, '0')).join('');
-    const mail = { to: b.email, ...reminderEmail(b, siteUrl) };
-    const r = await send(env, mail, `reminder/${date}/${id}`).catch(() => ({ ok: false }));
+    const mail = { to: b.email, ...reminderEmail(b, siteUrl, await unsubscribeUrl(env, b.email, siteUrl)) };
+    const r = await send(env, mail, `reminder/${date}/${await sha(b.email)}`).catch(() => ({ ok: false }));
     if (r.ok) sent++; else failed++;
     await new Promise((res) => setTimeout(res, pause)); // Resend allows about two a second
   }
@@ -167,14 +193,18 @@ export async function sendReminders(env, now, siteUrl, pause = 600) {
 }
 
 /* ---------- who is asking ---------- */
-/** The signed-in admin's verified email, or '' when the request isn't from an admin. */
-export async function adminFrom(env, idToken) {
-  if (!idToken) return '';
+/** The signed-in account behind a token from the browser, or null. */
+export async function accountFrom(idToken) {
+  if (!idToken) return null;
   const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${API_KEY}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken }),
   });
-  if (!r.ok) return '';
-  const u = (await r.json()).users?.[0];
+  return r.ok ? (await r.json()).users?.[0] || null : null;
+}
+
+/** The signed-in admin's verified email, or '' when the request isn't from an admin. */
+export async function adminFrom(env, idToken) {
+  const u = await accountFrom(idToken);
   const email = String(u?.email || '').toLowerCase();
   const admins = String(env.ADMIN_EMAILS || 'fctofigh@gmail.com').toLowerCase().split(/[\s,]+/);
   return u?.emailVerified && admins.includes(email) ? email : '';

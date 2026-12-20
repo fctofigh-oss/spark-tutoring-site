@@ -128,7 +128,7 @@
         <div class="portal-checkbox">
           <input id="age-check" type="checkbox" required>
           <label for="age-check">
-            I confirm I am a parent/guardian (or 13+ years old) creating this account to manage tutoring sessions, and I agree to the <a href="/privacy">Privacy Policy</a>.
+            I confirm I am a parent/guardian (or 13+ years old) creating this account to manage tutoring sessions, and I agree to the <a href="/privacy">Privacy Policy</a>. I’ll join the mailing list, and can unsubscribe anytime.
           </label>
         </div>
         <button class="btn btn-full" type="submit">Create Account</button>
@@ -352,8 +352,8 @@
           </form>
           <div id="settings-profile-status" class="msg" role="status" aria-live="polite"></div>
           <div class="setting-row">
-            <div class="setting-row-info"><strong>Email updates</strong><span>Hear when extra Saturday spots open up.</span></div>
-<button id="set-mailing-list" class="a11y-switch" type="button" role="switch" aria-checked="false" aria-label="Email updates">
+            <div class="setting-row-info"><strong>Mailing list</strong><span>News and open spots. Booking confirmations and reminders come either way.</span></div>
+<button id="set-mailing-list" class="a11y-switch" type="button" role="switch" aria-checked="false" aria-label="Mailing list">
               <span class="a11y-switch-track" aria-hidden="true"><span class="a11y-switch-thumb"></span></span>
               <span class="a11y-switch-label">Off</span>
             </button>
@@ -611,7 +611,7 @@
       <section id="admin-mail" class="dash-band portal-card" aria-labelledby="h-mail">
         <div class="dash-band-head">
           <h2 id="h-mail">Mailing list</h2>
-          <p>Families move to Signed up when they book, Cancelled when a booking is cancelled, and Waitlist when added to the waitlist.</p>
+          <p>Everyone with an account or a booking is on it automatically. Anyone who unsubscribes is skipped when you send.</p>
         </div>
         <div class="dash-band-body">
           <div class="board-top">
@@ -620,6 +620,7 @@
               <button id="email-tab-signed" type="button">Signed up <span id="email-count-signed">(0)</span></button>
               <button id="email-tab-waitlist" type="button">Waitlist <span id="email-count-waitlist">(0)</span></button>
               <button id="email-tab-cancelled" type="button">Cancelled <span id="email-count-cancelled">(0)</span></button>
+              <button id="email-tab-unsubscribed" type="button">Unsubscribed <span id="email-count-unsubscribed">(0)</span></button>
             </div>
             <button id="copy-waitlist-btn" class="btn btn-outline btn-sm" type="button">Copy emails</button>
           </div>

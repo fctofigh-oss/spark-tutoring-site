@@ -81,7 +81,7 @@ function renderPages(version) {
         + ((meta.scripts || []).some((s) => ['account', 'book', 'manage'].includes(s))
           ? ['app', 'auth', 'firestore'].map((m) => `\n<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-${m}.js">`).join('') : '')
       : '';
-    const specRules = `<script type="speculationrules">{"prerender":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/api/*","/booking*","/account*"]}},{"not":{"selector_matches":"[target=_blank]"}}]},"eagerness":"moderate"}],"prefetch":[{"where":{"href_matches":"/account*"},"eagerness":"moderate"}]}</script>`;
+    const specRules = `<script type="speculationrules">{"prerender":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/api/*","/booking*","/account*","/unsubscribe*"]}},{"not":{"selector_matches":"[target=_blank]"}}]},"eagerness":"moderate"}],"prefetch":[{"where":{"href_matches":"/account*"},"eagerness":"moderate"}]}</script>`;
     const html = `<!doctype html>
 <html lang="en" class="no-js">
 <head>

@@ -1,6 +1,7 @@
 import { SLOTS, slotLabel, sessionEndMs, sessionStartMs, weekStatus } from './schedule.js';
 import { adminFrom, currentWeek, parentEmailsOn, sampleBooking, send, sendConfirmation, sendReminders } from './bot.js';
 import { clean, confirmationEmail, emailShell, esc, reminderEmail } from './emails.js';
+import { handleMailingList, unsubscribeUrl, withoutOptOuts } from './mailing.js';
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -44,7 +45,8 @@ async function handleEmailApi(request, env, origin) {
   const from = env.RESEND_FROM || 'Spark Tutoring <noreply@sparktutoring.org>';
   const adminEmail = env.ADMIN_EMAIL || 'Fctofigh@gmail.com';
   const siteUrl = env.SITE_URL || origin || 'https://sparktutoring.org';
-  const wrapEmailHtml = (title, body, cta = '', ctaUrl = '') => emailShell({ title, body, cta, ctaUrl, siteUrl });
+  const wrapEmailHtml = (title, body, cta = '', ctaUrl = '', unsubscribe = '') => emailShell({ title, body, cta, ctaUrl, siteUrl, unsubscribe });
+  const leaveUrl = (to) => unsubscribeUrl(env, to, siteUrl);
 
   // only our own pages may ask for an email
   const caller = request.headers.get('origin');
@@ -78,7 +80,8 @@ async function handleEmailApi(request, env, origin) {
     if (!admin) return json({ ok: false, error: 'Please sign in with an admin account.' }, 403);
     const b = sampleBooking(weekStatus().nextDate);
     const results = [];
-    for (const m of [confirmationEmail(b, siteUrl), reminderEmail(b, siteUrl)]) {
+    const leave = await leaveUrl(admin);
+    for (const m of [confirmationEmail(b, siteUrl, leave), reminderEmail(b, siteUrl, leave)]) {
       results.push(await send(env, { to: admin, ...m, subject: `[Sample] ${m.subject}` }));
     }
     const bad = results.find((r) => !r.ok);
@@ -93,7 +96,8 @@ async function handleEmailApi(request, env, origin) {
        <p>Your tutoring reservation for <strong>${esc(clean(d.childName) || 'your student')}</strong> has been cancelled and the spot has been reopened for another family.</p>
        <p>You can book another session anytime on our website.</p>`,
       'Book Another Session',
-      `${siteUrl}/book`
+      `${siteUrl}/book`,
+      await leaveUrl(d.parentEmail)
     );
     const r = await resendSend(apiKey, {
       from,
@@ -112,7 +116,8 @@ async function handleEmailApi(request, env, origin) {
       `<p>Hi ${esc(clean(d.name) || 'there')},</p>
        <p>Thanks for joining the waitlist! We’ll email you as soon as a tutoring spot opens up.</p>`,
       'View Schedule',
-      `${siteUrl}/book`
+      `${siteUrl}/book`,
+      await leaveUrl(d.email)
     );
     const r = await resendSend(apiKey, {
       from,
@@ -138,7 +143,8 @@ async function handleEmailApi(request, env, origin) {
            <p>We received your in-person SAT tutoring request for <strong>${esc(d.studentName || 'your student')}</strong> (${esc(d.focus || 'SAT Prep')}, \$25/hr with 1500+ tutors).</p>
            <p>A Spark coordinator will reach out shortly to match you with a tutor and confirm your schedule.</p>`,
           'View Your Account',
-          `${siteUrl}/account#sat`
+          `${siteUrl}/account#sat`,
+          await leaveUrl(d.parentEmail)
         ),
       });
     }
@@ -205,23 +211,31 @@ async function handleEmailApi(request, env, origin) {
 
   if (kind === 'parent_invite' || kind === 'broadcast') {
     if (!(await adminFrom(env, body.idToken))) return json({ ok: false, error: 'Please sign in with an admin account.' }, 403);
-    const recipients = Array.isArray(d.recipients) ? d.recipients.filter(isEmail).slice(0, 50) : [];
-    if (!recipients.length) return json({ ok: false, error: 'At least one valid recipient email is required.' }, 400);
+    const asked = Array.isArray(d.recipients) ? d.recipients.filter(isEmail).slice(0, 50) : [];
+    if (!asked.length) return json({ ok: false, error: 'At least one valid recipient email is required.' }, 400);
+    // never email someone who left, even if their address was pasted in
+    const recipients = await withoutOptOuts(asked).catch(() => null);
+    if (!recipients) return json({ ok: false, error: 'Couldn’t check who has unsubscribed, so nothing was sent. Please try again.' }, 502);
+    const skipped = asked.length - recipients.length;
+    if (!recipients.length) return json({ ok: true, configured: true, sent: 0, skipped });
     const subject = String(d.subject || 'Spark Tutoring has moved to our new website!').trim();
     const heading = String(d.heading || subject).trim();
     const messageLines = String(d.message || '').trim().split(/\n+/).map((p) => `<p>${esc(p)}</p>`).join('');
     const ctaLabel = String(d.ctaLabel || 'Book a Weekly Session').trim();
     const ctaUrl = String(d.ctaUrl || `${siteUrl}/book`).trim();
-    const html = wrapEmailHtml(heading, messageLines || '<p>Book your free weekly K–10 STEM+ tutoring spot online anytime.</p>', ctaLabel, ctaUrl);
-    const payloads = recipients.map((to) => ({
-      from,
-      to: [to.trim()],
-      reply_to: adminEmail,
-      subject,
-      html,
+    const payloads = await Promise.all(recipients.map(async (to) => {
+      const leave = await leaveUrl(to);
+      return {
+        from,
+        to: [to.trim()],
+        reply_to: adminEmail,
+        subject,
+        html: wrapEmailHtml(heading, messageLines || '<p>Book your free weekly K–10 STEM+ tutoring spot online anytime.</p>', ctaLabel, ctaUrl, leave),
+        headers: { 'List-Unsubscribe': `<${leave}>` },
+      };
     }));
     const r = await resendBatch(apiKey, payloads);
-    return json({ ok: r.ok, configured: true, sent: r.ok ? recipients.length : 0, error: r.ok ? null : (r.data?.message || 'Resend batch error') }, r.ok ? 200 : 502);
+    return json({ ok: r.ok, configured: true, sent: r.ok ? recipients.length : 0, skipped, error: r.ok ? null : (r.data?.message || 'Resend batch error') }, r.ok ? 200 : 502);
   }
 
   return json({ ok: false, error: `Unknown email kind: ${kind}` }, 400);
@@ -268,6 +282,10 @@ export default {
 
     if (url.pathname === '/api/email' && request.method === 'POST') {
       return handleEmailApi(request, env, url.origin);
+    }
+
+    if (url.pathname === '/api/mailing-list' && request.method === 'POST') {
+      return handleMailingList(request, env, url.origin, json);
     }
 
     return env.ASSETS.fetch(request);

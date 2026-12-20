@@ -4,6 +4,7 @@ import { getA11yPrefs, saveA11yPrefs, resetA11yPrefs } from './_a11y.js';
 import { BUILTIN_TEAM, resolveTeamList } from './_team-defaults.js';
 import { SEED_SESSION_LOGS, LEGACY_TUTOR_HOURS } from './_seed-logs.js';
 import { sendAutoEmail, getEmailBotStatus } from './_email.js';
+import { mailingList } from './_mailing.js';
 import { addDays, isClosedDay, todayYMD, upcomingDay, weekStatus, weekdayOf } from "../schedule.js";
 import { onNewWeek } from "./_session.js";
 
@@ -133,7 +134,7 @@ const ROLE_LABELS = {
   tutor: "Tutor",
   parent: "Parent"
 };
-let activeEmailFilter = "all"; // 'all' | 'signed_up' | 'waitlist'
+let activeEmailFilter = "all"; // 'all' | 'signed_up' | 'waitlist' | 'cancelled' | 'unsubscribed'
 let pendingTeamPhotoData = "";
 let pendingGalleryPhotoData = "";
 let currentUserHasBookings = false;
@@ -1454,7 +1455,7 @@ async function recordCancelledEmail({ parentEmail, parentName = "", studentName 
     let existingDocs = [];
     try {
       const list = await dbGetBookingsByField("type", "mailing_list");
-      existingDocs = list.filter((d) => (d.parentEmail || "").trim().toLowerCase() === email);
+      existingDocs = list.filter((d) => d.status !== "preference" && (d.parentEmail || "").trim().toLowerCase() === email);
     } catch { existingDocs = []; }
 
     const payload = {
@@ -1497,7 +1498,7 @@ async function syncWaitlistTagForEmail(rawEmail) {
       if (bEmail !== targetEmail) return;
       if (b.type === "sat_request") return;
       if (b.type === "mailing_list") {
-        waitlistDocs.push(b);
+        if (b.status !== "preference") waitlistDocs.push(b);
       } else if (b.type === "workshop") {
         if (!b.date || b.date >= today) hasActiveBooking = true;
       } else {
@@ -1852,10 +1853,10 @@ $("signin-sheet-btn").onclick = async () => {
   }
 };
 
-// ---------- ADMIN: Unified Mailing List (All, Signed Up, Waitlist, Cancelled) ----------
+// ---------- ADMIN: Unified Mailing List (everyone who signed up, minus anyone who left) ----------
 function setEmailFilter(filter) {
   activeEmailFilter = filter;
-  const map = { all: "email-tab-all", signed_up: "email-tab-signed", waitlist: "email-tab-waitlist", cancelled: "email-tab-cancelled" };
+  const map = { all: "email-tab-all", signed_up: "email-tab-signed", waitlist: "email-tab-waitlist", cancelled: "email-tab-cancelled", unsubscribed: "email-tab-unsubscribed" };
   Object.entries(map).forEach(([key, id]) => {
     const active = key === filter;
     $(id)?.classList.toggle("active", active);
@@ -1867,10 +1868,12 @@ $("email-tab-all").onclick = () => setEmailFilter("all");
 $("email-tab-signed").onclick = () => setEmailFilter("signed_up");
 $("email-tab-waitlist").onclick = () => setEmailFilter("waitlist");
 $("email-tab-cancelled").onclick = () => setEmailFilter("cancelled");
+$("email-tab-unsubscribed").onclick = () => setEmailFilter("unsubscribed");
 
 async function loadAdminMailingList() {
   try {
-    const allBookings = await dbGetAllBookings();
+    const [allBookings] = await Promise.all([dbGetAllBookings(), loadRegisteredAccounts()]);
+    const choices = new Map(); // email -> true once they unsubscribed, false if they came back
     const today = toYMD(new Date());
     const contacts = new Map();
     const statusSyncPromises = [];
@@ -1913,6 +1916,10 @@ async function loadAdminMailingList() {
       if (w.type !== "mailing_list") return;
       const email = (w.parentEmail || "").trim().toLowerCase();
       if (!email) return;
+      if (w.status === "preference") {
+        choices.set(email, Boolean(w.unsubscribed));
+        return;
+      }
 
       const existing = contacts.get(email);
       if (existing) {
@@ -1948,7 +1955,27 @@ async function loadAdminMailingList() {
 
     if (statusSyncPromises.length) Promise.all(statusSyncPromises);
 
-    const statusOrder = { signed_up: 0, waitlist: 1, cancelled: 2 };
+    // Pass 3: everyone else who signed up, through an account or an earlier booking
+    const addMember = (rawEmail, name, detail) => {
+      const email = (rawEmail || "").trim().toLowerCase();
+      if (!email || contacts.has(email)) return;
+      contacts.set(email, { email, parentName: name || "Parent", status: "member", students: new Set(), details: [detail], waitlistDocIds: [] });
+    };
+    registeredAccounts.forEach((u) => {
+      addMember(u.email, u.name || u.displayName, "Has an account");
+      const email = (u.email || "").trim().toLowerCase();
+      if (u.onMailingList === false && !choices.has(email)) choices.set(email, true); // turned off in settings before
+    });
+    allBookings.forEach((b) => {
+      if (b.type !== "mailing_list" && b.type !== "sat_request" && b.type !== "tutor_application") addMember(b.parentEmail, b.parentName, "Booked before");
+    });
+    choices.forEach((left, email) => {
+      if (!left) return;
+      addMember(email, "", "");
+      contacts.get(email).status = "unsubscribed";
+    });
+
+    const statusOrder = { signed_up: 0, waitlist: 1, member: 2, cancelled: 3, unsubscribed: 4 };
     latestMailingList = Array.from(contacts.values()).sort((a, b) => {
       if (a.status !== b.status) return (statusOrder[a.status] ?? 9) - (statusOrder[b.status] ?? 9);
       return a.email.localeCompare(b.email);
@@ -1957,14 +1984,17 @@ async function loadAdminMailingList() {
     const signedCount = latestMailingList.filter((c) => c.status === "signed_up").length;
     const waitlistCount = latestMailingList.filter((c) => c.status === "waitlist").length;
     const cancelledCount = latestMailingList.filter((c) => c.status === "cancelled").length;
-    $("email-count-all").textContent = `(${latestMailingList.length})`;
+    const unsubscribedCount = latestMailingList.filter((c) => c.status === "unsubscribed").length;
+    const onListCount = latestMailingList.length - unsubscribedCount;
+    $("email-count-all").textContent = `(${onListCount})`;
+    $("email-count-unsubscribed").textContent = `(${unsubscribedCount})`;
     $("email-count-signed").textContent = `(${signedCount})`;
     $("email-count-waitlist").textContent = `(${waitlistCount})`;
     if ($("email-count-cancelled")) $("email-count-cancelled").textContent = `(${cancelledCount})`;
     const tabBadge = $("admin-emails-count");
     if (tabBadge) {
-      tabBadge.textContent = String(latestMailingList.length);
-      tabBadge.classList.toggle("hidden", latestMailingList.length === 0);
+      tabBadge.textContent = String(onListCount);
+      tabBadge.classList.toggle("hidden", onListCount === 0);
     }
 
     renderAdminMailingList();
@@ -1977,7 +2007,8 @@ function getFilteredMailingList() {
   if (activeEmailFilter === "signed_up") return latestMailingList.filter((c) => c.status === "signed_up");
   if (activeEmailFilter === "waitlist") return latestMailingList.filter((c) => c.status === "waitlist");
   if (activeEmailFilter === "cancelled") return latestMailingList.filter((c) => c.status === "cancelled");
-  return latestMailingList;
+  if (activeEmailFilter === "unsubscribed") return latestMailingList.filter((c) => c.status === "unsubscribed");
+  return latestMailingList.filter((c) => c.status !== "unsubscribed");
 }
 
 function renderAdminMailingList() {
@@ -1989,6 +2020,7 @@ function renderAdminMailingList() {
     waitlist: "Copy waitlist emails",
     cancelled: "Copy cancelled emails"
   };
+  $("copy-waitlist-btn").classList.toggle("hidden", activeEmailFilter === "unsubscribed"); // nobody should be emailing them
   $("copy-waitlist-btn").textContent = copyLabels[activeEmailFilter] || "Copy Emails";
 
   if (!list.length) {
@@ -1998,6 +2030,8 @@ function renderAdminMailingList() {
         ? "No families currently on the waitlist."
         : activeEmailFilter === "cancelled"
           ? "No cancelled bookings yet."
+          : activeEmailFilter === "unsubscribed"
+          ? "Nobody has unsubscribed."
           : "No emails in the mailing list yet.";
     container.innerHTML = emptyNote(emptyMsg);
     return;
@@ -2009,6 +2043,10 @@ function renderAdminMailingList() {
       ? `<span class="tag-signed-up">Signed up</span>`
       : c.status === "cancelled"
         ? `<span class="tag-cancelled">Cancelled</span>`
+        : c.status === "unsubscribed"
+        ? `<span class="tag-cancelled">Unsubscribed</span>`
+        : c.status === "member"
+        ? ""
         : `<span class="tag-waitlist">Waitlist</span>`,
     lines: [c.email, [...c.students, ...c.details.slice(0, 2)].join(" · ") + (c.details.length > 2 ? ` and ${c.details.length - 2} more` : "")],
     actions: (c.status === "waitlist" || c.status === "cancelled") && c.waitlistDocIds.length
@@ -2042,7 +2080,12 @@ $("admin-add-email-form").onsubmit = async (e) => {
   if (!name || !email) return;
   try {
     const existingList = await dbGetBookingsByField("type", "mailing_list");
-    const already = existingList.some((d) => (d.parentEmail || "").trim().toLowerCase() === email);
+    if (latestMailingList.some((c) => c.email === email && c.status === "unsubscribed")) {
+      setMsg("admin-add-email-status", `${email} unsubscribed. Only they can rejoin, from their settings or the link in our emails.`, true);
+      return;
+    }
+    const already = latestMailingList.some((c) => c.email === email && c.status !== "member")
+      || existingList.some((d) => d.status !== "preference" && (d.parentEmail || "").trim().toLowerCase() === email);
     if (already) {
       setMsg("admin-add-email-status", `${email} is already on the mailing list.`);
       return;
@@ -3685,7 +3728,7 @@ async function saveRoleAssignment(emailRaw, role, name = "") {
   }
 }
 
-async function loadAdminRoles() {
+async function loadRegisteredAccounts() {
   if (!previewMode && db && isExecutive()) {
     try {
       const snap = await getDocs(collection(db, "users"));
@@ -3694,6 +3737,10 @@ async function loadAdminRoles() {
       registeredAccounts = [];
     }
   }
+}
+
+async function loadAdminRoles() {
+  await loadRegisteredAccounts();
   renderAdminRolesList();
 }
 
@@ -4183,7 +4230,7 @@ async function refreshEmailBotBadge() {
 
 function fillBroadcastRecipients(statusFilter = "all") {
   const emails = (latestMailingList || [])
-    .filter((entry) => statusFilter === "all" || entry.status === statusFilter)
+    .filter((entry) => entry.status !== "unsubscribed" && (statusFilter === "all" || entry.status === statusFilter))
     .map((entry) => entry.email)
     .filter(Boolean);
   if ($("bc-recipients")) $("bc-recipients").value = emails.join(", ");
@@ -4210,11 +4257,17 @@ if ($("admin-broadcast-form")) {
     e.preventDefault();
     if (!isExecutive()) return;
     const raw = ($("bc-recipients")?.value || "").trim();
-    const recipients = Array.from(new Set(
+    const left = new Set(latestMailingList.filter((c) => c.status === "unsubscribed").map((c) => c.email));
+    const asked = Array.from(new Set(
       raw.split(/[\s,;]+/).map((s) => s.trim().toLowerCase()).filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))
     ));
-    if (!recipients.length) {
+    if (!asked.length) {
       setMsg("admin-bc-status", "Please enter at least one valid email address.", true);
+      return;
+    }
+    const recipients = asked.filter((email) => !left.has(email));
+    if (!recipients.length) {
+      setMsg("admin-bc-status", "Nothing sent. Everyone entered has unsubscribed.", true);
       return;
     }
     const subject = ($("bc-subject")?.value || "").trim();
@@ -4225,6 +4278,7 @@ if ($("admin-broadcast-form")) {
     btn.textContent = `Sending to ${recipients.length}…`;
     try {
       let sent = 0;
+      let skipped = asked.length - recipients.length; // the server checks again
       for (let i = 0; i < recipients.length; i += 50) {
         const chunk = recipients.slice(i, i + 50);
         const res = await sendAutoEmail("parent_invite", { recipients: chunk, subject, message, ctaLabel }, await currentUser?.getIdToken?.());
@@ -4233,9 +4287,10 @@ if ($("admin-broadcast-form")) {
             ? "RESEND_API_KEY is not set in Cloudflare Workers Secrets yet."
             : (res.error || "Resend could not send this batch."));
         }
-        sent += res.sent || chunk.length;
+        sent += res.sent;
+        skipped += res.skipped || 0;
       }
-      setMsg("admin-bc-status", `Sent via Resend to ${sent} parent${sent === 1 ? "" : "s"}!`);
+      setMsg("admin-bc-status", `Sent to ${sent} parent${sent === 1 ? "" : "s"}.${skipped ? ` Skipped ${skipped} who unsubscribed.` : ""}`);
     } catch (err) {
       setMsg("admin-bc-status", err.message, true);
     } finally {
@@ -4512,10 +4567,23 @@ function renderSettingsStudents() {
   });
 }
 
+// Everyone starts on the mailing list. The saved choice wins, since they may have used the link in an email.
+async function syncMailingSwitch() {
+  const user = currentUser;
+  if (previewMode || !user?.getIdToken) return;
+  const idToken = await user.getIdToken().catch(() => "");
+  let r = await mailingList({ idToken });
+  if (r.ok && !r.chosen && userProfile?.onMailingList === false) r = await mailingList({ idToken }, false); // turned off before this list existed
+  if (!r.ok || currentUser !== user || $("set-mailing-list").disabled) return;
+  userProfile = { ...(userProfile || {}), onMailingList: r.subscribed };
+  setSwitchState($("set-mailing-list"), r.subscribed);
+}
+
 function renderSettingsPanel({ preservePasswordMsg = false } = {}) {
   if ($("set-name")) $("set-name").value = userProfile?.name || "";
   if ($("set-email-readonly")) $("set-email-readonly").value = currentUser?.email || "";
-  setSwitchState($("set-mailing-list"), Boolean(userProfile?.onMailingList));
+  setSwitchState($("set-mailing-list"), userProfile?.onMailingList !== false);
+  syncMailingSwitch();
   renderSettingsStudents();
   syncA11yControlsUI();
 
@@ -4554,16 +4622,20 @@ $("set-mailing-list").onclick = async () => {
   const prev = btn.getAttribute("aria-checked") === "true";
   const optedIn = !prev;
   setSwitchState(btn, optedIn);
-  userProfile = { ...(userProfile || {}), onMailingList: optedIn };
+  btn.disabled = true;
   try {
     if (!previewMode && db) {
-      await setDoc(doc(db, "users", currentUser.uid), { onMailingList: optedIn }, { merge: true });
+      const r = await mailingList({ idToken: await currentUser.getIdToken() }, optedIn);
+      if (!r.ok) throw new Error("save failed");
+      setDoc(doc(db, "users", currentUser.uid), { onMailingList: optedIn }, { merge: true }).catch(() => {});
     }
-    setMsg("settings-profile-status", optedIn ? "Email updates enabled." : "Email updates turned off.");
-  } catch (err) {
+    userProfile = { ...(userProfile || {}), onMailingList: optedIn };
+    setMsg("settings-profile-status", optedIn ? "You’re on the mailing list." : "You’re off the mailing list.");
+  } catch {
     setSwitchState(btn, prev);
-    userProfile = { ...(userProfile || {}), onMailingList: prev };
-    setMsg("settings-profile-status", "Could not save email preference: " + err.message, true);
+    setMsg("settings-profile-status", "That didn’t save. Please try again.", true);
+  } finally {
+    btn.disabled = false;
   }
 };
 

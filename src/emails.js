@@ -26,7 +26,7 @@ const button = (label, url, siteUrl) => `<table role="presentation" width="100%"
   ? `<a href="${esc(url)}" style="display:inline-block;text-decoration:none;color:#12307c;">${picture(siteUrl, 'email-button', 280, 60, label, '#12307c', true)}</a>`
   : `<a href="${esc(url)}" style="display:inline-block;padding:16px 28px;border-radius:999px;background-color:#ffffff;border:2px solid #12307c;font-size:18px;line-height:24px;font-weight:700;color:#12307c;text-decoration:none;">${esc(label)}</a>`}</td></tr></table>`;
 
-export function emailShell({ title, heading, preheader = '', body, cta, ctaUrl, siteUrl }) {
+export function emailShell({ title, heading, preheader = '', body, cta, ctaUrl, siteUrl, unsubscribe = '' }) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(title)}</title></head>
 <body style="margin:0;padding:0;background:#e9edf6;">
@@ -44,11 +44,14 @@ export function emailShell({ title, heading, preheader = '', body, cta, ctaUrl, 
   </td></tr>
   <tr><td bgcolor="#f5f7fc" style="background:#f5f7fc;border-radius:0 0 18px 18px;padding:20px 32px;font-size:13px;line-height:1.6;color:#46506d;">
     Questions? Reply to this email or write to <a href="mailto:${CONTACT}" style="color:#12307c;">${CONTACT}</a>.<br>
-    Spark Tutoring, free K–10 tutoring in Columbia, MD
+    Spark Tutoring, free K–10 tutoring in Columbia, MD${unsubscribe ? `<br>
+    Don’t want news from Spark? <a href="${esc(unsubscribe)}" style="color:#12307c;">Unsubscribe from the mailing list</a>.` : ''}
   </td></tr>
 </table></td></tr></table>
 </body></html>`;
 }
+
+const leave = (url) => (url ? `\nUnsubscribe from the mailing list: ${url}` : '');
 
 export const p = (html) => `<p style="margin:0 0 14px;">${html}</p>`;
 
@@ -90,7 +93,7 @@ const manageUrl = (b, siteUrl) => (b.token ? `${siteUrl}/booking?t=${encodeURICo
 const firstTime = (b) => `${slotLabel(b.students.flatMap((s) => s.slots).sort()[0]).start} PM`;
 
 /** booking: { parentName, date, location, token, students: [{ name, subject, topic, slots }] } */
-export function confirmationEmail(b, siteUrl) {
+export function confirmationEmail(b, siteUrl, unsubscribe = '') {
   const names = listOf(b.students.map((s) => firstName(s.name)));
   const title = `${names} ${b.students.length > 1 ? 'are' : 'is'} booked`;
   const hi = `Hi ${firstName(b.parentName) || 'there'},`;
@@ -100,15 +103,15 @@ export function confirmationEmail(b, siteUrl) {
   return {
     subject: `You’re booked for ${longDay(b.date)} at ${firstTime(b)}`,
     html: emailShell({
-      title, heading: 'booked', siteUrl, preheader: `${longDay(b.date)}, ${firstTime(b)}, at ${b.location.split(' · ')[0]}`,
+      title, heading: 'booked', siteUrl, unsubscribe, preheader: `${longDay(b.date)}, ${firstTime(b)}, at ${b.location.split(' · ')[0]}`,
       body: p(esc(hi)) + p(esc(lead)) + details(b) + p(bring) + `<p style="margin:0;">${change}</p>`,
       cta: VIEW_BOOKING, ctaUrl: manageUrl(b, siteUrl),
     }),
-    text: `${hi}\n\n${lead}\n\n${plain(b)}\n\n${bring}\n${change}\n\nView or cancel: ${manageUrl(b, siteUrl)}\n\nSpark Tutoring`,
+    text: `${hi}\n\n${lead}\n\n${plain(b)}\n\n${bring}\n${change}\n\nView or cancel: ${manageUrl(b, siteUrl)}\n\nSpark Tutoring${leave(unsubscribe)}`,
   };
 }
 
-export function reminderEmail(b, siteUrl) {
+export function reminderEmail(b, siteUrl, unsubscribe = '') {
   const names = listOf(b.students.map((s) => firstName(s.name)));
   const hi = `Hi ${firstName(b.parentName) || 'there'},`;
   const lead = `A quick reminder that ${names} ${b.students.length > 1 ? 'have' : 'has'} tutoring tomorrow.`;
@@ -117,10 +120,10 @@ export function reminderEmail(b, siteUrl) {
   return {
     subject: `Tomorrow at ${firstTime(b)}: tutoring for ${names}`,
     html: emailShell({
-      title: `See you tomorrow, ${names}`, heading: 'tomorrow', siteUrl, preheader: `${longDay(b.date)}, ${firstTime(b)}, at ${b.location.split(' · ')[0]}`,
+      title: `See you tomorrow, ${names}`, heading: 'tomorrow', siteUrl, unsubscribe, preheader: `${longDay(b.date)}, ${firstTime(b)}, at ${b.location.split(' · ')[0]}`,
       body: p(esc(hi)) + p(esc(lead)) + details(b) + p(bring) + `<p style="margin:0;">${change}</p>`,
       cta: VIEW_BOOKING, ctaUrl: manageUrl(b, siteUrl),
     }),
-    text: `${hi}\n\n${lead}\n\n${plain(b)}\n\n${bring}\n${change}\n\nView or cancel: ${manageUrl(b, siteUrl)}\n\nSpark Tutoring`,
+    text: `${hi}\n\n${lead}\n\n${plain(b)}\n\n${bring}\n${change}\n\nView or cancel: ${manageUrl(b, siteUrl)}\n\nSpark Tutoring${leave(unsubscribe)}`,
   };
 }
