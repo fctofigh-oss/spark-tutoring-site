@@ -60,7 +60,7 @@ export const TIME_ZONE = 'America/New_York';
 
 // Weeks off that are known ahead of time. A day's own setting in the dashboard
 // ("Close this Saturday" / "Open this Saturday") always wins over this list.
-export const OFF_DATES = ['2026-12-26'];
+export const OFF_DATES = ['2026-12-26', '2027-01-02'];
 
 /** Is this day closed? `flag` is the dashboard's setting for it, if one was saved. */
 export const isClosedDay = (date, flag, mainDay = 6) =>
