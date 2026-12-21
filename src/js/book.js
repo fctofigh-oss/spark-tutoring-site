@@ -1,5 +1,5 @@
 import { fmtDay, fmtTime, onNewWeek } from './_session.js';
-import { isClosedDay, todayYMD, upcomingDay, weekStatus } from '../schedule.js';
+import { addDays, isClosedDay, OFF_DATES, todayYMD, upcomingDay, weekdayOf } from '../schedule.js';
 import { ranges, minutesLabel, calendarButton, savedBookings, saveBooking, forgetSession, escapeHtml, firstName } from './_extras.js';
 import { setPortalUser } from './_portal-header.js';
 import { sendAutoEmail } from './_email.js';
@@ -431,7 +431,7 @@ function renderSlots() {
   submitBtn.disabled = false;
   if (hint) {
     hint.hidden = false;
-    hint.textContent = 'All times are PM. Choose one or more 30-minute blocks.';
+    hint.textContent = 'All times are PM. Sign up once — your weekly spot repeats every week until you cancel.';
   }
 
   const existing = new Map($$('.slot', slotWrap).map((b) => [b.dataset.time, b]));
@@ -612,23 +612,21 @@ form.addEventListener('submit', async (e) => {
     if (!(await fetchScheduleFromFirestore())) {
       throw new Error('We couldn’t reach the schedule, so nothing was booked. Check your connection and try again.');
     }
-    if (thisSaturday.date !== d.sessionDate) throw new Error('Booking has moved on to the next Saturday. Please refresh the page.');
-    if (thisSaturday.closed) throw new Error('This Saturday’s session has been closed, so nothing was booked. Please check back next week.');
     currentSession.sat = thisSaturday;
     if (isLockedForVisitor(currentSession.sat)) {
-      throw new Error('This Saturday requires the 4-digit early access code.');
+      throw new Error('Early access code required to book right now.');
     }
 
     const activeBookings = await fetchBookingsForDate(d.sessionDate);
     const chosenSlotMeta = d.slots.map((k) => SLOTS_META.find((m) => m.key === k)).filter(Boolean);
 
-    // the same student can't hold a block twice, or more than the limit for one Saturday
+    // the same student can't hold a block twice, or more than the limit
     const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
     const mine = activeBookings.filter((b) => same(b.parentEmail, d.parentEmail) && same(b.studentName, d.childName));
     const repeat = chosenSlotMeta.find((m) => mine.some((b) => b.time === m.label));
-    if (repeat) throw new Error(`${d.childName} is already booked for ${repeat.start}–${repeat.end} PM this Saturday.`);
+    if (repeat) throw new Error(`${d.childName} is already booked for ${repeat.start}–${repeat.end} PM.`);
     if (mine.length + chosenSlotMeta.length > MAX_BLOCKS) {
-      throw new Error(`${d.childName} already has ${mine.length} block${mine.length === 1 ? '' : 's'} this Saturday. The limit is ${MAX_BLOCKS} per student.`);
+      throw new Error(`${d.childName} already has ${mine.length} block${mine.length === 1 ? '' : 's'}. The limit is ${MAX_BLOCKS} per student.`);
     }
 
     for (const sMeta of chosenSlotMeta) {
@@ -656,7 +654,8 @@ form.addEventListener('submit', async (e) => {
       startDate: d.sessionDate,
       time: sMeta.label,
       timeKey: sMeta.key,
-      recurring: false,
+      recurring: true,
+      dayOfWeek: weekdayOf(d.sessionDate),
       studentName: d.childName,
       grade: d.grade,
       subject: d.subject,
@@ -898,25 +897,28 @@ function showAccountNeed() {
   $$('[data-make-account]').forEach((a) => { a.hidden = Boolean(signedInUser); });
 }
 
-/* ---------------- A week with no tutoring ---------------- */
-function showWeekOff() {
-  currentSession = null;
-  const week = weekStatus({
-    mainDay: Number(siteConfig.defaultDay) === 0 ? 0 : 6,
-    flagFor: (date) => sessionDocsByDate.get(date)?.closed,
+/* ---------------- Upcoming blocked / no-tutoring dates ---------------- */
+function getUpcomingBlockedDates() {
+  const mainDay = Number(siteConfig.defaultDay) === 0 ? 0 : 6;
+  const today = todayYMD();
+  const candidates = new Set();
+  const first = upcomingDay(mainDay);
+  for (let i = 0; i < 8; i++) candidates.add(addDays(first, i * 7));
+  OFF_DATES.forEach((d) => { if (d >= today) candidates.add(d); });
+  sessionDocsByDate.forEach((doc, dateKey) => {
+    if (dateKey >= today && doc.closed === true) candidates.add(dateKey);
   });
-  $('[data-session-card]').hidden = true;
-  $('[data-msg-title]').textContent = 'No tutoring this week';
-  $('[data-msg-body]').innerHTML = `We’re off ${fmtDay(week.date)}.<br>${week.nextDate
-    ? `Tutoring is back ${fmtDay(week.nextDate)}, 1–5&nbsp;PM.<br>Sign-ups open ${fmtDay(week.nextOpensAt)} at ${fmtTime(week.nextOpensAt).replace(' ', '&nbsp;')}.`
-    : 'Please check back soon.'}`;
-  $('[data-msg-actions]').innerHTML = '<a class="button button-gold" href="/account?tab=signup" data-make-account hidden>Create an account</a>';
-  authKnown.then(showAccountNeed);
-  renderMyBookings();
-  if (states.success.hidden) show('message');
+  return Array.from(candidates)
+    .filter((date) => {
+      if (date < today) return false;
+      const ov = sessionDocsByDate.get(date);
+      if (ov && typeof ov.closed === 'boolean') return ov.closed;
+      return weekdayOf(date) === mainDay && isClosedDay(date, undefined, mainDay);
+    })
+    .sort((a, b) => a.localeCompare(b));
 }
 
-/* ---------------- Load selected Saturday ---------------- */
+/* ---------------- Load weekly recurring slots (always open!) ---------------- */
 async function loadDate(date, { preserveSelected = false } = {}) {
   currentDate = date;
   if (!preserveSelected) {
@@ -924,10 +926,6 @@ async function loadDate(date, { preserveSelected = false } = {}) {
   }
   const sat = thisSaturday;
   if (!sat) return;
-  if (sat.closed) {
-    showWeekOff();
-    return;
-  }
 
   const bookings = await fetchBookingsForDate(sat.date);
   const slots = SLOTS_META.map((m) => {
@@ -942,6 +940,20 @@ async function loadDate(date, { preserveSelected = false } = {}) {
   const locLine = formatLocationLine(sat.location, siteConfig);
   const whereEl = $('[data-where]');
   if (whereEl) whereEl.textContent = locLine.split('·')[0].trim();
+
+  const noticeEl = $('[data-countdown-label]');
+  if (noticeEl) {
+    const blocked = getUpcomingBlockedDates();
+    if (blocked.length) {
+      const labels = blocked.slice(0, 4).map((d) => {
+        const reason = sessionDocsByDate.get(d)?.closedReason;
+        return reason ? `${fmtDay(d, true)} (${reason})` : fmtDay(d, true);
+      }).join(', ');
+      noticeEl.textContent = `No tutoring on ${labels}. Sign up once below — your weekly spot repeats every week until you cancel.`;
+    } else {
+      noticeEl.textContent = 'Sign up once — your weekly spot repeats every week until you cancel.';
+    }
+  }
 
   renderMyBookings();
   renderSlots();

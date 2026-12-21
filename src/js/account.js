@@ -5,7 +5,7 @@ import { BUILTIN_TEAM, resolveTeamList } from './_team-defaults.js';
 import { SEED_SESSION_LOGS, LEGACY_TUTOR_HOURS } from './_seed-logs.js';
 import { sendAutoEmail, getEmailBotStatus } from './_email.js';
 import { mailingList } from './_mailing.js';
-import { addDays, isClosedDay, todayYMD, upcomingDay, weekStatus, weekdayOf } from "../schedule.js";
+import { addDays, isClosedDay, OFF_DATES, todayYMD, upcomingDay, weekStatus, weekdayOf } from "../schedule.js";
 import { onNewWeek } from "./_session.js";
 
 // Toggle this flag to true only when previewing the dashboard without Firebase Auth
@@ -1314,6 +1314,7 @@ async function loadSchedule() {
   if (!window.location.hash) dashLoading(false); // the first tab is ready; the admin lists carry on behind it
   if (isExecutive()) {
     renderAdminLockControls();
+    renderAdminBlockedDates();
     const rosterReady = loadAdminRoster();
     renderAdminWorkshops();
     renderAdminSatRequests();
@@ -1326,6 +1327,78 @@ async function loadSchedule() {
     if (canManageWorkshops()) renderAdminWorkshops();
     renderAdminSessionLogs({ prefillIfEmpty: true });
   }
+}
+
+// ---------- Block Out No-Tutoring Dates (Admin Panel → Sessions) ----------
+function renderAdminBlockedDates() {
+  const box = $("admin-blocked-dates-list");
+  if (!box) return;
+  const mainDay = getDefaultDayOfWeek();
+  const today = todayYMD();
+  const dates = new Set();
+  OFF_DATES.forEach((d) => { if (d >= today) dates.add(d); });
+  sessionDocsByDate.forEach((doc, dateKey) => {
+    if (dateKey >= today && doc.closed === true) dates.add(dateKey);
+  });
+  const blocked = Array.from(dates)
+    .filter((date) => {
+      const ov = sessionDocsByDate.get(date);
+      if (ov && typeof ov.closed === "boolean") return ov.closed;
+      return isClosedDay(date, undefined, mainDay);
+    })
+    .sort((a, b) => a.localeCompare(b));
+
+  if (!blocked.length) {
+    box.innerHTML = emptyNote("No upcoming blocked dates. Pick any date above to mark a holiday or day off.");
+    return;
+  }
+
+  box.innerHTML = `<ul class="dash-list">${blocked.map((date) => {
+    const reason = sessionDocsByDate.get(date)?.closedReason || "";
+    const actions = `<button class="btn btn-outline btn-sm" type="button" data-unblock-date="${esc(date)}">Unblock / Reopen</button>`;
+    return listRow({
+      title: formatDateLabel(date),
+      tag: `<span class="badge-closed">No tutoring</span>`,
+      lines: reason ? [reason] : ["Shown on /book as a no-tutoring date"],
+      actions
+    });
+  }).join("")}</ul>`;
+
+  box.querySelectorAll("[data-unblock-date]").forEach((btn) => {
+    btn.onclick = async () => {
+      const date = btn.dataset.unblockDate;
+      if (!date) return;
+      btn.disabled = true;
+      btn.textContent = "Reopening…";
+      try {
+        await dbSetSessionDoc(date, { type: "session", date, closed: false, closedReason: "" }, true);
+        setMsg("admin-block-date-status", `Reopened ${formatDateLabel(date)}.`);
+        await loadSchedule();
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = "Unblock / Reopen";
+        setMsg("admin-block-date-status", "Could not reopen date: " + err.message, true);
+      }
+    };
+  });
+}
+
+if ($("admin-block-date-form")) {
+  $("admin-block-date-form").onsubmit = async (e) => {
+    e.preventDefault();
+    if (!isExecutive()) return;
+    const date = ($("admin-block-date")?.value || "").trim();
+    const closedReason = ($("admin-block-reason")?.value || "").trim();
+    if (!date) return;
+    try {
+      await dbSetSessionDoc(date, { type: "session", date, closed: true, closedReason }, true);
+      $("admin-block-date-form").reset();
+      setMsg("admin-block-date-status", `Blocked ${formatDateLabel(date)} — families will see it listed as a no-tutoring date on /book.`);
+      await loadSchedule();
+    } catch (err) {
+      setMsg("admin-block-date-status", "Could not block date: " + err.message, true);
+    }
+  };
 }
 
 // ---------- Early Access 4-Digit Session Lock ----------

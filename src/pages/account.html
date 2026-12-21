@@ -561,6 +561,30 @@
         </div>
       </section>
 
+      <section id="admin-off-dates" class="dash-band portal-card" aria-labelledby="h-offdates">
+        <div class="dash-band-head">
+          <h2 id="h-offdates">Block out no-tutoring dates</h2>
+          <p>Add holidays or off-days here. Families can still sign up for recurring weekly spots anytime, and blocked dates show as a notice on /book.</p>
+        </div>
+        <div class="dash-band-body">
+          <form id="admin-block-date-form" class="portal-row" style="align-items:end;">
+            <div>
+              <label for="admin-block-date">Date to block <span class="opt">*</span></label>
+              <input id="admin-block-date" type="date" required>
+            </div>
+            <div>
+              <label for="admin-block-reason">Reason <span class="opt">(optional)</span></label>
+              <input id="admin-block-reason" type="text" placeholder="e.g., Winter break, Library closed">
+            </div>
+            <div>
+              <button class="btn" type="submit" style="width:100%;">Block date</button>
+            </div>
+          </form>
+          <div id="admin-block-date-status" class="msg" role="status" aria-live="polite"></div>
+          <div id="admin-blocked-dates-list" style="margin-top:14px;"></div>
+        </div>
+      </section>
+
       <section id="admin-lock" class="dash-band portal-card" aria-labelledby="h-lock">
         <div class="dash-band-head">
           <h2 id="h-lock">Early access code</h2>
