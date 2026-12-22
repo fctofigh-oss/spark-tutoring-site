@@ -609,10 +609,11 @@ form.addEventListener('submit', async (e) => {
 
   try {
     // the team may have closed, locked or resized this Saturday since the page was opened
-    if (!(await fetchScheduleFromFirestore())) {
+    const refreshed = await fetchScheduleFromFirestore();
+    if (!refreshed && !currentSession?.sat) {
       throw new Error('We couldn’t reach the schedule, so nothing was booked. Check your connection and try again.');
     }
-    currentSession.sat = thisSaturday;
+    if (refreshed) currentSession.sat = thisSaturday;
     if (isLockedForVisitor(currentSession.sat)) {
       throw new Error('Early access code required to book right now.');
     }
