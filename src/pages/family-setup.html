@@ -1,7 +1,8 @@
 <!--{
   "title": "Family setup",
   "description": "Finish setting up your Spark Tutoring family account.",
-  "noindex": true
+  "noindex": true,
+  "scripts": ["family-students"]
 }-->
 <section class="page-hero">
   <div class="container narrow">
@@ -15,55 +16,62 @@
       <p id="status" class="hint">Loading your invite...</p>
 
       <form id="claimForm" class="is-hidden">
-        <fieldset class="book-section">
+                <fieldset class="book-section student-section">
           <legend>About the student</legend>
+          <div id="studentCards">
+          <div class="student-card" data-student-index="0">
+          <div class="student-card-head"><h3>Student 1</h3></div>
           <div class="field-row">
             <div class="field">
               <label class="label" for="studentName">Full name (required)</label>
-              <input class="input" id="studentName" autocomplete="off" required>
+              <input class="input" id="studentName" data-field="studentName" autocomplete="off" required>
             </div>
             <div class="field">
               <label class="label" for="school">School <span class="opt">optional</span></label>
-              <input class="input" id="school" autocomplete="organization">
+              <input class="input" id="school" data-field="school" autocomplete="organization">
             </div>
           </div>
 
           <fieldset class="field">
             <legend class="label">Grade (required)</legend>
             <div class="chip-group">
-              <input type="radio" name="grade" id="grade-K" value="K" required><label for="grade-K">K</label>
-              <input type="radio" name="grade" id="grade-1" value="1" required><label for="grade-1">1</label>
-              <input type="radio" name="grade" id="grade-2" value="2" required><label for="grade-2">2</label>
-              <input type="radio" name="grade" id="grade-3" value="3" required><label for="grade-3">3</label>
-              <input type="radio" name="grade" id="grade-4" value="4" required><label for="grade-4">4</label>
-              <input type="radio" name="grade" id="grade-5" value="5" required><label for="grade-5">5</label>
-              <input type="radio" name="grade" id="grade-6" value="6" required><label for="grade-6">6</label>
-              <input type="radio" name="grade" id="grade-7" value="7" required><label for="grade-7">7</label>
-              <input type="radio" name="grade" id="grade-8" value="8" required><label for="grade-8">8</label>
+              <input type="radio" name="grade-0" data-field="grade" id="grade-K" value="K" required><label for="grade-K">K</label>
+              <input type="radio" name="grade-0" data-field="grade" id="grade-1" value="1" required><label for="grade-1">1</label>
+              <input type="radio" name="grade-0" data-field="grade" id="grade-2" value="2" required><label for="grade-2">2</label>
+              <input type="radio" name="grade-0" data-field="grade" id="grade-3" value="3" required><label for="grade-3">3</label>
+              <input type="radio" name="grade-0" data-field="grade" id="grade-4" value="4" required><label for="grade-4">4</label>
+              <input type="radio" name="grade-0" data-field="grade" id="grade-5" value="5" required><label for="grade-5">5</label>
+              <input type="radio" name="grade-0" data-field="grade" id="grade-6" value="6" required><label for="grade-6">6</label>
+              <input type="radio" name="grade-0" data-field="grade" id="grade-7" value="7" required><label for="grade-7">7</label>
+              <input type="radio" name="grade-0" data-field="grade" id="grade-8" value="8" required><label for="grade-8">8</label>
             </div>
           </fieldset>
 
           <fieldset class="field">
             <legend class="label">Subject (required)</legend>
             <div class="chip-group">
-              <input type="radio" name="subject" id="subject-0" value="Math" required><label for="subject-0">Math</label>
-              <input type="radio" name="subject" id="subject-1" value="Science" required><label for="subject-1">Science</label>
-              <input type="radio" name="subject" id="subject-2" value="Technology" required><label for="subject-2">Technology</label>
-              <input type="radio" name="subject" id="subject-3" value="Engineering" required><label for="subject-3">Engineering</label>
-              <input type="radio" name="subject" id="subject-4" value="English" required><label for="subject-4">English</label>
-              <input type="radio" name="subject" id="subject-5" value="Languages" required><label for="subject-5">Languages</label>
-              <input type="radio" name="subject" id="subject-6" value="Not sure" required><label for="subject-6">Not sure</label>
+              <input type="radio" name="subject-0" data-field="subject" id="subject-0" value="Math" required><label for="subject-0">Math</label>
+              <input type="radio" name="subject-0" data-field="subject" id="subject-1" value="Science" required><label for="subject-1">Science</label>
+              <input type="radio" name="subject-0" data-field="subject" id="subject-2" value="Technology" required><label for="subject-2">Technology</label>
+              <input type="radio" name="subject-0" data-field="subject" id="subject-3" value="Engineering" required><label for="subject-3">Engineering</label>
+              <input type="radio" name="subject-0" data-field="subject" id="subject-4" value="English" required><label for="subject-4">English</label>
+              <input type="radio" name="subject-0" data-field="subject" id="subject-5" value="Languages" required><label for="subject-5">Languages</label>
+              <input type="radio" name="subject-0" data-field="subject" id="subject-6" value="Not sure" required><label for="subject-6">Not sure</label>
             </div>
           </fieldset>
 
           <div class="field">
             <label class="label" for="topic">What are they working on? <span class="opt">optional</span></label>
-            <input class="input" id="topic" autocomplete="off" placeholder="e.g. dividing fractions, essay draft, robotics">
+            <input class="input" id="topic" data-field="topic" autocomplete="off" placeholder="e.g. dividing fractions, essay draft, robotics">
           </div>
           <label class="check">
-            <input type="checkbox" id="firstTime">
+            <input type="checkbox" id="firstTime" data-field="firstTime">
             <span>This is their first time at Spark</span>
           </label>
+          </div>
+          </div>
+          <button class="button" type="button" id="addStudent">+ Add another student</button>
+          <p class="hint" id="studentLimit" aria-live="polite">Up to 4 students can be added.</p>
         </fieldset>
 
         <fieldset class="book-section">
@@ -121,6 +129,15 @@
   #email[readonly] { opacity: 0.78; cursor: not-allowed; }
   .setup-error { color: #f87171; font-size: 0.92rem; margin: 12px 0 0; min-height: 1.2em; }
   #status a { color: inherit; text-decoration: underline; }
+  .student-card { min-width: 0; padding: 20px; margin: 12px 0 18px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface); }
+  .student-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  .student-card-head h3 { margin: 0; }
+  .student-card .field { min-width: 0; }
+  .student-section #studentLimit { margin: 8px 0 0; }
+  @media (max-width: 560px) {
+    .student-card { padding: 14px; }
+    .student-card .field-row { grid-template-columns: minmax(0, 1fr); }
+  }
 </style>
 
 <script type="module">
