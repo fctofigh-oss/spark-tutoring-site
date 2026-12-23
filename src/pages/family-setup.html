@@ -15,6 +15,17 @@
     <div class="panel">
       <p id="status" class="hint">Loading your invite...</p>
 
+      <div id="slotsBox" class="reserved-slots" aria-labelledby="slotsHeading">
+        <h2 id="slotsHeading">Your reserved time slot(s)</h2>
+        <div id="slotsList" class="reserved-slots-list">
+          <div class="reserved-slot">
+            <span class="reserved-slot-label">Example reservation</span>
+            <strong>Saturday, May 16</strong>
+            <span>1:00–1:30 PM · Central Branch Library</span>
+          </div>
+        </div>
+      </div>
+
       <form id="claimForm" class="is-hidden">
                 <fieldset class="book-section student-section">
           <legend>About the student</legend>
@@ -105,7 +116,17 @@
         </fieldset>
 
         <fieldset class="book-section">
-          <legend>Set your password</legend>
+          <legend>Finish creating your account</legend>
+          <button class="button google-button" id="googleBtn" type="button">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 48 48">
+              <path fill="#4285F4" d="M43.61 24.46c0-1.36-.12-2.65-.35-3.9H24v7.39h11.04c-.48 2.57-1.93 4.75-4.11 6.22v5.06h6.63c3.88-3.57 6.05-8.83 6.05-14.77z"/>
+              <path fill="#34A853" d="M24 44c5.51 0 10.13-1.83 13.51-4.96l-6.63-5.06c-1.83 1.23-4.17 1.97-6.88 1.97-5.32 0-9.82-3.59-11.43-8.42H5.74v5.21C9.1 39.38 16.01 44 24 44z"/>
+              <path fill="#FBBC05" d="M12.57 27.53a12 12 0 0 1 0-7.06v-5.21H5.74a20 20 0 0 0 0 17.48z"/>
+              <path fill="#EA4335" d="M24 12.05c3.01 0 5.69 1.03 7.81 3.06l5.86-5.86C34.12 5.94 29.51 4 24 4 16.01 4 9.1 8.62 5.74 15.26l6.83 5.21c1.61-4.83 6.11-8.42 11.43-8.42z"/>
+            </svg>
+            <span>Continue with Google</span>
+          </button>
+          <div class="account-divider"><span>or set a password</span></div>
           <div class="field">
             <label class="label" for="password">Create Password (required, min 6 characters)</label>
             <input class="input" id="password" type="password" minlength="6" autocomplete="new-password" required>
@@ -137,6 +158,45 @@
   @media (max-width: 560px) {
     .student-card { padding: 14px; }
     .student-card .field-row { grid-template-columns: minmax(0, 1fr); }
+  }
+  .reserved-slots {
+    border: 1px solid var(--line-2);
+    border-radius: var(--radius);
+    background: var(--surface);
+    padding: clamp(16px, 3vw, 22px);
+    margin-bottom: 28px;
+  }
+  .reserved-slots h2 { font-family: var(--font-display); font-size: 22px; margin: 0 0 12px; }
+  .reserved-slots-list { display: grid; gap: 10px; }
+  .reserved-slot {
+    display: grid;
+    gap: 2px;
+    padding: 12px 16px;
+    border: 1px solid rgba(255, 192, 0, .3);
+    border-radius: 12px;
+    background: rgba(255, 192, 0, .07);
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .reserved-slot strong { color: var(--ink); }
+  .reserved-slot-label { color: var(--gold-2); font-size: 13px; font-weight: 600; }
+  .google-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 48px;
+    background: #fff;
+    border-color: #dadce0;
+    color: #202124;
+  }
+  .google-button:hover { background: #f1f3f4; color: #202124; }
+  .google-button svg { flex: none; }
+  .account-divider { display: flex; align-items: center; gap: 12px; margin: 20px 0; color: var(--muted); font-size: 14px; }
+  .account-divider::before, .account-divider::after { content: ''; flex: 1; height: 1px; background: var(--line-2); }
+  @media (max-width: 560px) {
+    .reserved-slot { padding: 10px 12px; }
   }
 </style>
 
