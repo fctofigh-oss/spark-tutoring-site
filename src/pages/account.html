@@ -2,7 +2,7 @@
   "title": "Sign Up & Account",
   "description": "Sign up or log in to book Saturday K–8 STEM+ tutoring with Spark Tutoring.",
   "nav": "account",
-  "scripts": ["account", "family-drafts"],
+  "scripts": ["account"],
   "sky": "book",
   "head": "<link rel=\"modulepreload\" href=\"https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js\"><link rel=\"modulepreload\" href=\"https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js\"><link rel=\"modulepreload\" href=\"https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js\">"
 }-->
@@ -487,50 +487,6 @@
     <!-- ADMIN PANEL -->
     <div id="panel-admin" class="hidden">
       <div id="admin-pane-sessions">
-        <section class="dash-band portal-card" id="family-detail-editor" aria-labelledby="family-editor-title">
-          <h2 id="family-editor-title">Family detail drafts</h2>
-          <p class="hint">Prepare parent and student details. Drafts stay in this open page and do not update family records.</p>
-          <div class="field">
-            <label class="label" for="family-draft-select">Draft</label>
-            <select class="select" id="family-draft-select"><option value="">New family draft</option></select>
-          </div>
-          <form id="family-draft-form">
-            <fieldset class="book-section">
-              <legend>Parent or guardian</legend>
-              <div class="field-row">
-                <label class="field">Full name <input class="input" name="parentName" required></label>
-                <label class="field">Email <input class="input" name="email" type="email" required></label>
-              </div>
-              <label class="field">Phone <input class="input" name="phone" type="tel"></label>
-              <label class="field">Tutor notes <textarea class="textarea" name="notes" rows="3"></textarea></label>
-              <label class="check"><input type="checkbox" name="photoOk"><span>Photos may be shared</span></label>
-            </fieldset>
-            <fieldset class="book-section">
-              <legend>Students</legend>
-              <div id="draft-students"></div>
-              <button class="button" id="draft-add-student" type="button">+ Add another student</button>
-            </fieldset>
-            <button class="button button-gold" type="submit">Save draft in this page</button>
-            <p id="family-draft-status" class="hint" role="status" aria-live="polite"></p>
-          </form>
-          <template id="draft-student-template">
-            <div class="student-card portal-card" style="margin: 12px 0;">
-              <div class="student-card-head" style="display:flex;align-items:center;justify-content:space-between;gap:12px;"><h3></h3><button class="button button-sm" type="button" data-remove-draft>Remove</button></div>
-              <div class="field-row">
-                <label class="field">Student name <input class="input" data-key="studentName" required></label>
-                <label class="field">School <input class="input" data-key="school"></label>
-              </div>
-              <div class="field-row">
-                <label class="field">Grade <select class="select" data-key="grade" required"><option value="">Select grade</option><option>K</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
-                <label class="field">Subject <select class="select" data-key="subject" required><option value="">Select subject</option><option>Math</option><option>Science</option><option>Technology</option><option>Engineering</option><option>English</option><option>Languages</option><option>Not sure</option></select></label>
-              </div>
-              <label class="field">What are they working on? <input class="input" data-key="topic"></label>
-              <label class="check"><input type="checkbox" data-key="firstTime"><span>First time at Spark</span></label>
-              <label class="field">Reserved slot details <input class="input" data-key="slot" placeholder="Day, time, library"></label>
-            </div>
-          </template>
-        </section>
-
         <div class="board-top portal-card">
           <div class="board-pick">
             <label for="admin-date-select">Session day</label>
