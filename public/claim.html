@@ -1,90 +1,34 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Claim Your Spot</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #fafafa;
-      color: #111;
-      margin: 0;
-      padding: 40px 16px;
-    }
-    .card {
-      max-width: 440px;
-      margin: 0 auto;
-      background: #fff;
-      border: 1px solid #d4d4d8;
-      border-radius: 8px;
-      padding: 28px;
-    }
-    h1 { font-size: 22px; margin: 0 0 6px; }
-    p.sub { color: #52525b; font-size: 14px; margin: 0 0 20px; }
-    label { display: block; font-size: 13px; font-weight: 600; margin: 14px 0 4px; }
-    input {
-      width: 100%;
-      padding: 10px;
-      border: 1px solid #d4d4d8;
-      border-radius: 6px;
-      font-size: 15px;
-    }
-    input[readonly] { background: #f4f4f5; color: #52525b; }
-    button {
-      width: 100%;
-      margin-top: 20px;
-      padding: 11px;
-      background: #6d28d9;
-      color: #fff;
-      border: none;
-      border-radius: 6px;
-      font-size: 15px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    button:disabled { opacity: 0.6; cursor: not-allowed; }
-    .msg { font-size: 14px; margin-top: 14px; }
-    .error { color: #dc2626; }
-    .hidden { display: none; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div id="status">Loading your invite...</div>
-
-    <form id="claimForm" class="hidden">
-      <h1 id="greeting">Welcome!</h1>
-      <p class="sub">Create a password and fill in any missing details to finish setting up your account.</p>
-
-      <label for="email">Email</label>
-      <input id="email" type="email" readonly />
-
-      <label for="parentName">Parent Name</label>
-      <input id="parentName" type="text" required />
-
-      <label for="phone">Phone Number</label>
-      <input id="phone" type="tel" placeholder="(555) 123-4567" required />
-
-      <label for="studentName">Student Name</label>
-      <input id="studentName" type="text" required />
-
-      <label for="studentGrade">Student Grade</label>
-      <input id="studentGrade" type="text" placeholder="e.g., 7th Grade" required />
-
-      <label for="password">Create Password (min 6 characters)</label>
-      <input id="password" type="password" minlength="6" required />
-
-      <label for="confirmPassword">Confirm Password</label>
-      <input id="confirmPassword" type="password" minlength="6" required />
-
-      <button id="submitBtn" type="submit">Finish Setup</button>
-      <div id="formError" class="msg error"></div>
-    </form>
-  </div>
-
-  <script type="module">
+<html lang="en"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>Claim Your Spot | Spark Tutoring</title>
+<style>@font-face{font-family:Figtree;src:url('/fonts/figtree.woff2') format('woff2');font-weight:300 900;font-display:swap}
+@font-face{font-family:Bricolage;src:url('/fonts/bricolage.woff2') format('woff2');font-weight:200 800;font-display:swap}
+:root{color-scheme:dark;--bg:#040a1c;--ink:#eef2fb;--muted:#a3aecb;--gold:#ffc000;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.18)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:40px 16px;color:var(--ink);font:400 17px/1.65 Figtree,system-ui,sans-serif;background:radial-gradient(1px 1px at 13% 19%,#ffd666aa 70%,transparent),radial-gradient(1px 1px at 74% 35%,#eef2fb99 70%,transparent),radial-gradient(2px 2px at 42% 77%,#ffd66688 55%,transparent),radial-gradient(ellipse at 78% 0%,#51381466,transparent 48%),var(--bg);background-size:137px 173px,193px 151px,311px 277px,auto,auto;background-attachment:fixed}
+.card{max-width:720px;margin:auto;padding:clamp(22px,5vw,40px);border:1px solid var(--line2);border-radius:20px;background:rgba(10,20,48,.72);box-shadow:0 18px 60px #0004;backdrop-filter:blur(14px)}
+h1,h2{font-family:Bricolage,Figtree,system-ui,sans-serif;font-weight:600;line-height:1.2;letter-spacing:-.02em}
+h1{font-size:clamp(30px,5vw,42px);margin:0 0 8px}h2{font-size:24px;margin:0 0 18px}
+.sub,#status{color:var(--muted)}.sub{margin:0 0 26px}
+section{border-top:1px solid var(--line);padding-top:22px;margin-top:24px}
+.field{min-width:0;margin-bottom:20px}.field-row{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+label{display:block;font-size:14.5px;font-weight:600;margin:0 0 8px}
+input{width:100%;min-height:48px;padding:11px 14px;border-radius:12px;border:1px solid var(--line2);background:rgba(255,255,255,.04);color:var(--ink);font:400 16px/1.4 Figtree,system-ui,sans-serif;transition:border-color .2s,box-shadow .2s,background .2s}
+input:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(255,192,0,.18);background:rgba(255,255,255,.06)}
+input[readonly]{color:var(--muted)}
+button{width:100%;min-height:48px;padding:11px 20px;border:1px solid var(--gold);border-radius:999px;background:var(--gold);color:#061233;font:700 16px/1.4 Figtree,system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 24px -10px rgba(255,192,0,.6)}
+button:hover{background:#ffd666}button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}button:disabled{opacity:.6;cursor:not-allowed}
+.msg{font-size:14px;margin-top:14px}.error{color:#ff9b8a}.hidden{display:none!important}
+@media(max-width:560px){body{padding:20px 12px}.field-row{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}</style></head><body><main class="card">
+<div id="status">Loading your invite...</div>
+<form id="claimForm" class="hidden">
+<h1 id="greeting">Welcome!</h1>
+<p class="sub">Create a password and fill in any missing details to finish setting up your account.</p>
+<section><h2>About the student</h2><div class="field"><label for="studentName">Full name</label><input id="studentName" type="text" required /></div><div class="field"><label for="studentGrade">Grade</label><input id="studentGrade" type="text" placeholder="e.g., 7th Grade" required /></div></section>
+<section><h2>Parent or guardian</h2><div class="field"><label for="parentName">Full name</label><input id="parentName" type="text" required /></div><div class="field-row"><div class="field"><label for="email">Email</label><input id="email" type="email" readonly /></div><div class="field"><label for="phone">Phone</label><input id="phone" type="tel" placeholder="(555) 123-4567" required /></div></div></section>
+<section><h2>Set your password</h2><div class="field"><label for="password">Create Password</label><input id="password" type="password" minlength="6" required /></div><div class="field"><label for="confirmPassword">Confirm Password</label><input id="confirmPassword" type="password" minlength="6" required /></div><button id="submitBtn" type="submit">Finish Setup</button><div id="formError" class="msg error" role="alert"></div></section>
+</form></main>
+<script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
     import { getAuth, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
     import { getFirestore, doc, getDoc, setDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
