@@ -1870,8 +1870,9 @@ async function loadAdminRoster() {
     const people = here.map((b) => `<li>
         <div><strong>${esc(b.studentName || "Student")}</strong><p>${esc(aboutBooking(b))}</p></div>
         <div class="board-parent"><span>${esc(b.parentName || "Parent")}</span><p>${b.parentEmail ? `<a href="mailto:${esc(b.parentEmail)}">${esc(b.parentEmail)}</a>` : ""}${b.parentPhone ? ` <a href="tel:${esc(b.parentPhone.replace(/[^+\d]/g, ""))}">${esc(b.parentPhone)}</a>` : ""}</p></div>
+        <div class="actions">
         <button class="button button-sm" type="button" data-edit-session aria-label="Edit session for ${esc(b.studentName || "student")}">Edit</button>
-        <button class="link-danger" type="button" data-del="${esc(b.id)}" aria-label="Remove ${esc(b.studentName || "student")} at ${esc(blockLabel(t))}">Remove</button>
+        <button class="link-danger" type="button" data-del="${esc(b.id)}" aria-label="Remove ${esc(b.studentName || "student")} at ${esc(blockLabel(t))}">Remove</button></div>
       </li>`).join("");
     const pips = Array.from({ length: Math.min(total, 12) }, (_, i) => `<i${i < here.length ? ' class="on"' : ""}></i>`).join("");
     return `<div class="board-row">
