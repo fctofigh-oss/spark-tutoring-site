@@ -491,7 +491,7 @@
           <h2 id="family-edit-heading">Edit family details</h2>
           <p class="hint">Edit form preview. Changes are not saved to existing family records.</p>
           <details>
-            <summary class="button">Open edit form</summary>
+            <summary class="button"><span class="edit-open-label">Open edit form</span><span class="edit-close-label">Close edit form</span></summary>
             <p class="hint">Choose a grade and subject, or use the suggested session options below.</p>
             <fieldset class="book-section" style="margin-top:20px;">
               <legend>Parent or guardian</legend>
@@ -552,6 +552,30 @@
         </section>
         <style>
           .family-edit-panel details { margin-top: 14px; }
+          .family-edit-panel .edit-close-label,
+          .family-edit-panel details[open] .edit-open-label { display: none; }
+          .family-edit-panel details[open] .edit-close-label { display: inline; }
+          .family-edit-panel details[open] {
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            margin: 0;
+            padding: clamp(16px, 3vw, 48px);
+            overflow-y: auto;
+            background: var(--bg, #040a1c);
+            color: var(--ink, #eef2fb);
+          }
+          .family-edit-panel details[open] > summary {
+            display: inline-flex;
+            position: sticky;
+            top: 0;
+            z-index: 1;
+            background: var(--navy, #061233);
+          }
+          .family-edit-panel details[open] .book-section {
+            width: 100%;
+            padding: clamp(16px, 2.5vw, 36px);
+          }
           .family-edit-panel summary { cursor: pointer; }
           .family-edit-panel .book-section { border: 1px solid var(--line-2); border-radius: 14px; padding: 16px; margin: 18px 0; min-width: 0; background: var(--surface); }
           .family-edit-panel .book-section > legend { float: none; width: auto; padding: 0 6px; color: var(--gold-2); font-size: 19px; }
