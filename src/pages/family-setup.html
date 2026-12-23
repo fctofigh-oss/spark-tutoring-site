@@ -1,70 +1,253 @@
 <!--{
   "title": "Family setup",
-  "description": "Spark Tutoring family setup form preview.",
+  "description": "Finish setting up your Spark Tutoring family account.",
   "noindex": true
 }-->
 <section class="page-hero">
   <div class="container narrow">
-    <h1>Finish your setup</h1>
+    <h1 id="greeting">Finish your setup</h1>
     <p class="lead">Review your student and parent details for Spark Tutoring.</p>
   </div>
 </section>
 <section class="section-tight">
   <div class="container narrow">
     <div class="panel">
-      <p class="hint">Form preview. Entries are not submitted or saved.</p>
-      <fieldset class="book-section">
-        <legend>About the student</legend>
-        <div class="field-row">
-          <div class="field"><label class="label" for="studentName">Full name (required)</label><input class="input" id="studentName" required></div>
-          <div class="field"><label class="label" for="school">School <span class="opt">optional</span></label><input class="input" id="school"></div>
-        </div>
-        <fieldset class="field">
-          <legend class="label">Grade (required)</legend>
-          <div class="chip-group"><input type="radio" name="grade" id="grade-K" value="K" required><label for="grade-K">K</label>
-<input type="radio" name="grade" id="grade-1" value="1" required><label for="grade-1">1</label>
-<input type="radio" name="grade" id="grade-2" value="2" required><label for="grade-2">2</label>
-<input type="radio" name="grade" id="grade-3" value="3" required><label for="grade-3">3</label>
-<input type="radio" name="grade" id="grade-4" value="4" required><label for="grade-4">4</label>
-<input type="radio" name="grade" id="grade-5" value="5" required><label for="grade-5">5</label>
-<input type="radio" name="grade" id="grade-6" value="6" required><label for="grade-6">6</label>
-<input type="radio" name="grade" id="grade-7" value="7" required><label for="grade-7">7</label>
-<input type="radio" name="grade" id="grade-8" value="8" required><label for="grade-8">8</label></div>
+      <p id="status" class="hint">Loading your invite...</p>
+
+      <form id="claimForm" class="is-hidden">
+        <fieldset class="book-section">
+          <legend>About the student</legend>
+          <div class="field-row">
+            <div class="field">
+              <label class="label" for="studentName">Full name (required)</label>
+              <input class="input" id="studentName" required>
+            </div>
+            <div class="field">
+              <label class="label" for="school">School <span class="opt">optional</span></label>
+              <input class="input" id="school">
+            </div>
+          </div>
+
+          <fieldset class="field">
+            <legend class="label">Grade (required)</legend>
+            <div class="chip-group">
+              <input type="radio" name="grade" id="grade-K" value="K" required><label for="grade-K">K</label>
+              <input type="radio" name="grade" id="grade-1" value="1" required><label for="grade-1">1</label>
+              <input type="radio" name="grade" id="grade-2" value="2" required><label for="grade-2">2</label>
+              <input type="radio" name="grade" id="grade-3" value="3" required><label for="grade-3">3</label>
+              <input type="radio" name="grade" id="grade-4" value="4" required><label for="grade-4">4</label>
+              <input type="radio" name="grade" id="grade-5" value="5" required><label for="grade-5">5</label>
+              <input type="radio" name="grade" id="grade-6" value="6" required><label for="grade-6">6</label>
+              <input type="radio" name="grade" id="grade-7" value="7" required><label for="grade-7">7</label>
+              <input type="radio" name="grade" id="grade-8" value="8" required><label for="grade-8">8</label>
+            </div>
+          </fieldset>
+
+          <fieldset class="field">
+            <legend class="label">Subject (required)</legend>
+            <div class="chip-group">
+              <input type="radio" name="subject" id="subject-0" value="Math" required><label for="subject-0">Math</label>
+              <input type="radio" name="subject" id="subject-1" value="Science" required><label for="subject-1">Science</label>
+              <input type="radio" name="subject" id="subject-2" value="Technology" required><label for="subject-2">Technology</label>
+              <input type="radio" name="subject" id="subject-3" value="Engineering" required><label for="subject-3">Engineering</label>
+              <input type="radio" name="subject" id="subject-4" value="English" required><label for="subject-4">English</label>
+              <input type="radio" name="subject" id="subject-5" value="Languages" required><label for="subject-5">Languages</label>
+              <input type="radio" name="subject" id="subject-6" value="Not sure" required><label for="subject-6">Not sure</label>
+            </div>
+          </fieldset>
+
+          <div class="field">
+            <label class="label" for="topic">What are they working on? <span class="opt">optional</span></label>
+            <input class="input" id="topic" placeholder="e.g. dividing fractions, essay draft, robotics">
+          </div>
+          <label class="check">
+            <input type="checkbox" id="firstTime">
+            <span>This is their first time at Spark</span>
+          </label>
         </fieldset>
-        <fieldset class="field">
-          <legend class="label">Subject (required)</legend>
-          <div class="chip-group"><input type="radio" name="subject" id="subject-0" value="Math" required><label for="subject-0">Math</label>
-<input type="radio" name="subject" id="subject-1" value="Science" required><label for="subject-1">Science</label>
-<input type="radio" name="subject" id="subject-2" value="Technology" required><label for="subject-2">Technology</label>
-<input type="radio" name="subject" id="subject-3" value="Engineering" required><label for="subject-3">Engineering</label>
-<input type="radio" name="subject" id="subject-4" value="English" required><label for="subject-4">English</label>
-<input type="radio" name="subject" id="subject-5" value="Languages" required><label for="subject-5">Languages</label>
-<input type="radio" name="subject" id="subject-6" value="Not sure" required><label for="subject-6">Not sure</label></div>
+
+        <fieldset class="book-section">
+          <legend>Parent or guardian</legend>
+          <div class="field">
+            <label class="label" for="parentName">Full name (required)</label>
+            <input class="input" id="parentName" required>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label class="label" for="email">Email (required)</label>
+              <input class="input" type="email" id="email" readonly required>
+            </div>
+            <div class="field">
+              <label class="label" for="phone">Phone <span class="opt">optional</span></label>
+              <input class="input" type="tel" id="phone">
+            </div>
+          </div>
+          <div class="field">
+            <label class="label" for="notes">Notes <span class="opt">optional</span></label>
+            <textarea class="textarea" id="notes" rows="3" placeholder="Anything our tutors should know"></textarea>
+          </div>
+          <label class="check">
+            <input type="checkbox" id="photoOk">
+            <span>Photos from the session may be shared on our website and social media</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="confirm" required>
+            <span>I'm this student's parent or guardian (required)</span>
+          </label>
         </fieldset>
-        <div class="field"><label class="label" for="topic">What are they working on? <span class="opt">optional</span></label><input class="input" id="topic" placeholder="e.g. dividing fractions, essay draft, robotics"></div>
-        <label class="check"><input type="checkbox" id="firstTime"><span>This is their first time at Spark</span></label>
-      </fieldset>
-      <fieldset class="book-section">
-        <legend>Parent or guardian</legend>
-        <div class="field"><label class="label" for="parentName">Full name (required)</label><input class="input" id="parentName" required></div>
-        <div class="field-row">
-          <div class="field"><label class="label" for="email">Email (required)</label><input class="input" type="email" id="email" required></div>
-          <div class="field"><label class="label" for="phone">Phone <span class="opt">optional</span></label><input class="input" type="tel" id="phone"></div>
-        </div>
-        <div class="field"><label class="label" for="notes">Notes <span class="opt">optional</span></label><textarea class="textarea" id="notes" rows="3" placeholder="Anything our tutors should know"></textarea></div>
-        <label class="check"><input type="checkbox" id="photoOk"><span>Photos from the session may be shared on our website and social media</span></label>
-        <label class="check"><input type="checkbox" id="confirm" required><span>I'm this student's parent or guardian (required)</span></label>
-      </fieldset>
-      <fieldset class="book-section">
-        <legend>Set your password</legend>
-        <div class="field"><label class="label" for="password">Create Password (required)</label><input class="input" id="password" type="password" minlength="6" required></div>
-        <div class="field"><label class="label" for="confirmPassword">Confirm Password (required)</label><input class="input" id="confirmPassword" type="password" minlength="6" required></div>
-        <button class="button button-gold" type="button" disabled>Finish Setup</button>
-      </fieldset>
+
+        <fieldset class="book-section">
+          <legend>Set your password</legend>
+          <div class="field">
+            <label class="label" for="password">Create Password (required, min 6 characters)</label>
+            <input class="input" id="password" type="password" minlength="6" autocomplete="new-password" required>
+          </div>
+          <div class="field">
+            <label class="label" for="confirmPassword">Confirm Password (required)</label>
+            <input class="input" id="confirmPassword" type="password" minlength="6" autocomplete="new-password" required>
+          </div>
+          <button class="button button-gold" id="submitBtn" type="submit">Finish Setup</button>
+          <p id="formError" class="setup-error" role="alert" aria-live="polite"></p>
+        </fieldset>
+      </form>
     </div>
   </div>
 </section>
+
 <style>
   .book-section { margin: 0 0 24px; min-width: 0; }
   .field > .label, .field > legend { padding: 0; }
+  .is-hidden { display: none !important; }
+  #email[readonly] { opacity: 0.78; cursor: not-allowed; }
+  .setup-error { color: #f87171; font-size: 0.92rem; margin: 12px 0 0; min-height: 1.2em; }
+  #status a { color: inherit; text-decoration: underline; }
 </style>
+
+<script type="module">
+  import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+  import { getAuth, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+  import { getFirestore, doc, getDoc, setDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyBke7emEN0kjDmwVKtYSAwjVatEavQwFXg",
+    authDomain: "spark-tutoring-2826d.firebaseapp.com",
+    projectId: "spark-tutoring-2826d",
+    storageBucket: "spark-tutoring-2826d.firebasestorage.app",
+    messagingSenderId: "225950279829",
+    appId: "1:225950279829:web:fd32d62595b0e6812f539c",
+    measurementId: "G-0NMQTTXWWG"
+  };
+
+  const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  const statusEl = document.getElementById("status");
+  const form = document.getElementById("claimForm");
+  const greetingEl = document.getElementById("greeting");
+  const errorEl = document.getElementById("formError");
+  const submitBtn = document.getElementById("submitBtn");
+
+  const token = new URLSearchParams(window.location.search).get("token");
+  let inviteRef = null;
+  let inviteData = null;
+
+  function normalizeGrade(raw) {
+    if (raw === undefined || raw === null) return "";
+    const str = String(raw).trim().toLowerCase();
+    if (str === "k" || str.includes("kinder")) return "K";
+    const match = str.match(/[1-8]/);
+    return match ? match[0] : "";
+  }
+
+  function selectRadioByValue(name, rawValue) {
+    if (!rawValue) return;
+    const target = String(rawValue).trim().toLowerCase();
+    const radios = form.querySelectorAll(`input[name="${name}"]`);
+    for (const radio of radios) {
+      if (radio.value.toLowerCase() === target) {
+        radio.checked = true;
+        return;
+      }
+    }
+  }
+
+  async function loadInvite() {
+    if (!token) {
+      statusEl.textContent = "Invalid link. Please use the link from your invitation email.";
+      return;
+    }
+
+    try {
+      inviteRef = doc(db, "claim_invites", token);
+      const snap = await getDoc(inviteRef);
+
+      if (!snap.exists()) {
+        statusEl.textContent = "This invite link is invalid.";
+        return;
+      }
+
+      inviteData = snap.data();
+
+      if (inviteData.claimed) {
+        statusEl.innerHTML = 'This account has already been claimed. <a href="/">Log in here</a>.';
+        return;
+      }
+
+      if (inviteData.expiresAt && inviteData.expiresAt.toDate() < new Date()) {
+        statusEl.textContent = "This invite link has expired. Please reply to our email for a fresh link.";
+        return;
+      }
+
+      if (inviteData.parentName) {
+        greetingEl.textContent = `Welcome, ${inviteData.parentName}`;
+      }
+
+      document.getElementById("studentName").value = inviteData.studentName || "";
+      document.getElementById("school").value = inviteData.school || "";
+      document.getElementById("topic").value = inviteData.topic || inviteData.workingOn || "";
+      document.getElementById("parentName").value = inviteData.parentName || "";
+      document.getElementById("email").value = inviteData.email || "";
+      document.getElementById("phone").value = inviteData.phone || "";
+      document.getElementById("notes").value = inviteData.notes || "";
+
+      const gradeVal = normalizeGrade(inviteData.studentGrade || inviteData.grade);
+      if (gradeVal) selectRadioByValue("grade", gradeVal);
+      if (inviteData.subject) selectRadioByValue("subject", inviteData.subject);
+
+      if (typeof inviteData.firstTime === "boolean") {
+        document.getElementById("firstTime").checked = inviteData.firstTime;
+      }
+      if (typeof inviteData.photoOk === "boolean") {
+        document.getElementById("photoOk").checked = inviteData.photoOk;
+      }
+
+      statusEl.classList.add("is-hidden");
+      form.classList.remove("is-hidden");
+    } catch (err) {
+      console.error(err);
+      statusEl.textContent = "Something went wrong loading your invite. Please try again.";
+    }
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    errorEl.textContent = "";
+
+    const gradeEl = form.querySelector('input[name="grade"]:checked');
+    const subjectEl = form.querySelector('input[name="subject"]:checked');
+    const confirmEl = document.getElementById("confirm");
+    const password = document.getElementById("password").value;
+    const confirmPassword = document.getElementById("confirmPassword").value;
+
+    if (!gradeEl) {
+      errorEl.textContent = "Please select a grade.";
+      return;
+    }
+    if (!subjectEl) {
+      errorEl.textContent = "Please select a subject.";
+      return;
+    }
+    if (!confirmEl.checked) {
+      errorEl.textContent = "Please confirm that you are this student's parent or guardian.";
+      return;
