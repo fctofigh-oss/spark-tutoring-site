@@ -1868,7 +1868,13 @@ async function loadAdminRoster() {
     const here = list.filter((b) => b.time === t);
     const total = Math.max(cap(t), here.length);
     const people = here.map((b) => `<li>
-        <div class="board-parent"><strong><span>${esc(b.parentName || "Parent")}</span></strong><p>${b.parentEmail ? `<a href="mailto:${esc(b.parentEmail)}">${esc(b.parentEmail)}</a>` : ""}</p></div>
+        <div class="board-parent">
+          <strong><span>${esc(b.parentName || "Parent")}</span></strong>
+          ${b.parentEmail ? `<p><a href="mailto:${esc(b.parentEmail)}">${esc(b.parentEmail)}</a></p>` : ""}
+          ${[["Student", b.studentName], ["Phone", b.parentPhone], ["Grade", b.grade ? gradeLabel(b.grade) : ""], ["Subject", b.subject], ["Notes", b.note || b.topic]]
+            .filter(([, value]) => value != null && String(value).trim() !== "")
+            .map(([label, value]) => `<p><span>${label}:</span> ${esc(value)}</p>`).join("")}
+        </div>
         <div class="actions"><button class="button button-sm" type="button" data-edit-session aria-label="Edit ${esc(b.parentName || "parent")}">Edit</button></div>
       </li>`).join("");
     const pips = Array.from({ length: Math.min(total, 12) }, (_, i) => `<i${i < here.length ? ' class="on"' : ""}></i>`).join("");
