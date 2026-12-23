@@ -487,6 +487,67 @@
     <!-- ADMIN PANEL -->
     <div id="panel-admin" class="hidden">
       <div id="admin-pane-sessions">
+        <section class="dash-band portal-card" aria-labelledby="family-edit-heading">
+          <h2 id="family-edit-heading">Edit family details</h2>
+          <p class="hint">Form preview. Changes are not saved to existing family records.</p>
+          <details>
+            <summary class="button">Open edit form</summary>
+            <fieldset class="book-section" style="margin-top:20px;">
+              <legend>Parent or guardian</legend>
+              <div class="field-row">
+                <label class="field">Full name <input class="input" id="edit-parent-name" autocomplete="name"></label>
+                <label class="field">Email <input class="input" id="edit-parent-email" type="email"></label>
+              </div>
+              <label class="field">Phone <input class="input" id="edit-parent-phone" type="tel"></label>
+              <label class="field">Tutor notes <textarea class="textarea" id="edit-notes" rows="3"></textarea></label>
+              <label class="check"><input type="checkbox" id="edit-photo"><span>Photos may be shared</span></label>
+            </fieldset>
+            <fieldset class="book-section">
+              <legend>Student details</legend>
+              <div class="field-row">
+                <label class="field">Student name <input class="input" id="edit-student-name"></label>
+                <label class="field">School <input class="input" id="edit-school"></label>
+              </div>
+              <fieldset class="field">
+                <legend class="label">Grade</legend>
+                <div class="chip-group">
+                  <input type="radio" name="edit-grade" id="edit-grade-K" value="K"><label for="edit-grade-K">K</label>
+                  <input type="radio" name="edit-grade" id="edit-grade-1" value="1"><label for="edit-grade-1">1</label>
+                  <input type="radio" name="edit-grade" id="edit-grade-2" value="2"><label for="edit-grade-2">2</label>
+                  <input type="radio" name="edit-grade" id="edit-grade-3" value="3"><label for="edit-grade-3">3</label>
+                  <input type="radio" name="edit-grade" id="edit-grade-4" value="4"><label for="edit-grade-4">4</label>
+                  <input type="radio" name="edit-grade" id="edit-grade-5" value="5"><label for="edit-grade-5">5</label>
+                  <input type="radio" name="edit-grade" id="edit-grade-6" value="6"><label for="edit-grade-6">6</label>
+                  <input type="radio" name="edit-grade" id="edit-grade-7" value="7"><label for="edit-grade-7">7</label>
+                  <input type="radio" name="edit-grade" id="edit-grade-8" value="8"><label for="edit-grade-8">8</label>
+                </div>
+              </fieldset>
+              <fieldset class="field">
+                <legend class="label">Subject</legend>
+                <div class="chip-group">
+                  <input type="radio" name="edit-subject" id="edit-subject-0" value="Math"><label for="edit-subject-0">Math</label>
+                  <input type="radio" name="edit-subject" id="edit-subject-1" value="Science"><label for="edit-subject-1">Science</label>
+                  <input type="radio" name="edit-subject" id="edit-subject-2" value="Technology"><label for="edit-subject-2">Technology</label>
+                  <input type="radio" name="edit-subject" id="edit-subject-3" value="Engineering"><label for="edit-subject-3">Engineering</label>
+                  <input type="radio" name="edit-subject" id="edit-subject-4" value="English"><label for="edit-subject-4">English</label>
+                  <input type="radio" name="edit-subject" id="edit-subject-5" value="Languages"><label for="edit-subject-5">Languages</label>
+                  <input type="radio" name="edit-subject" id="edit-subject-6" value="Not sure"><label for="edit-subject-6">Not sure</label>
+                </div>
+              </fieldset>
+              <label class="field">What are they working on? <input class="input" id="edit-topic"></label>
+              <label class="check"><input type="checkbox" id="edit-first-time"><span>First time at Spark</span></label>
+            </fieldset>
+            <fieldset class="book-section">
+              <legend>Reserved time slot</legend>
+              <div class="field-row">
+                <label class="field">Day and date <input class="input" id="edit-slot-day"></label>
+                <label class="field">Time <input class="input" id="edit-slot-time"></label>
+              </div>
+              <label class="field">Library branch <input class="input" id="edit-slot-location"></label>
+            </fieldset>
+          </details>
+        </section>
+
         <div class="board-top portal-card">
           <div class="board-pick">
             <label for="admin-date-select">Session day</label>
