@@ -20,11 +20,11 @@
           <div class="field-row">
             <div class="field">
               <label class="label" for="studentName">Full name (required)</label>
-              <input class="input" id="studentName" required>
+              <input class="input" id="studentName" autocomplete="off" required>
             </div>
             <div class="field">
               <label class="label" for="school">School <span class="opt">optional</span></label>
-              <input class="input" id="school">
+              <input class="input" id="school" autocomplete="organization">
             </div>
           </div>
 
@@ -58,7 +58,7 @@
 
           <div class="field">
             <label class="label" for="topic">What are they working on? <span class="opt">optional</span></label>
-            <input class="input" id="topic" placeholder="e.g. dividing fractions, essay draft, robotics">
+            <input class="input" id="topic" autocomplete="off" placeholder="e.g. dividing fractions, essay draft, robotics">
           </div>
           <label class="check">
             <input type="checkbox" id="firstTime">
@@ -70,16 +70,16 @@
           <legend>Parent or guardian</legend>
           <div class="field">
             <label class="label" for="parentName">Full name (required)</label>
-            <input class="input" id="parentName" required>
+            <input class="input" id="parentName" autocomplete="name" required>
           </div>
           <div class="field-row">
             <div class="field">
               <label class="label" for="email">Email (required)</label>
-              <input class="input" type="email" id="email" readonly required>
+              <input class="input" type="email" id="email" autocomplete="email" readonly required>
             </div>
             <div class="field">
               <label class="label" for="phone">Phone <span class="opt">optional</span></label>
-              <input class="input" type="tel" id="phone">
+              <input class="input" type="tel" id="phone" autocomplete="tel">
             </div>
           </div>
           <div class="field">
@@ -226,7 +226,7 @@
       form.classList.remove("is-hidden");
     } catch (err) {
       console.error(err);
-      statusEl.textContent = "Something went wrong loading your invite. Please try again.";
+      statusEl.textContent = `Something went wrong loading your invite (${err.code || err.message}).`;
     }
   }
 
@@ -251,3 +251,58 @@
     if (!confirmEl.checked) {
       errorEl.textContent = "Please confirm that you are this student's parent or guardian.";
       return;
+    }
+    if (password.length < 6) {
+      errorEl.textContent = "Password must be at least 6 characters.";
+      return;
+    }
+    if (password !== confirmPassword) {
+      errorEl.textContent = "Passwords do not match.";
+      return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Creating account...";
+
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, inviteData.email, password);
+      const uid = cred.user.uid;
+      const selectedGrade = gradeEl.value;
+
+      await setDoc(doc(db, "users", uid), {
+        email: inviteData.email,
+        parentName: document.getElementById("parentName").value.trim(),
+        phone: document.getElementById("phone").value.trim(),
+        studentName: document.getElementById("studentName").value.trim(),
+        school: document.getElementById("school").value.trim(),
+        grade: selectedGrade,
+        studentGrade: selectedGrade,
+        subject: subjectEl.value,
+        topic: document.getElementById("topic").value.trim(),
+        firstTime: document.getElementById("firstTime").checked,
+        notes: document.getElementById("notes").value.trim(),
+        photoOk: document.getElementById("photoOk").checked,
+        guardianConfirmed: true,
+        createdAt: serverTimestamp(),
+      });
+
+      await updateDoc(inviteRef, {
+        claimed: true,
+        claimedAt: serverTimestamp(),
+        claimedByUid: uid,
+      });
+
+      window.location.href = "/";
+    } catch (err) {
+      console.error(err);
+      errorEl.textContent =
+        err.code === "auth/email-already-in-use"
+          ? "An account with this email already exists. Try logging in instead."
+          : err.message;
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Finish Setup";
+    }
+  });
+
+  loadInvite();
+</script>
