@@ -8,7 +8,7 @@ document.addEventListener('click', event => {
   const parent = row.querySelector('.board-parent');
   const date = document.getElementById('admin-date-select');
   const values = {
-    'edit-student-name': row.querySelector('strong')?.textContent || '',
+    'edit-student-name': '',
     'edit-parent-name': parent?.querySelector('span')?.textContent || '',
     'edit-parent-email': parent?.querySelector('a[href^="mailto:"]')?.textContent || '',
     'edit-parent-phone': parent?.querySelector('a[href^="tel:"]')?.textContent || '',
