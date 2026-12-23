@@ -44,6 +44,8 @@
       </div>
     </div>
 
+    <div class="waitlist-card claim-card" data-claim hidden tabindex="-1" aria-live="polite"></div>
+
     <form class="book-form" data-state="form" hidden novalidate>
       <ol class="steps" data-steps>
         <li data-step-tab="1"><button type="button" disabled><span class="n">1</span>Times</button></li>
@@ -74,25 +76,32 @@
           <p class="field-error" data-error="slots"></p>
         </div>
 
-        <!-- FULL SLOTS MAILING LIST SIGN-UP -->
-        <div id="book-waitlist-box" class="waitlist-card hidden" style="margin-top:16px;">
-          <h4>All weekly slots are full</h4>
-          <p>Join our mailing list and we’ll email you as soon as spots open up or new sessions are announced.</p>
-          <div class="waitlist-form">
-            <div>
-              <label for="bwl-name">Your name</label>
-              <input id="bwl-name" class="input" type="text" placeholder="Full name">
+        <!-- WAITLIST FOR FULL TIMES -->
+        <div id="book-waitlist-box" class="waitlist-card hidden" role="group" aria-labelledby="wl-title">
+          <h4 id="wl-title">Join the waitlist</h4>
+          <p id="wl-text"></p>
+          <div data-wl-fields>
+            <div class="waitlist-form">
+              <div>
+                <label class="label" for="wl-child">Student’s name</label>
+                <input id="wl-child" class="input" type="text" maxlength="100" autocomplete="off" list="wl-kids">
+                <datalist id="wl-kids"></datalist>
+              </div>
+              <div>
+                <label class="label" for="wl-grade">Grade</label>
+                <select id="wl-grade" class="input"><option value="">Choose</option><option>K</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
+              </div>
+              <div>
+                <label class="label" for="wl-subject">Subject</label>
+                <select id="wl-subject" class="input"><option value="">Choose</option><option>Math</option><option>Science</option><option>Technology</option><option>Engineering</option><option value="English / Reading &amp; Writing">English</option><option value="World Languages">Languages</option><option value="General STEM+">Not sure</option></select>
+              </div>
             </div>
-            <div>
-              <label for="bwl-email">Email address</label>
-              <input id="bwl-email" class="input" type="email" placeholder="you@example.com">
-            </div>
-            <div>
-              <button id="bwl-submit" class="button button-gold" type="button" style="width:100%;">Join Mailing List</button>
-            </div>
+            <label class="check"><input id="wl-confirm" type="checkbox"><span>I’m this student’s parent or guardian</span></label>
+            <button id="wl-submit" class="button button-gold" type="button">Join waitlist</button>
           </div>
-          <p class="status-msg" id="bwl-status" role="status" aria-live="polite"></p>
+          <a class="button button-gold" data-wl-signin href="/account?tab=signup&amp;next=book" hidden>Sign up or log in to join</a>
         </div>
+        <p class="status-msg" id="wl-status" role="status" aria-live="polite"></p>
       </fieldset>
 
       <fieldset class="book-section" data-step="2" hidden>
@@ -204,13 +213,8 @@
     <details class="cancel-box" id="cancel">
       <summary>Need to cancel a booking?</summary>
       <div class="cancel-body">
-        <p>Enter the parent or guardian name or email you booked with to cancel your weekly booking.</p>
-        <form class="cancel-form" data-cancel-form novalidate>
-          <label class="sr-only" for="cancelName">Parent name or email</label>
-          <input class="input" id="cancelName" name="parentName" autocomplete="name" maxlength="160" placeholder="Parent full name or email" required>
-          <button class="button" type="submit">Cancel booking</button>
-        </form>
-        <p class="status-msg" data-cancel-status role="status" aria-live="polite"></p>
+        <p>Log in and choose Cancel next to your booking, or open the booking link you saved. No account? Email <a href="mailto:Fctofigh@gmail.com">Fctofigh@gmail.com</a> and we’ll cancel it for you.</p>
+        <a class="button" href="/account">Go to your bookings</a>
       </div>
     </details>
   </div>

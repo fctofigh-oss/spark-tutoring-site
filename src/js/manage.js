@@ -2,6 +2,7 @@ import { fmtDay } from './_session.js';
 import { addDays, isClosedDay, upcomingDay, weekdayOf } from '../schedule.js';
 import { ranges, calendarButton, savedBookings, forgetBooking, escapeHtml } from './_extras.js';
 import { sendAutoEmail } from './_email.js';
+import { bookingByLink } from './_family.js';
 
 const FIREBASE_VER = '13.5.1';
 const firebaseConfig = {
@@ -87,6 +88,7 @@ function nextWeekly(start, skipped = []) {
 
 async function isClosed(date) {
   try {
+    if (!(await withTimeout(initFirestore(), 4000))) throw new Error('offline');
     const snap = await withTimeout(fbFs.getDoc(fbFs.doc(db, 'sessions', date)), 3000);
     // it was booked, so its weekday was running: only a closed setting or a week off counts
     return isClosedDay(date, snap.exists() ? snap.data().closed : undefined, weekdayOf(date));
@@ -97,15 +99,8 @@ async function loadBookingByToken(tok) {
   let docs = [];
   let liveOk = false;
   try {
-    const ok = await withTimeout(initFirestore(), 3000);
-    if (ok && db && fbFs) {
-      const snap = await withTimeout(
-        fbFs.getDocs(fbFs.query(fbFs.collection(db, 'bookings'), fbFs.where('manageToken', '==', tok))),
-        3500,
-      );
-      docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      liveOk = true;
-    }
+    docs = await withTimeout(bookingByLink(tok), 9000);
+    liveOk = true;
   } catch { /* fallback to local */ }
 
   if (!docs.length) {
@@ -120,7 +115,7 @@ async function loadBookingByToken(tok) {
       .map((d) => TIME_TO_SLOT[d.time])
       .filter(Boolean);
     return {
-      docIds: docs.map((d) => d.id),
+      live: docs.every((d) => !String(d.id || '').startsWith('local_')),
       status: 'confirmed',
       canCancel: true,
       closed: await isClosed(date),
@@ -148,7 +143,7 @@ async function loadBookingByToken(tok) {
   const saved = savedBookings().find((b) => b.token === tok);
   if (saved) {
     return {
-      docIds: [],
+      live: true,
       status: 'confirmed',
       canCancel: true,
       sessionDate: saved.sessionDate,
@@ -209,29 +204,7 @@ function render(b) {
     cancel.textContent = 'Cancelling…';
     const status = box.querySelector('[data-status]');
     try {
-      const ok = await initFirestore();
-      const live = b.docIds.filter((id) => !String(id).startsWith('local_'));
-      if (live.length) {
-        // only say "cancelled" if the live booking was really removed
-        if (!ok || !db) throw new Error('offline');
-        await Promise.all(live.map((id) => fbFs.deleteDoc(fbFs.doc(db, 'bookings', id))));
-        if (b.parentEmail) {
-          try {
-            await fbFs.addDoc(fbFs.collection(db, 'bookings'), {
-              type: 'mailing_list',
-              status: 'cancelled',
-              parentName: b.parentName || 'Parent',
-              parentEmail: b.parentEmail.trim().toLowerCase(),
-              studentName: b.childName || '',
-              grade: b.grade || '',
-              cancelledDate: b.sessionDate || '',
-              cancelledBy: 'parent',
-              cancelledAt: Date.now(),
-              createdAt: fbFs.serverTimestamp(),
-            });
-          } catch { /* non-blocking */ }
-        }
-      }
+      if (b.live) await bookingByLink(token, true); // only say "cancelled" if the live booking was really removed
       const nextLocal = readLocalGuestBookings().filter((item) => item.manageToken !== token);
       writeLocalGuestBookings(nextLocal);
       forgetBooking(token);

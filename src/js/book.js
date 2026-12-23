@@ -1,8 +1,10 @@
 import { fmtDay, fmtTime, onNewWeek } from './_session.js';
 import { addDays, isClosedDay, OFF_DATES, todayYMD, upcomingDay, weekdayOf } from '../schedule.js';
-import { ranges, minutesLabel, calendarButton, savedBookings, saveBooking, forgetSession, escapeHtml, firstName } from './_extras.js';
+import { ranges, minutesLabel, calendarButton, savedBookings, saveBooking, escapeHtml, firstName } from './_extras.js';
 import { setPortalUser } from './_portal-header.js';
-import { sendAutoEmail } from './_email.js';
+import { getEmailBotStatus, sendAutoEmail } from './_email.js';
+import { getAvailability, getPublic, myWaitlist } from './_family.js';
+import { hasOffer, HOLD_HOURS, isQueued, isQueueRecord, offerRanOut } from '../waitlist.js';
 
 const FIREBASE_VER = '13.5.1';
 const firebaseConfig = {
@@ -144,6 +146,7 @@ let thisSaturday = null; // only the upcoming Saturday can be booked
 let currentDate = upcomingDay(6);
 let currentSession = null;
 let selected = new Set(); // stores SLOTS_META keys e.g. '13:00'
+const waiting = new Set(); // full times picked for the waitlist
 let lastBooking = null;
 let submitting = false;
 let signedInUser = null;
@@ -176,6 +179,7 @@ function goStep(n, { push = true, scroll = true } = {}) {
   backBtn.hidden = step === 1;
   submitBtn.textContent = step < 3 ? 'Continue' : 'Reserve my spot';
   $('[data-form-status]').textContent = '';
+  if (currentSession) renderWaitlist();
   setGlow();
   if (push) history.pushState({ bookStep: step }, '');
   if (scroll) {
@@ -331,21 +335,12 @@ async function fetchScheduleFromFirestore() {
   try {
     const ok = await withTimeout(initFirebase(), 4000);
     if (ok && db && fbFs) {
-      // Only the settings and the session days: the same collection also holds team and gallery photos.
-      const col = fbFs.collection(db, 'sessions');
-      const [cfgSnap, daySnap] = await withTimeout(Promise.all([
+      const [cfgSnap, days] = await withTimeout(Promise.all([
         fbFs.getDoc(fbFs.doc(db, 'sessions', CONFIG_DOC_ID)),
-        fbFs.getDocs(fbFs.query(col, fbFs.where(fbFs.documentId(), '>=', '2'), fbFs.where(fbFs.documentId(), '<', '3'))),
-      ]), 4500);
-      [...(cfgSnap.exists() ? [cfgSnap] : []), ...daySnap.docs].forEach((d) => {
-        const data = { id: d.id, ...d.data() };
-        if (d.id === CONFIG_DOC_ID || data.type === 'config') {
-          cfg = { ...DEFAULT_CONFIG, ...data };
-        } else if (data.date || /^\d{4}-\d{2}-\d{2}$/.test(d.id)) {
-          const dateKey = data.date || d.id;
-          nextDocs.set(dateKey, { ...data, date: dateKey });
-        }
-      });
+        getPublic('days'),
+      ]), 8000);
+      if (cfgSnap.exists()) cfg = { ...DEFAULT_CONFIG, ...cfgSnap.data() };
+      days.forEach((d) => nextDocs.set(d.date || d.id, { ...d, date: d.date || d.id }));
       siteConfig = cfg;
       sessionDocsByDate = nextDocs;
       rebuildSaturday();
@@ -355,41 +350,12 @@ async function fetchScheduleFromFirestore() {
   return false;
 }
 
-async function fetchBookingsForDate(date) {
-  const local = readLS(STORAGE_KEYS.localBookings, []);
-  let remote = [];
-  let remoteOk = false;
-  try {
-    const ok = await withTimeout(initFirebase(), 3500);
-    if (ok && db && fbFs) {
-      const [dateSnap, recSnap] = await withTimeout(Promise.all([
-        fbFs.getDocs(fbFs.query(fbFs.collection(db, 'bookings'), fbFs.where('date', '==', date))),
-        fbFs.getDocs(fbFs.query(fbFs.collection(db, 'bookings'), fbFs.where('recurring', '==', true))),
-      ]), 4500);
-      const byId = new Map();
-      dateSnap.docs.forEach((d) => byId.set(d.id, { id: d.id, ...d.data() }));
-      recSnap.docs.forEach((d) => byId.set(d.id, { id: d.id, ...d.data() }));
-      remote = [...byId.values()];
-      remoteOk = true;
-    }
-  } catch { /* fallback to local if Firestore rules restrict guest reads or offline */ }
-
-  const combined = new Map();
-  // when the live list loaded, a device copy only counts if it never reached the database
-  local.forEach((b) => { if (b?.id && (!remoteOk || String(b.id).startsWith('local_'))) combined.set(b.id, b); });
-  remote.forEach((b) => { if (b?.id) combined.set(b.id, b); });
-
-  return [...combined.values()].filter((b) => {
-    if ((b.type || 'tutoring') !== 'tutoring') return false;
-    if (b.status === 'cancelled') return false;
-    if (b.recurring) {
-      const start = b.startDate || b.date || '';
-      if (start && start > date) return false;
-      if (Array.isArray(b.cancelledDates) && b.cancelledDates.includes(date)) return false;
-      return true;
-    }
-    return b.date === date;
-  });
+/** This family's own bookings that hold a place on this date. Everyone else's are only ever counted. */
+async function fetchMyBookings(date) {
+  if (!signedInUser || !db) return [];
+  const snap = await withTimeout(fbFs.getDocs(fbFs.query(fbFs.collection(db, 'bookings'), fbFs.where('userId', '==', signedInUser.uid))), 5000);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+    .filter((b) => (b.type || 'tutoring') === 'tutoring' && b.status !== 'cancelled' && (b.recurring || b.date === date));
 }
 
 function renderMyBookings() {
@@ -412,10 +378,8 @@ function renderSlots() {
   if (!currentSession) return;
   const locked = isLockedForVisitor(currentSession.sat);
   const lockBox = $('#book-lock-box');
-  const wlBox = $('#book-waitlist-box');
   const hint = $('[data-slot-hint]');
   lockBox?.classList.toggle('hidden', !locked);
-  wlBox?.classList.add('hidden');
 
   if (locked) {
     const lock = getRequiredLock(currentSession.sat);
@@ -425,6 +389,8 @@ function renderSlots() {
     slotWrap.innerHTML = '';
     if (hint) hint.hidden = true;
     submitBtn.disabled = true;
+    waiting.clear();
+    renderWaitlist();
     return;
   }
 
@@ -437,9 +403,7 @@ function renderSlots() {
   const existing = new Map($$('.slot', slotWrap).map((b) => [b.dataset.time, b]));
   if (existing.size !== currentSession.slots.length) slotWrap.innerHTML = '';
 
-  let totalRemaining = 0;
   currentSession.slots.forEach((s) => {
-    totalRemaining += s.remaining;
     let b = existing.get(s.time);
     if (!b || !slotWrap.contains(b)) {
       b = document.createElement('button');
@@ -447,21 +411,19 @@ function renderSlots() {
       b.className = 'slot';
       b.dataset.time = s.time;
       b.innerHTML = `<span class="slot-time">${s.start}–${s.end}</span><span class="slot-left"></span>`;
-      b.addEventListener('click', () => toggleSlot(s.time));
+      b.addEventListener('click', () => (b.classList.contains('is-full') ? toggleWaiting(s.time) : toggleSlot(s.time)));
       slotWrap.append(b);
     }
     const full = s.remaining <= 0 && !selected.has(s.time);
-    b.disabled = full;
-    b.setAttribute('aria-pressed', String(selected.has(s.time)));
-    $('.slot-left', b).textContent = full ? 'Full' : `${s.remaining} ${s.remaining === 1 ? 'spot' : 'spots'} left`;
-    b.setAttribute('aria-label', `${s.start} to ${s.end} PM, ${full ? 'full' : `${s.remaining} spot${s.remaining === 1 ? '' : 's'} left`}${selected.has(s.time) ? ', selected' : ''}`);
+    if (!full) waiting.delete(s.time);
+    const inLine = currentSession.queue.filter((e) => e.timeKey === s.time && isMine(e));
+    const held = inLine.some((e) => hasOffer(e));
+    b.classList.toggle('is-full', full);
+    b.setAttribute('aria-pressed', String(selected.has(s.time) || waiting.has(s.time)));
+    $('.slot-left', b).textContent = full ? (held ? 'Held for you · Claim it' : inLine.length ? 'On the waitlist' : 'Full · Join waitlist') : `${s.remaining} ${s.remaining === 1 ? 'spot' : 'spots'} left`;
+    b.setAttribute('aria-label', `${s.start} to ${s.end} PM, ${full ? (held ? 'held for you, claim it' : inLine.length ? 'full, you’re on the waitlist' : 'full, join the waitlist') : `${s.remaining} spot${s.remaining === 1 ? '' : 's'} left`}${selected.has(s.time) || waiting.has(s.time) ? ', selected' : ''}`);
   });
-
-  if (totalRemaining === 0 && wlBox) {
-    wlBox.classList.remove('hidden');
-    if (signedInProfile?.name && !$('#bwl-name').value) $('#bwl-name').value = signedInProfile.name;
-    if (signedInUser?.email && !$('#bwl-email').value) $('#bwl-email').value = signedInUser.email;
-  }
+  renderWaitlist();
 }
 
 function toggleSlot(timeKey) {
@@ -618,12 +580,13 @@ form.addEventListener('submit', async (e) => {
       throw new Error('Early access code required to book right now.');
     }
 
-    const activeBookings = await fetchBookingsForDate(d.sessionDate);
+    const [myActive, queue, offers, counts] = await Promise.all([fetchMyBookings(d.sessionDate), fetchQueue(), offersOn(), getAvailability(d.sessionDate)])
+      .catch(() => { throw new Error('We couldn’t reach the schedule, so nothing was booked. Check your connection and try again.'); });
     const chosenSlotMeta = d.slots.map((k) => SLOTS_META.find((m) => m.key === k)).filter(Boolean);
 
     // the same student can't hold a block twice, or more than the limit
     const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
-    const mine = activeBookings.filter((b) => same(b.parentEmail, d.parentEmail) && same(b.studentName, d.childName));
+    const mine = myActive.filter((b) => same(b.studentName, d.childName));
     const repeat = chosenSlotMeta.find((m) => mine.some((b) => b.time === m.label));
     if (repeat) throw new Error(`${d.childName} is already booked for ${repeat.start}–${repeat.end} PM.`);
     if (mine.length + chosenSlotMeta.length > MAX_BLOCKS) {
@@ -632,8 +595,7 @@ form.addEventListener('submit', async (e) => {
 
     for (const sMeta of chosenSlotMeta) {
       const cap = Number(currentSession.sat.slotsCap?.[sMeta.label] ?? siteConfig.defaultCapacity ?? 4);
-      const taken = activeBookings.filter((b) => b.time === sMeta.label).length;
-      if (taken >= cap) {
+      if (counts.taken[sMeta.key] + (offers ? counts.waiting[sMeta.key] : 0) >= cap) {
         throw new Error(`Sorry, the ${sMeta.start}–${sMeta.end} PM block just filled up. Please pick another time.`);
       }
     }
@@ -682,7 +644,8 @@ form.addEventListener('submit', async (e) => {
         })), 5000);
         savedToCloud = true;
       }
-    } catch {
+    } catch (err) {
+      if (err?.code === 'permission-denied') throw new Error('We couldn’t save this booking, so nothing was reserved. Please log in again and retry.');
       // Fallback: keep local booking record and send Web3Forms notification so team always gets it
     }
     if (!savedToCloud) {
@@ -691,6 +654,12 @@ form.addEventListener('submit', async (e) => {
       });
     }
     writeLS(STORAGE_KEYS.localBookings, localList);
+
+    // they have the time now, so they don't need to wait for it
+    if (savedToCloud) {
+      queue.filter((x) => isMine(x) && d.slots.includes(x.timeKey) && sameName(x.studentName, d.childName))
+        .forEach((x) => fbFs.deleteDoc(fbFs.doc(db, 'bookings', x.id)).catch(() => {}));
+    }
 
     // If signed in, save student for future auto-fill and update header CTA to "My Bookings"
     if (signedInUser && db && fbFs) {
@@ -855,43 +824,271 @@ $('#book-lock-unlock-btn')?.addEventListener('click', () => {
   renderSummary();
 });
 
-/* ---------------- Full-slots mailing list ---------------- */
-$('#bwl-submit')?.addEventListener('click', async (e) => {
-  const btn = e.currentTarget;
-  const name = ($('#bwl-name')?.value || '').trim();
-  const email = ($('#bwl-email')?.value || '').trim().toLowerCase();
-  const status = $('#bwl-status');
-  if (!name || !emailOk(email)) {
-    status.dataset.state = 'error';
-    status.textContent = 'Please enter your name and a valid email address.';
+/* ---------------- Waitlist for full times ---------------- */
+const timesText = (keys) => ranges([...keys].sort().map((k) => SLOTS_META.find((m) => m.key === k)).filter(Boolean).map((m) => ({ ...m, time: m.key })))
+  .map((r) => `${r.from}–${r.to} PM`).join(', ');
+const sameName = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
+const isMine = (e) => Boolean(signedInUser) && e.userId === signedInUser.uid;
+
+/** This family's own places in line, or [] when they can't be read. */
+async function fetchQueue() {
+  if (!signedInUser) return [];
+  try { return (await myWaitlist(await signedInUser.getIdToken())).filter(isQueued); } catch { return []; }
+}
+
+// Open spots are only kept for the line while the email bot is on to offer them. Otherwise nobody could book them.
+let botStatus = null;
+const offersOn = async () => Boolean((await (botStatus ||= getEmailBotStatus())).parentEmails);
+
+function setWaitStatus(text, state = '') {
+  const el = $('#wl-status');
+  el.dataset.state = state;
+  el.textContent = text;
+}
+
+function renderWaitlist() {
+  const box = $('#book-waitlist-box');
+  const locked = !currentSession || isLockedForVisitor(currentSession.sat);
+  box.classList.toggle('hidden', locked || !waiting.size);
+  $('.submit-bar', form).hidden = step === 1 && waiting.size > 0 && !selected.size; // the card has its own button
+  if (locked || !waiting.size) return;
+  $('#wl-title').textContent = `Join the waitlist for ${timesText(waiting)}`;
+  $('#wl-text').textContent = currentSession.offers
+    ? `When it’s your turn, we’ll email you and hold the spot for ${HOLD_HOURS} hours so you can claim it.`
+    : 'We’ll email you if a weekly spot opens up at this time.';
+  $('[data-wl-fields]').hidden = !signedInUser;
+  const signin = $('[data-wl-signin]');
+  signin.hidden = Boolean(signedInUser);
+  signin.href = accountUrl();
+}
+
+function toggleWaiting(timeKey) {
+  setWaitStatus('');
+  const held = currentSession?.queue.find((e) => e.timeKey === timeKey && isMine(e) && hasOffer(e));
+  if (held) {
+    location.href = `/book?claim=${encodeURIComponent(held.id)}`;
     return;
   }
-  status.dataset.state = 'pending';
-  status.textContent = 'Adding you to the mailing list…';
+  if (currentSession?.queue.some((e) => e.timeKey === timeKey && isMine(e)) && !waiting.has(timeKey)) {
+    setWaitStatus('You’re already on the waitlist for this time. You can add another student below, or see your place in line on your dashboard.');
+  }
+  if (waiting.has(timeKey)) waiting.delete(timeKey);
+  else if (waiting.size >= MAX_BLOCKS) {
+    setWaitStatus(`You can wait for up to ${MAX_BLOCKS} times per student.`, 'error');
+    return;
+  } else waiting.add(timeKey);
+  renderSlots();
+  if (waiting.size === 1 && waiting.has(timeKey)) $('#book-waitlist-box').scrollIntoView({ behavior: smooth, block: 'center' });
+}
+
+$('#wl-child')?.addEventListener('input', (e) => {
+  const kid = savedKids.find((k) => sameName(k.name, e.target.value));
+  if (!kid) return;
+  if (kid.grade) $('#wl-grade').value = kid.grade;
+  if (kid.subject) $('#wl-subject').value = kid.subject;
+});
+
+$('#wl-submit')?.addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  const studentName = $('#wl-child').value.trim();
+  const grade = $('#wl-grade').value;
+  const subject = $('#wl-subject').value;
+  const missing = !nameOk(studentName) ? ['#wl-child', 'Please enter your child’s name.']
+    : !grade ? ['#wl-grade', 'Please choose a grade.']
+      : !subject ? ['#wl-subject', 'Please choose a subject.']
+        : !$('#wl-confirm').checked ? ['#wl-confirm', 'Please confirm you’re the parent or guardian.'] : null;
+  if (missing) {
+    setWaitStatus(missing[1], 'error');
+    $(missing[0]).focus();
+    return;
+  }
   btn.disabled = true;
+  setWaitStatus('Adding you to the waitlist…', 'pending');
   try {
-    if (!(await initFirebase()) || !db) throw new Error('offline');
-    await fbFs.addDoc(fbFs.collection(db, 'bookings'), {
+    if (!signedInUser || !db) throw new Error('offline');
+    const times = [...waiting].sort();
+    const email = (signedInUser.email || '').trim().toLowerCase();
+    const parentName = signedInProfile?.name || signedInUser.displayName || '';
+    // read the line again, and don't swallow a failure: joining twice would be unfair to everyone else
+    const mine = (await myWaitlist(await signedInUser.getIdToken())).filter((x) => isQueued(x) && sameName(x.studentName, studentName) && !offerRanOut(x));
+    const booked = (await fetchMyBookings(currentDate)).filter((b) => sameName(b.studentName, studentName));
+    const label = (k) => SLOTS_META.find((m) => m.key === k).label;
+    const repeat = times.find((k) => mine.some((x) => x.timeKey === k));
+    const has = times.find((k) => booked.some((b) => b.time === label(k)));
+    const problem = repeat ? `${studentName} is already on the waitlist for ${timesText([repeat])}.`
+      : has ? `${studentName} is already booked for ${timesText([has])}.`
+        : mine.length + times.length > MAX_BLOCKS ? `${studentName} can wait for up to ${MAX_BLOCKS} times, and is already waiting for ${mine.length}.` : '';
+    if (problem) {
+      setWaitStatus(problem, 'error');
+      return;
+    }
+    const batch = fbFs.writeBatch(db);
+    times.forEach((timeKey) => batch.set(fbFs.doc(fbFs.collection(db, 'bookings')), {
       type: 'mailing_list',
       status: 'waitlist',
-      userId: signedInUser?.uid || `guest:${email}`,
-      parentName: name,
+      queued: true,
+      timeKey,
+      time: label(timeKey),
+      dayOfWeek: weekdayOf(currentDate),
+      offerExpiresAt: 0,
+      userId: signedInUser.uid,
+      parentName,
       parentEmail: email,
+      studentName,
+      grade,
+      subject,
       requestedDate: currentDate,
       createdAt: fbFs.serverTimestamp(),
-    });
-    sendAutoEmail('waitlist_join', { name, email });
-    status.dataset.state = 'success';
-    status.textContent = 'You’re on the mailing list! We’ll email you as soon as spots open up.';
+    }));
+    await withTimeout(batch.commit(), 6000);
+    if (currentSession.offers) sendAutoEmail('waitlist_join', { name: parentName, email, studentName, times });
+    waiting.clear();
+    $('#wl-child').value = '';
+    $('#wl-confirm').checked = false;
+    await loadDate(currentDate, { preserveSelected: true });
+    const places = times.map((k) => currentSession.queue.find((x) => x.timeKey === k && sameName(x.studentName, studentName))?.place);
+    setWaitStatus(`${studentName} is on the waitlist for ${timesText(times)}${times.length === 1 && places[0] ? ` (number ${places[0]} in line)` : ''}. You can see your place or leave the line on your dashboard.`, 'success');
   } catch {
+    setWaitStatus('That didn’t go through. Please try again, or email Fctofigh@gmail.com.', 'error');
+  } finally {
     btn.disabled = false;
-    status.dataset.state = 'error';
-    status.textContent = 'That didn’t go through. Please try again, or email Fctofigh@gmail.com.';
   }
 });
 
+/* ---------------- Claiming an offered spot: /book?claim=<waitlist entry> ---------------- */
+const claimId = /^[A-Za-z0-9_-]{6,64}$/.test(new URLSearchParams(location.search).get('claim') || '') ? new URLSearchParams(location.search).get('claim') : '';
+
+function claimMessage(title, text, actions = '') {
+  const box = $('[data-claim]');
+  box.innerHTML = `<h4>${escapeHtml(title)}</h4><p>${escapeHtml(text)}</p>${actions}<p class="status-msg" data-claim-status role="alert"></p>`;
+  box.hidden = false;
+  box.scrollIntoView({ behavior: smooth, block: 'center' });
+}
+
+async function renderClaim() {
+  if (!claimId) return;
+  if (!signedInUser) {
+    claimMessage('Log in to claim your spot', 'Use the same account you joined the waitlist with.', `<a class="button button-gold" href="/account?tab=login&amp;next=book&amp;claim=${encodeURIComponent(claimId)}">Log in</a>`);
+    return;
+  }
+  let entry;
+  try {
+    const snap = await withTimeout(fbFs.getDoc(fbFs.doc(db, 'bookings', claimId)), 5000);
+    entry = snap.exists() ? { id: snap.id, ...snap.data() } : null;
+  } catch (err) {
+    if (err?.code === 'permission-denied') {
+      claimMessage('This spot is held for another account', 'Log in with the account you joined the waitlist with to claim it.');
+      return;
+    }
+    claimMessage('We couldn’t load your spot', 'Check your connection and refresh the page.');
+    return;
+  }
+  if (!entry || !isQueueRecord(entry)) {
+    claimMessage('This spot was already claimed', 'If you claimed it, you’ll see it on your dashboard.', '<a class="button" href="/account">Open dashboard</a>');
+    return;
+  }
+  if (!isMine(entry)) {
+    claimMessage('This spot is held for another account', 'Log in with the account you joined the waitlist with to claim it.');
+    return;
+  }
+  if (!isQueued(entry) || !hasOffer(entry)) {
+    const ended = !isQueued(entry) || offerRanOut(entry);
+    claimMessage(ended ? 'This spot is no longer held' : 'It isn’t your turn yet', ended
+      ? `The ${HOLD_HOURS} hours ran out, so it went to the next family. You can join the waitlist again below.`
+      : 'We’ll email you when a spot opens up for you.');
+    return;
+  }
+  const until = new Date(entry.offerExpiresAt).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
+  claimMessage(`A ${timesText([entry.timeKey])} spot is ready for ${firstName(entry.studentName)}`,
+    `It’s yours every week, starting ${fmtDay(entry.offerDate)}. We’re holding it until ${until}.`,
+    '<button class="button button-gold" type="button" data-claim-go>Claim this spot</button>');
+  $('[data-claim-go]').addEventListener('click', (e) => claimSpot(entry, e.currentTarget));
+}
+
+async function claimSpot(entry, btn) {
+  const status = $('[data-claim-status]');
+  btn.disabled = true;
+  btn.textContent = 'Claiming…';
+  try {
+    if (!hasOffer(entry)) { await renderClaim(); return; }
+    const meta = SLOTS_META.find((m) => m.key === entry.timeKey);
+    const mine = (await fetchMyBookings(entry.offerDate)).filter((b) => sameName(b.studentName, entry.studentName));
+    const problem = mine.some((b) => b.time === meta.label) ? `${entry.studentName} is already booked for this time.`
+      : mine.length >= MAX_BLOCKS ? `${entry.studentName} already has ${MAX_BLOCKS} blocks, which is the limit. Cancel one first, then claim this spot.` : '';
+    if (problem) {
+      status.dataset.state = 'error';
+      status.textContent = problem;
+      btn.disabled = false;
+      btn.textContent = 'Claim this spot';
+      return;
+    }
+    const manageToken = makeToken();
+    const locationLine = formatLocationLine(sessionDocsByDate.get(entry.offerDate)?.location || '', siteConfig);
+    // both or neither: the booking is saved and the family leaves the line. It fails if the entry is already gone.
+    await withTimeout(fbFs.runTransaction(db, async (tx) => {
+      const ref = fbFs.doc(db, 'bookings', entry.id);
+      const now = await tx.get(ref);
+      if (!now.exists() || !hasOffer(now.data())) throw new Error('gone');
+      tx.set(fbFs.doc(fbFs.collection(db, 'bookings')), {
+        type: 'tutoring',
+        manageToken,
+        guest: false,
+        userId: entry.userId,
+        parentName: entry.parentName,
+        parentEmail: entry.parentEmail,
+        parentPhone: '',
+        date: entry.offerDate,
+        startDate: entry.offerDate,
+        time: meta.label,
+        timeKey: meta.key,
+        recurring: true,
+        dayOfWeek: weekdayOf(entry.offerDate),
+        studentName: entry.studentName,
+        grade: entry.grade,
+        subject: entry.subject,
+        topic: '',
+        school: '',
+        firstTime: false,
+        photoOk: false,
+        note: '',
+        location: locationLine,
+        createdAt: fbFs.serverTimestamp(),
+      });
+      tx.delete(ref);
+    }), 8000);
+    sendAutoEmail('booking_confirm', { manageToken });
+    lastBooking = {
+      token: manageToken,
+      childName: entry.studentName,
+      sessionDate: entry.offerDate,
+      startsAt: sessionStartsAtMs(entry.offerDate),
+      slots: [{ time: meta.key, start: meta.start, end: meta.end }],
+      grade: entry.grade,
+      subject: entry.subject,
+      topic: '',
+      parentName: entry.parentName,
+      parentEmail: entry.parentEmail,
+      location: locationLine,
+    };
+    saveBooking(lastBooking);
+    $('[data-claim]').hidden = true;
+    history.replaceState(history.state, '', '/book');
+    showSuccess(lastBooking);
+    renderMyBookings();
+  } catch (err) {
+    if (err?.message === 'gone') { await renderClaim(); return; }
+    status.dataset.state = 'error';
+    status.textContent = 'That didn’t go through. Please check your dashboard, then try again.';
+    btn.disabled = false;
+    btn.textContent = 'Claim this spot';
+  }
+}
+
 /* ---------------- Booking needs an account ---------------- */
-const accountUrl = () => `/account?tab=signup&next=book${selected.size ? `&times=${[...selected].sort().join(',')}` : ''}`;
+const accountUrl = () => {
+  const times = [...selected, ...waiting].sort().join(',');
+  return `/account?tab=signup&next=book${times ? `&times=${times}` : ''}`;
+};
 
 function showAccountNeed() {
   $('[data-need-account]').hidden = Boolean(signedInUser);
@@ -924,18 +1121,24 @@ async function loadDate(date, { preserveSelected = false } = {}) {
   currentDate = date;
   if (!preserveSelected) {
     selected.clear();
+    waiting.clear();
   }
   const sat = thisSaturday;
   if (!sat) return;
 
-  const bookings = await fetchBookingsForDate(sat.date);
+  let counts, queue, offers;
+  try {
+    [counts, queue, offers] = await Promise.all([getAvailability(sat.date), fetchQueue(), offersOn()]);
+  } catch {
+    showLoadError(); // never guess that a time is open
+    return;
+  }
   const slots = SLOTS_META.map((m) => {
     const cap = Number(sat.slotsCap?.[m.label] ?? siteConfig.defaultCapacity ?? 4);
-    const taken = bookings.filter((b) => b.time === m.label).length;
-    return { time: m.key, label: m.label, start: m.start, end: m.end, cap, remaining: Math.max(0, cap - taken) };
+    return { time: m.key, label: m.label, start: m.start, end: m.end, cap, remaining: Math.max(0, cap - counts.taken[m.key] - (offers ? counts.waiting[m.key] : 0)) };
   });
 
-  currentSession = { sat, slots };
+  currentSession = { sat, slots, queue, offers };
   $('[data-session-card]').hidden = false;
   $('[data-when]').textContent = weeklyDayLabel(sat.date);
   const locLine = formatLocationLine(sat.location, siteConfig);
@@ -949,7 +1152,7 @@ async function loadDate(date, { preserveSelected = false } = {}) {
       const labels = blocked.slice(0, 4).map((d) => {
         const reason = sessionDocsByDate.get(d)?.closedReason;
         return reason ? `${fmtDay(d, true)} (${reason})` : fmtDay(d, true);
-      }).join(', ');
+      }).join(', ') + (blocked.length > 4 ? ` and ${blocked.length - 4} more` : '');
       noticeEl.textContent = `No tutoring on ${labels}. Sign up once below — your weekly spot repeats every week until you cancel.`;
     } else {
       noticeEl.textContent = 'Sign up once — your weekly spot repeats every week until you cancel.';
@@ -962,7 +1165,7 @@ async function loadDate(date, { preserveSelected = false } = {}) {
   if (states.success.hidden) show('form');
 }
 
-/* ---------------- Cancel by parent name or email (no sign-in needed) ---------------- */
+/* ---------------- Links to /book#cancel open the cancel help ---------------- */
 function openCancel() {
   if (location.hash === '#cancel') {
     const el = $('#cancel');
@@ -975,114 +1178,6 @@ function openCancel() {
 openCancel();
 addEventListener('hashchange', openCancel);
 
-const cancelForm = $('[data-cancel-form]');
-const cancelStatus = $('[data-cancel-status]');
-let cancelArmed = false;
-let cancelTimer;
-
-cancelForm?.elements.parentName.addEventListener('input', () => {
-  cancelArmed = false;
-  cancelForm.querySelector('button').textContent = 'Cancel booking';
-});
-
-cancelForm?.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const btn = cancelForm.querySelector('button');
-  const queryVal = cancelForm.elements.parentName.value.trim().toLowerCase();
-  if (queryVal.length < 2) {
-    cancelStatus.dataset.state = 'error';
-    cancelStatus.textContent = 'Please enter the parent name or email you booked with.';
-    return;
-  }
-  if (!cancelArmed) {
-    cancelArmed = true;
-    btn.textContent = 'Confirm cancellation';
-    btn.classList.add('is-armed');
-    clearTimeout(cancelTimer);
-    cancelTimer = setTimeout(() => {
-      if (cancelArmed) {
-        cancelArmed = false;
-        btn.textContent = 'Cancel booking';
-        btn.classList.remove('is-armed');
-        cancelStatus.textContent = '';
-      }
-    }, 4500);
-    cancelStatus.dataset.state = 'pending';
-    cancelStatus.textContent = 'Press again to confirm cancellation.';
-    return;
-  }
-
-  clearTimeout(cancelTimer);
-  cancelArmed = false;
-  btn.disabled = true;
-  btn.classList.remove('is-armed');
-  btn.textContent = 'Cancelling…';
-
-  try {
-    const active = await fetchBookingsForDate(currentDate);
-    const matches = active.filter((b) =>
-      (b.parentName || '').trim().toLowerCase() === queryVal ||
-      (b.parentEmail || '').trim().toLowerCase() === queryVal
-    );
-    const families = new Set(matches.map((b) => (b.parentEmail || '').trim().toLowerCase()));
-    if (families.size > 1) {
-      cancelStatus.dataset.state = 'error';
-      cancelStatus.textContent = 'More than one family booked under that name. Please enter the email you booked with instead.';
-    } else if (!matches.length) {
-      cancelStatus.dataset.state = 'error';
-      cancelStatus.innerHTML = `No weekly booking found under that name or email. Need help? Email <a href="mailto:Fctofigh@gmail.com">Fctofigh@gmail.com</a>.`;
-    } else {
-      // only say "cancelled" if the live booking was really removed
-      const live = matches.filter((m) => !String(m.id).startsWith('local_'));
-      if (live.length) {
-        if (!(await withTimeout(initFirebase(), 4000)) || !db) throw new Error('offline');
-        await withTimeout(Promise.all(live.map((m) => {
-          const ref = fbFs.doc(db, 'bookings', m.id);
-          // an older every-week booking only skips this session
-          return m.recurring
-            ? fbFs.setDoc(ref, { cancelledDates: [...(m.cancelledDates || []), currentDate] }, { merge: true })
-            : fbFs.deleteDoc(ref);
-        })), 6000);
-        const sample = live[0];
-        const email = (sample?.parentEmail || '').trim().toLowerCase();
-        if (email) {
-          try {
-            await fbFs.addDoc(fbFs.collection(db, 'bookings'), {
-              type: 'mailing_list',
-              status: 'cancelled',
-              parentName: sample.parentName || 'Parent',
-              parentEmail: email,
-              studentName: sample.studentName || '',
-              grade: sample.grade || '',
-              cancelledDate: currentDate,
-              cancelledTime: sample.time || '',
-              cancelledBy: 'parent',
-              cancelledAt: Date.now(),
-              createdAt: fbFs.serverTimestamp(),
-            });
-          } catch { /* non-blocking */ }
-        }
-      }
-      const matchIds = new Set(matches.map((m) => m.id));
-      const localList = readLS(STORAGE_KEYS.localBookings, []).filter((b) => !matchIds.has(b.id));
-      writeLS(STORAGE_KEYS.localBookings, localList);
-      forgetSession(currentDate);
-      cancelStatus.dataset.state = 'success';
-      cancelStatus.textContent = matches.length > 1
-        ? `Done. ${matches.length} weekly booked blocks were cancelled.`
-        : `Done. Your weekly booking was cancelled.`;
-      cancelForm.reset();
-      await loadDate(currentDate);
-    }
-  } catch {
-    cancelStatus.dataset.state = 'error';
-    cancelStatus.innerHTML = 'Could not cancel right now. Please email <a href="mailto:Fctofigh@gmail.com">Fctofigh@gmail.com</a>.';
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Cancel booking';
-  }
-});
-
 /* ---------------- Optional Firebase Auth prefill (when signed in) ---------------- */
 function applySignedInPrefill() {
   if (!signedInUser) return;
@@ -1092,6 +1187,11 @@ function applySignedInPrefill() {
 
   const kids = Array.isArray(signedInProfile?.savedStudents) ? signedInProfile.savedStudents.filter((k) => k?.name) : [];
   savedKids = kids;
+  $('#wl-kids').innerHTML = kids.map((k) => `<option value="${escapeHtml(k.name)}"></option>`).join('');
+  if (kids.length === 1 && !$('#wl-child').value) {
+    $('#wl-child').value = kids[0].name;
+    $('#wl-child').dispatchEvent(new Event('input'));
+  }
   const box = $('[data-saved-kids]');
   if (box && kids.length) {
     box.hidden = false;
@@ -1146,8 +1246,10 @@ function showLoadError() {
   }
   await loadDate(currentDate);
   // times picked on the dashboard arrive as /book?times=13:00,13:30
+  if (!currentSession) { markAuthKnown(); return; }
   const picked = (new URLSearchParams(location.search).get('times') || '').split(',');
   currentSession?.slots.filter((s) => picked.includes(s.time) && s.remaining > 0).slice(0, MAX_BLOCKS).forEach((s) => selected.add(s.time));
+  currentSession?.slots.filter((s) => picked.includes(s.time) && s.remaining <= 0).slice(0, MAX_BLOCKS).forEach((s) => waiting.add(s.time));
   renderSlots();
   renderSummary();
 
@@ -1170,7 +1272,10 @@ function showLoadError() {
           renderSlots();
         }
         markAuthKnown();
+        if (user && currentSession) currentSession.queue = await fetchQueue();
         showAccountNeed();
+        renderSlots();
+        renderClaim();
       });
     }
   } catch { /* offline: booking will ask them to sign in */ }

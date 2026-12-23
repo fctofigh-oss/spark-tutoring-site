@@ -1,15 +1,7 @@
+import { getPublic } from './_family.js';
 import { BUILTIN_TEAM, resolveTeamList } from './_team-defaults.js';
 
 const STORAGE_KEY = "spark_custom_team";
-const FIREBASE_VER = "13.5.1";
-const firebaseConfig = {
-  apiKey: "AIzaSyBke7emEN0kjDmwVKtYSAwjVatEavQwFXg",
-  authDomain: "spark-tutoring-2826d.firebaseapp.com",
-  projectId: "spark-tutoring-2826d",
-  storageBucket: "spark-tutoring-2826d.firebasestorage.app",
-  messagingSenderId: "225950279829",
-  appId: "1:225950279829:web:fd32d62595b0e6812f539c"
-};
 
 const esc = (str) => String(str ?? "")
   .replace(/&/g, "&amp;")
@@ -79,17 +71,7 @@ function renderTeam(savedMembers) {
 
 async function fetchRemoteTeam() {
   try {
-    const [appMod, fsMod] = await Promise.all([
-      import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-app.js`),
-      import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/firebase-firestore.js`)
-    ]);
-    const app = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(firebaseConfig);
-    const db = fsMod.getFirestore(app);
-    const id = fsMod.documentId();
-    const snap = await fsMod.getDocs(fsMod.query(fsMod.collection(db, "sessions"), fsMod.where(id, ">=", "team_"), fsMod.where(id, "<", "team`")));
-    return snap.docs
-      .map((d) => ({ id: d.id, ...d.data() }))
-      .filter((d) => d.type === "team_member" || d.id.startsWith("team_"));
+    return await getPublic('team');
   } catch {
     return null;
   }

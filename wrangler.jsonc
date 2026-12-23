@@ -20,7 +20,8 @@
     "SITE_URL": "https://sparktutoring.org"
   },
   // 5 PM Eastern every day, in summer and winter time. The bot only sends when there is a session tomorrow.
-  "triggers": { "crons": ["0 21,22 * * *"] },
+  // Every 15 minutes: offers open spots to the waitlist (only while PARENT_EMAILS is on).
+  "triggers": { "crons": ["0 21,22 * * *", "*/15 * * * *"] },
   "observability": { "enabled": true }
 }
 

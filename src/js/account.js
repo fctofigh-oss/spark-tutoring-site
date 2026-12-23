@@ -1,3 +1,4 @@
+import { hasOffer, isQueued, isQueueRecord, lineFor, offerRanOut, placeInLine } from "../waitlist.js";
 import { calendarButton, forgetBooking } from "./_extras.js";
 import { setPortalUser } from './_portal-header.js';
 import { getA11yPrefs, saveA11yPrefs, resetA11yPrefs } from './_a11y.js';
@@ -5,8 +6,10 @@ import { BUILTIN_TEAM, resolveTeamList } from './_team-defaults.js';
 import { SEED_SESSION_LOGS, LEGACY_TUTOR_HOURS } from './_seed-logs.js';
 import { sendAutoEmail, getEmailBotStatus } from './_email.js';
 import { mailingList } from './_mailing.js';
+import { getPublic, myWaitlist, rosterFor } from "./_family.js";
 import { addDays, isClosedDay, OFF_DATES, todayYMD, upcomingDay, weekStatus, weekdayOf } from "../schedule.js";
 import { onNewWeek } from "./_session.js";
+import { joinNote, sessionEditor } from "./_session-editor.js";
 
 // Toggle this flag to true only when previewing the dashboard without Firebase Auth
 const PAUSE_AUTH_FOR_PREVIEW = false;
@@ -329,7 +332,14 @@ async function dbGetAllSessions() {
     const map = readLS(STORAGE_KEYS.previewSessions, {});
     return Object.entries(map).map(([id, data]) => ({ id, ...data }));
   }
-  const snap = await getDocs(collection(db, "sessions"));
+  // tutoring logs and roles are for the team; families get the public part
+  const onTeam = getAllowedAdminTabs().length > 0
+    || await getDoc(doc(db, "sessions", ROLE_ASSIGNMENTS_DOC_ID)).then((s) => s.exists(), () => false); // only the team may open it
+  const snap = onTeam ? await getDocs(collection(db, "sessions")).catch(() => null) : null;
+  if (!snap) {
+    const [cfg, docs] = await Promise.all([getDoc(doc(db, "sessions", CONFIG_DOC_ID)), getPublic("all")]);
+    return [...docs.filter((d) => d.id !== CONFIG_DOC_ID), ...(cfg.exists() ? [{ id: cfg.id, ...cfg.data() }] : [])];
+  }
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
@@ -625,8 +635,9 @@ async function seedSavedStudentsFromPastBookings() {
 // The booking page sends signed-out families here as /account?next=book&times=13:00,13:30
 const pageQuery = new URLSearchParams(window.location.search);
 const nextTimes = pageQuery.get("times") || "";
+const nextClaim = pageQuery.get("claim") || ""; // a waitlist offer, from the link in the email
 const bookNext = pageQuery.get("next") === "book"
-  ? `/book${/^\d\d:\d\d(,\d\d:\d\d)*$/.test(nextTimes) ? `?times=${nextTimes}` : ""}`
+  ? `/book${/^[A-Za-z0-9_-]{6,64}$/.test(nextClaim) ? `?claim=${nextClaim}` : /^\d\d:\d\d(,\d\d:\d\d)*$/.test(nextTimes) ? `?times=${nextTimes}` : ""}`
   : "";
 let signingIn = false; // a form is still saving the profile, so don't leave the page yet
 function returnToBooking() {
@@ -734,6 +745,7 @@ function setActiveNav(prefix, names, name) {
 }
 
 function setView(admin) {
+  $("dashboard-view").classList.toggle("is-admin", admin);
   $("family-view").classList.toggle("hidden", admin);
   $("nav-family-group").classList.toggle("hidden", admin);
   $("panel-admin").classList.toggle("hidden", !admin);
@@ -1383,23 +1395,67 @@ function renderAdminBlockedDates() {
   });
 }
 
-if ($("admin-block-date-form")) {
-  $("admin-block-date-form").onsubmit = async (e) => {
-    e.preventDefault();
-    if (!isExecutive()) return;
-    const date = ($("admin-block-date")?.value || "").trim();
-    const closedReason = ($("admin-block-reason")?.value || "").trim();
-    if (!date) return;
-    try {
-      await dbSetSessionDoc(date, { type: "session", date, closed: true, closedReason }, true);
-      $("admin-block-date-form").reset();
-      setMsg("admin-block-date-status", `Blocked ${formatDateLabel(date)} — families will see it listed as a no-tutoring date on /book.`);
-      await loadSchedule();
-    } catch (err) {
-      setMsg("admin-block-date-status", "Could not block date: " + err.message, true);
-    }
-  };
+/** The tutoring days from `first` to `last`: every main day, plus the other weekend day where it was opened. */
+function tutoringDaysBetween(first, last) {
+  const days = [];
+  for (let d = first; d <= last; d = addDays(d, 1)) {
+    if (weekdayOf(d) === getDefaultDayOfWeek() || sessionDocsByDate.get(d)?.closed === false) days.push(d);
+  }
+  return days;
 }
+
+$("admin-block-date").oninput = () => { $("admin-block-end").min = $("admin-block-date").value; };
+
+$("admin-block-date-form").onsubmit = async (e) => {
+  e.preventDefault();
+  if (!isExecutive()) return;
+  const say = (text, bad) => setMsg("admin-block-date-status", text, bad);
+  const btn = e.submitter || $("admin-block-date-form").querySelector("[type=submit]");
+  const emailBtn = $("admin-block-email");
+  const first = $("admin-block-date").value;
+  const last = $("admin-block-end").value || first;
+  const closedReason = $("admin-block-reason").value.trim();
+  emailBtn.hidden = true;
+  if (!first) return;
+  if (first < todayYMD()) return say("That date has already passed.", true);
+  if (last < first) return say("The last day is before the first day.", true);
+  if (last > addDays(first, 366)) return say("Block up to a year at a time.", true);
+  const oneDay = first === last;
+  if (oneDay && ![0, 6].includes(weekdayOf(first))) return say("Tutoring only runs on weekends, so pick a Saturday or Sunday.", true);
+  const dates = oneDay ? [first] : tutoringDaysBetween(first, last);
+  if (!dates.length) return say("There’s no tutoring between those dates, so there’s nothing to block.", true);
+
+  btn.disabled = true;
+  say("Blocking…");
+  try {
+    await Promise.all(dates.map((date) => dbSetSessionDoc(date, { type: "session", date, closed: true, closedReason }, true)));
+  } catch (err) {
+    btn.disabled = false;
+    await loadSchedule().catch(() => {});
+    return say(`Not every date could be blocked. Check the list below and try again. (${err.message})`, true);
+  }
+  $("admin-block-date-form").reset();
+  $("admin-block-end").min = "";
+  btn.disabled = false;
+  const label = oneDay ? formatDateLabel(first) : `${dates.length} day${dates.length === 1 ? "" : "s"} (${dates.map((d) => formatDateLabel(d).replace(/, \d{4}$/, "")).join("; ")})`;
+  await loadSchedule().catch(() => {});
+
+  let emails;
+  try {
+    const booked = (await dbGetAllBookings()).filter((b) => (b.type || "tutoring") === "tutoring" && b.status !== "cancelled" && dates.some((d) => isOn(b, d)));
+    emails = [...new Set(booked.map((b) => (b.parentEmail || "").trim().toLowerCase()).filter(Boolean))];
+  } catch { return say(`Blocked ${label}. We couldn’t check which families are booked, so look at the board above.`); }
+  if (!emails.length) return say(`Blocked ${label}. No families are booked then.`);
+  const families = `${emails.length} famil${emails.length === 1 ? "y" : "ies"}`;
+  say(`Blocked ${label}. ${families} booked then ${emails.length === 1 ? "hasn’t" : "haven’t"} been told yet.`);
+  emailBtn.textContent = `Email ${families}`;
+  emailBtn.hidden = false;
+  emailBtn.onclick = () => writeToFamilies(emails, {
+    subject: `No tutoring ${oneDay ? `on ${longDate(first)}` : `from ${longDate(dates[0])} to ${longDate(dates.at(-1))}`}`,
+    message: `There’s no tutoring on ${dates.map(longDate).join("; ")}${closedReason ? ` (${closedReason})` : ""}. Your weekly spot is saved, and you don’t need to do anything.`,
+    about: "booked for the blocked dates"
+  });
+};
 
 // ---------- Early Access 4-Digit Session Lock ----------
 function generateRandom4DigitCode() {
@@ -1525,11 +1581,13 @@ if ($("admin-lock-form")) {
   };
 }
 
-// Active tutoring bookings for a given Saturday (older weekly bookings count up to the coming one)
+// Active tutoring bookings for a given session day
 async function getActiveTutoringBookingsForDate(date) {
   let candidates;
   if (previewMode) {
     candidates = await dbGetAllBookings();
+  } else if (!isExecutive()) {
+    candidates = await rosterFor(await currentUser.getIdToken(), date);
   } else {
     const [dateList, recurringList] = await Promise.all([
       dbGetBookingsByField("date", date),
@@ -1547,8 +1605,8 @@ async function recordCancelledEmail({ parentEmail, parentName = "", studentName 
   try {
     let existingDocs = [];
     try {
-      const list = await dbGetBookingsByField("type", "mailing_list");
-      existingDocs = list.filter((d) => d.status !== "preference" && (d.parentEmail || "").trim().toLowerCase() === email);
+      const list = isExecutive() || previewMode ? await dbGetBookingsByField("type", "mailing_list") : (await dbGetBookingsByField("userId", currentUser.uid)).filter((d) => d.type === "mailing_list");
+      existingDocs = list.filter((d) => d.status !== "preference" && !isQueueRecord(d) && (d.parentEmail || "").trim().toLowerCase() === email);
     } catch { existingDocs = []; }
 
     const payload = {
@@ -1582,7 +1640,7 @@ async function syncWaitlistTagForEmail(rawEmail) {
   const targetEmail = rawEmail.trim().toLowerCase();
   if (!targetEmail) return;
   try {
-    const allBookings = await dbGetAllBookings();
+    const allBookings = isExecutive() || previewMode ? await dbGetAllBookings() : await dbGetBookingsByField("userId", currentUser.uid);
     const today = toYMD(new Date());
     let hasActiveBooking = false;
     const waitlistDocs = [];
@@ -1591,7 +1649,7 @@ async function syncWaitlistTagForEmail(rawEmail) {
       if (bEmail !== targetEmail) return;
       if (b.type === "sat_request") return;
       if (b.type === "mailing_list") {
-        if (b.status !== "preference") waitlistDocs.push(b);
+        if (b.status !== "preference" && !isQueueRecord(b)) waitlistDocs.push(b);
       } else if (b.type === "workshop") {
         if (!b.date || b.date >= today) hasActiveBooking = true;
       } else {
@@ -1628,7 +1686,10 @@ const thisWeek = () => weekStatus({
 });
 function isOn(b, date) {
   if (!b.recurring) return b.date === date;
-  return (b.startDate || b.date || "") <= date && date <= thisSaturdayYMD() && !b.cancelledDates?.includes(date);
+  const start = b.startDate || b.date || "";
+  // the coming session has every weekly family; later ones have those who come that weekday
+  const comes = date <= thisSaturdayYMD() || !start || (b.dayOfWeek ?? weekdayOf(start)) === weekdayOf(date);
+  return start <= date && comes && !b.cancelledDates?.includes(date);
 }
 const byTime = (a, b) => TIME_SLOTS.indexOf(a.time) - TIME_SLOTS.indexOf(b.time);
 
@@ -1725,7 +1786,36 @@ function renderOverview() {
   }));
 }
 
+// Times this family is waiting for, with their place in line
+async function loadMyWaitlist() {
+  const box = $("fam-waitlist");
+  let line = [];
+  try {
+    line = previewMode
+      ? (await dbGetBookingsByField("queued", true)).filter(isQueued).map((e, _, all) => ({ ...e, place: placeInLine(all, e) }))
+      : (await myWaitlist(await currentUser.getIdToken())).filter(isQueued);
+  } catch { /* the rest of the dashboard still works */ }
+  if (!currentUser) return;
+  const mine = line.filter((e) => e.userId === currentUser.uid && !offerRanOut(e)).sort(byTime);
+  box.classList.toggle("hidden", !mine.length);
+  box.innerHTML = mine.length ? `<h3>Waitlist</h3><ul class="dash-list">${mine.map((e) => listRow({
+    title: `${e.studentName || "Student"}, ${blockLabel(e.time)} PM`,
+    tag: hasOffer(e) ? `<span class="tag-signed-up">Spot ready</span>` : "",
+    lines: [hasOffer(e)
+      ? `Held for you until ${new Date(e.offerExpiresAt).toLocaleString("en-US", { weekday: "long", hour: "numeric", minute: "2-digit" })}`
+      : `Number ${e.place} in line`],
+    actions: `${hasOffer(e) ? `<a class="btn btn-sm" href="/book?claim=${encodeURIComponent(e.id)}">Claim</a>` : ""}<button class="link-danger" type="button" data-leave="${esc(e.id)}" aria-label="Leave the ${esc(blockLabel(e.time))} waitlist">Leave</button>`,
+  })).join("")}</ul>` : "";
+  box.querySelectorAll("[data-leave]").forEach((btn) => confirmTwice(btn, "Tap again to leave", async () => {
+    await dbDeleteBookingDoc(btn.dataset.leave);
+    await loadMyWaitlist();
+    setMsg("mine-status", "You’ve left the waitlist for that time.");
+    $("h-mine").focus({ preventScroll: true });
+  }, { busy: "Leaving…", failed: "That didn’t go through. Please try again, or email Fctofigh@gmail.com." }));
+}
+
 async function loadMyBookings() {
+  loadMyWaitlist();
   try {
     myBookings = (await dbGetBookingsByField("userId", currentUser.uid)).filter((b) => (b.type || "tutoring") === "tutoring");
     bookingsFailed = false;
@@ -1841,8 +1931,12 @@ async function loadAdminRoster() {
   $("admin-day").classList.toggle("hidden", date < toYMD(new Date())); // past days can't be planned
 
   let list;
+  let queue = [];
   try {
-    list = await getActiveTutoringBookingsForDate(date);
+    [list, queue] = await Promise.all([
+      getActiveTutoringBookingsForDate(date),
+      dbGetBookingsByField("queued", true).catch(() => [])
+    ]);
   } catch {
     $("admin-stats").textContent = "";
     $("admin-roster").innerHTML = emptyNote("The roster didn’t load. Refresh the page to try again.");
@@ -1868,46 +1962,204 @@ async function loadAdminRoster() {
     const here = list.filter((b) => b.time === t);
     const total = Math.max(cap(t), here.length);
     const people = here.map((b) => `<li>
-        <div class="board-parent">
-          <strong><span>${esc(b.parentName || "Parent")}</span></strong>
-          ${b.parentEmail ? `<p><a href="mailto:${esc(b.parentEmail)}">${esc(b.parentEmail)}</a></p>` : ""}
-          ${[["Student", b.studentName], ["Phone", b.parentPhone], ["Grade", b.grade ? gradeLabel(b.grade) : ""], ["Subject", b.subject], ["Notes", b.note || b.topic]]
-            .filter(([, value]) => value != null && String(value).trim() !== "")
-            .map(([label, value]) => `<p><span>${label}:</span> ${esc(value)}</p>`).join("")}
+        <div class="board-student">
+          <strong>${esc(b.studentName || "Student")}</strong>
+          <p>${esc([gradeLabel(b.grade), b.subject].filter(Boolean).join(" · "))}</p>
         </div>
-        <div class="actions"><button class="button button-sm" type="button" data-edit-session data-edit-values="${esc(JSON.stringify({
-          parentName: b.parentName, email: b.parentEmail, phone: b.parentPhone,
-          studentName: b.studentName, school: b.school, grade: b.grade, subject: b.subject,
-          topic: b.topic || b.note, notes: b.notes || b.note,
-          firstTime: b.firstTime, photo: b.photoConsent ?? b.photoOk,
-          day: b.date, time: blockLabel(t), location: b.location
-        }))}" aria-label="Edit ${esc(b.parentName || "parent")}">Edit</button></div>
+        <div class="board-parent">
+          <span>${esc(b.parentName || "Parent")}</span>
+          <p>${[b.parentEmail ? `<a href="mailto:${esc(b.parentEmail)}">${esc(b.parentEmail)}</a>` : "", b.parentPhone ? `<a href="tel:${esc(String(b.parentPhone).replace(/[^+\d]/g, ""))}">${esc(b.parentPhone)}</a>` : ""].join("")}</p>
+        </div>
+        <div class="actions"><button class="button button-sm" type="button" data-edit="${esc(b.id)}" aria-label="Edit ${esc(b.studentName || "this booking")} at ${esc(blockLabel(t))}">Edit</button></div>
+        ${b.note || b.topic ? `<p class="board-note">${esc(b.note || b.topic)}</p>` : ""}
       </li>`).join("");
+    const line = date < toYMD(new Date()) ? [] : lineFor(queue, to24h(t));
+    const waitingHere = line.length ? `<div class="board-line"><h4>Waitlist (${line.length})</h4><ol>${line.map((e) => `<li>
+        <span>${esc(e.studentName || "Student")}, ${esc([gradeLabel(e.grade), e.subject].filter(Boolean).join(" · "))}<br>${esc(e.parentName || "Parent")} · <a href="mailto:${esc(e.parentEmail)}">${esc(e.parentEmail)}</a>${hasOffer(e) ? `<br>Spot held until ${esc(new Date(e.offerExpiresAt).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }))}` : ""}</span>
+        <span class="board-line-actions"><button class="btn btn-sm" type="button" data-give="${esc(e.id)}" aria-label="Book ${esc(e.studentName || "student")} in at ${esc(blockLabel(t))}">Book in</button>
+        <button class="link-danger" type="button" data-unqueue="${esc(e.id)}" aria-label="Remove ${esc(e.studentName || "student")} from the waitlist">Remove</button></span></li>`).join("")}</ol></div>` : "";
     const pips = Array.from({ length: Math.min(total, 12) }, (_, i) => `<i${i < here.length ? ' class="on"' : ""}></i>`).join("");
     return `<div class="board-row">
       <div class="board-time"><b>${esc(blockLabel(t) || "No time")}</b><span class="board-pips" role="img" aria-label="${here.length} of ${cap(t)} booked">${pips}</span></div>
       ${here.length ? `<ul>${people}</ul>` : `<p class="board-open">${sat.closed ? "Closed" : "No one yet"}</p>`}
+      ${waitingHere}
     </div>`;
   }).join("");
-  $("admin-roster").querySelectorAll("[data-del]").forEach((btn) => confirmTwice(btn, "Tap again to remove", async () => {
-    const gone = list.find((b) => b.id === btn.dataset.del);
-    await dbDeleteBookingDoc(btn.dataset.del);
-    if (gone?.parentEmail) {
+  $("admin-roster").querySelectorAll("[data-unqueue]").forEach((btn) => confirmTwice(btn, "Tap again to remove", async () => {
+    await dbDeleteBookingDoc(btn.dataset.unqueue);
+    await Promise.all([loadAdminRoster(), loadAdminMailingList()]);
+    setMsg("roster-status", "Removed from the waitlist.");
+  }, removing("roster-status")));
+  $("admin-roster").querySelectorAll("[data-edit]").forEach((btn) => {
+    btn.onclick = () => {
+      const booking = list.find((b) => b.id === btn.dataset.edit);
+      openBooking({ booking, siblings: list.filter((b) => b !== booking && studentKey(b) === studentKey(booking)), date, dateLabel: shortDay(date) });
+    };
+  });
+  $("admin-roster").querySelectorAll("[data-give]").forEach((btn) => {
+    const entry = queue.find((e) => e.id === btn.dataset.give);
+    const isFull = list.filter((b) => b.time === entry.time).length >= cap(entry.time);
+    confirmTwice(btn, isFull ? "It’s full. Book anyway?" : "Tap again to book", () => bookFromWaitlist(entry, date),
+      { busy: "Booking…", status: "roster-status", failed: "That couldn’t be booked right now. Please try again." });
+  });
+  roster = { date, list };
+  filterRoster();
+  loadAway(date);
+}
+
+// ---------- ADMIN: booking tools for the board ----------
+let roster = { date: "", list: [] };
+const shortDay = (ymd) => parseYMD(ymd)?.toLocaleDateString("en-US", { month: "short", day: "numeric" }) || ymd;
+const refreshBoard = () => Promise.all([loadAdminRoster(), loadMyBookings(), loadAdminMailingList()]);
+
+/** Who holds a time, and how many spots are left after them and any offers to the waitlist. */
+async function spotsLeft(date, time) {
+  const [weekly, dated, queue] = await Promise.all([
+    dbGetBookingsByField("recurring", true), dbGetBookingsByField("date", date), dbGetBookingsByField("queued", true).catch(() => []),
+  ]);
+  // a family skipping a week still has their weekly spot
+  const taken = mergeById(dated, weekly).filter((b) => (b.type || "tutoring") === "tutoring" && b.status !== "cancelled" && b.time === time);
+  const held = lineFor(queue, to24h(time)).filter((e) => hasOffer(e)).length;
+  const cap = Number(allSaturdays.find((s) => s.date === date)?.slots[time] ?? siteConfig.defaultCapacity ?? 4);
+  return { left: cap - taken.length - held, taken };
+}
+
+/** Saves a new booking for a family, on their own account if they have one, and emails them if emails are on. */
+async function addBookingFor(date, values, time, recurring, knownUid = "") {
+  if (!registeredAccounts.length) await loadRegisteredAccounts();
+  const account = registeredAccounts.find((u) => (u.email || "").trim().toLowerCase() === values.parentEmail);
+  const uid = knownUid || account?.uid || "";
+  const manageToken = Array.from(crypto.getRandomValues(new Uint8Array(10)), (x) => x.toString(16).padStart(2, "0")).join("");
+  await dbAddBookingDoc({
+    type: "tutoring", manageToken, guest: !uid, userId: uid || `guest:${values.parentEmail}`, addedBy: "admin",
+    ...values, note: joinNote(values), date, startDate: date, time, timeKey: to24h(time), recurring, dayOfWeek: weekdayOf(date),
+    location: formatLocationLine(allSaturdays.find((s) => s.date === date)?.location || "")
+  });
+  return (await sendAutoEmail("booking_confirm", { manageToken })).ok ? " We emailed them a confirmation." : " They weren’t emailed.";
+}
+
+async function bookFromWaitlist(entry, date) {
+  const { taken } = await spotsLeft(date, entry.time);
+  let note = "";
+  if (!taken.some((b) => studentKey(b) === studentKey(entry))) {
+    note = await addBookingFor(date, {
+      parentName: entry.parentName || "", parentEmail: (entry.parentEmail || "").trim().toLowerCase(), parentPhone: entry.parentPhone || "",
+      studentName: entry.studentName || "", grade: entry.grade || "", subject: entry.subject || "",
+      school: "", topic: "", notes: "", firstTime: false, photoOk: false
+    }, entry.time, true, entry.userId);
+  }
+  await dbDeleteBookingDoc(entry.id);
+  await refreshBoard();
+  setMsg("roster-status", `${entry.studentName || "The student"} is booked for ${blockLabel(entry.time)} every week.${note}`);
+}
+
+const openBooking = sessionEditor({
+  times: TIME_SLOTS,
+  blockLabel,
+  confirmTwice,
+  spotsLeft,
+  async save({ booking, siblings, values, time }) {
+    const patch = { ...values, note: joinNote(values) };
+    await Promise.all([booking, ...siblings].map((b) => dbUpdateBookingDoc(b.id, b === booking ? { ...patch, time, timeKey: to24h(time) } : patch)));
+    await refreshBoard();
+    setMsg("roster-status", booking.time === time ? `Saved ${values.studentName}’s details.` : `Saved. ${values.studentName} moved from ${blockLabel(booking.time)} to ${blockLabel(time)}.`);
+  },
+  async add({ date, values, time, recurring }) {
+    const note = await addBookingFor(date, values, time, recurring);
+    await refreshBoard();
+    setMsg("roster-status", `Added ${values.studentName} at ${blockLabel(time)}${recurring ? " every week" : ` on ${shortDay(date)}`}.${note}`);
+  },
+  async skip({ booking, siblings, date }) {
+    await Promise.all([booking, ...siblings].filter((b) => b.recurring).map((b) => dbUpdateBookingDoc(b.id, { cancelledDates: [...new Set([...(b.cancelledDates || []), date])] })));
+    await refreshBoard();
+    setMsg("roster-status", `${booking.studentName || "The student"} is skipping ${shortDay(date)} and keeps their weekly spot.`);
+  },
+  async remove({ booking, siblings, date }) {
+    await dbDeleteBookingDoc(booking.id);
+    if (booking.parentEmail && !siblings.length) {
       await recordCancelledEmail({
-        parentEmail: gone.parentEmail,
-        parentName: gone.parentName || "Parent",
-        studentName: gone.studentName || "",
-        grade: gone.grade || "",
-        date: gone.date || date,
-        time: gone.time || "",
-        cancelledBy: "admin"
+        parentEmail: booking.parentEmail, parentName: booking.parentName || "Parent", studentName: booking.studentName || "", grade: booking.grade || "",
+        date: booking.date || date, time: booking.time || "", cancelledBy: "admin"
       });
     }
-    await syncWaitlistTagForEmail(gone?.parentEmail);
-    await Promise.all([loadAdminRoster(), loadMyBookings(), loadAdminMailingList()]);
-    setMsg("roster-status", `Removed ${gone?.studentName || "the booking"} from ${blockLabel(gone?.time)}. Email added to Cancelled list.`);
-  }, removing("roster-status")));
+    await syncWaitlistTagForEmail(booking.parentEmail);
+    await refreshBoard();
+    setMsg("roster-status", `Removed ${booking.studentName || "the booking"} from ${blockLabel(booking.time)}.`);
+  }
+});
+
+// Weekly families who are skipping the picked day, with a way to undo it
+async function loadAway(date) {
+  const box = $("roster-away");
+  let away = [];
+  try {
+    away = (await dbGetBookingsByField("recurring", true)).filter((b) => (b.type || "tutoring") === "tutoring" && b.status !== "cancelled" && b.cancelledDates?.includes(date)).sort(byTime);
+  } catch { /* the board itself loaded */ }
+  if ($("admin-date-select").value !== date) return;
+  box.classList.toggle("hidden", !away.length);
+  box.innerHTML = away.length ? `<h3>Skipping ${esc(shortDay(date))}</h3><ul class="dash-list">${away.map((b) => listRow({
+    title: `${b.studentName || "Student"}, ${blockLabel(b.time)} PM`,
+    lines: [b.parentName || b.parentEmail],
+    actions: `<button class="btn btn-outline btn-sm" type="button" data-back="${esc(b.id)}" aria-label="Put ${esc(b.studentName || "student")} back">Put back</button>`
+  })).join("")}</ul>` : "";
+  box.querySelectorAll("[data-back]").forEach((btn) => {
+    btn.onclick = async () => {
+      const b = away.find((x) => x.id === btn.dataset.back);
+      btn.disabled = true;
+      try {
+        await dbUpdateBookingDoc(b.id, { cancelledDates: b.cancelledDates.filter((d) => d !== date) });
+        await loadAdminRoster();
+        setMsg("roster-status", `${b.studentName || "The student"} is back on for ${shortDay(date)}.`);
+      } catch {
+        btn.disabled = false;
+        setMsg("roster-status", "That couldn’t be saved. Please try again.", true);
+      }
+    };
+  });
 }
+
+function filterRoster() {
+  const find = $("roster-search").value.trim().toLowerCase();
+  $("admin-roster").querySelectorAll(".board-row").forEach((row) => {
+    let hits = 0;
+    row.querySelectorAll("li").forEach((li) => {
+      const hit = !find || li.textContent.toLowerCase().includes(find);
+      li.hidden = !hit;
+      if (hit) hits++;
+    });
+    row.querySelectorAll(".board-line").forEach((box) => { box.hidden = !box.querySelector("li:not([hidden])"); });
+    row.hidden = Boolean(find) && !hits;
+  });
+}
+$("roster-search").oninput = filterRoster;
+$("roster-add").onclick = () => openBooking({ date: $("admin-date-select").value, dateLabel: shortDay($("admin-date-select").value) });
+
+/** Opens the email form filled in for these families. Nothing is sent until the admin presses send. */
+function writeToFamilies(emails, { subject, message = "", about }) {
+  $("bc-recipients").value = emails.join(", ");
+  $("bc-subject").value = subject;
+  $("bc-message").value = message; // replaces the "new website" message, so it isn't sent by mistake
+  $("bc-cta-label").value = "Book or manage your spot"; // the button opens /book
+  showAdminTab("emails");
+  setMsg("admin-bc-status", `Ready to write to ${emails.length} famil${emails.length === 1 ? "y" : "ies"} ${about}.${emails.length > 50 ? " Only 50 can be sent at once, so split the list." : ""}`);
+  $("admin-email-broadcast").scrollIntoView({ block: "start" });
+  $("bc-message").focus({ preventScroll: true });
+}
+
+const rosterEmails = () => [...new Set(roster.list.map((b) => (b.parentEmail || "").trim().toLowerCase()).filter(Boolean))];
+$("roster-copy").onclick = async () => {
+  const emails = rosterEmails();
+  if (!emails.length) return setMsg("roster-status", "Nobody is booked this day yet.", true);
+  try {
+    await navigator.clipboard.writeText(emails.join(", "));
+    setMsg("roster-status", `Copied ${emails.length} email${emails.length === 1 ? "" : "s"}.`);
+  } catch { setMsg("roster-status", emails.join(", ")); }
+};
+$("roster-email").onclick = () => {
+  const emails = rosterEmails();
+  if (!emails.length) return setMsg("roster-status", "Nobody is booked this day yet.", true);
+  writeToFamilies(emails, { subject: `About tutoring on ${longDate(roster.date)}`, about: `booked for ${longDate(roster.date)}` });
+};
 $("admin-date-select").onchange = () => {
   pickedAdminDay = true;
   if (!$("log-edit-id")?.value) $("log-date").value = logDay();
@@ -2022,6 +2274,15 @@ async function loadAdminMailingList() {
       if (!email) return;
       if (w.status === "preference") {
         choices.set(email, Boolean(w.unsubscribed));
+        return;
+      }
+      if (isQueueRecord(w)) { // waiting for a full time; the entry itself is never re-tagged
+        if (!isQueued(w) || contacts.has(email)) return;
+        contacts.set(email, {
+          email, parentName: w.parentName || "Parent", status: "waitlist",
+          students: new Set(w.studentName ? [`${w.studentName}${w.grade ? ` (Gr. ${w.grade})` : ""}`] : []),
+          details: [`Waiting for ${blockLabel(w.time)} PM`], waitlistDocIds: [w.id]
+        });
         return;
       }
 
@@ -3658,6 +3919,7 @@ function renderAdminSessionLogs({ prefillIfEmpty = false } = {}) {
 async function renderFastRosterLog() {
   const wrap = $("log-fast-roster");
   if (!wrap) return;
+  if (!canManageLogs()) return; // only they see the log form
   const date = logDay();
   if ($("log-fast-sub")) {
     $("log-fast-sub").textContent = `Booked students for ${formatDateLabel(date)} — pick a tutor and tap Log to record in one click.`;
@@ -4399,7 +4661,7 @@ if ($("admin-broadcast-form")) {
       setMsg("admin-bc-status", err.message, true);
     } finally {
       btn.disabled = false;
-      btn.textContent = "Send via Resend";
+      btn.textContent = "Send email";
     }
   };
 }

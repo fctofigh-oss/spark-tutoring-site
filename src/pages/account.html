@@ -2,7 +2,7 @@
   "title": "Sign Up & Account",
   "description": "Sign up or log in to book Saturday K–8 STEM+ tutoring with Spark Tutoring.",
   "nav": "account",
-  "scripts": ["account", "session-edit-preview"],
+  "scripts": ["account"],
   "sky": "book",
   "head": "<link rel=\"modulepreload\" href=\"https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js\"><link rel=\"modulepreload\" href=\"https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js\"><link rel=\"modulepreload\" href=\"https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js\">"
 }-->
@@ -171,13 +171,13 @@
       </div>
       <div id="nav-admin-group" class="dash-nav-links hidden">
         <button id="admin-tab-sessions" class="active" type="button" aria-current="true">Sessions</button>
-        <button id="admin-tab-workshops" type="button">Workshops<span id="admin-workshops-count" class="nav-count hidden">0</span></button>
         <button id="admin-tab-logs" type="button">Session log<span id="admin-logs-count" class="nav-count hidden">0</span></button>
-        <button id="admin-tab-roles" type="button">Roles<span id="admin-roles-count" class="nav-count hidden">0</span></button>
-        <button id="admin-tab-sat" type="button">SAT requests<span id="admin-sat-count" class="nav-count hidden">0</span></button>
         <button id="admin-tab-emails" type="button">Mailing list<span id="admin-emails-count" class="nav-count hidden">0</span></button>
+        <button id="admin-tab-sat" type="button">SAT requests<span id="admin-sat-count" class="nav-count hidden">0</span></button>
+        <button id="admin-tab-workshops" type="button">Workshops<span id="admin-workshops-count" class="nav-count hidden">0</span></button>
         <button id="admin-tab-team" type="button">Team<span id="admin-team-count" class="nav-count hidden">0</span></button>
         <button id="admin-tab-photos" type="button">Photos<span id="admin-photos-count" class="nav-count hidden">0</span></button>
+        <button id="admin-tab-roles" type="button">Roles<span id="admin-roles-count" class="nav-count hidden">0</span></button>
       </div>
     </nav>
 
@@ -201,6 +201,7 @@
         <h2 id="h-mine" class="sr-only" tabindex="-1">Bookings</h2>
         <div id="mine-status" class="msg" role="status" aria-live="polite"></div>
         <div id="fam-next" class="pass" aria-live="polite"></div>
+        <div id="fam-waitlist" class="portal-card dash-past hidden"></div>
         <div id="mine-container" class="portal-card dash-past"></div>
       </section>
 
@@ -487,110 +488,40 @@
     <!-- ADMIN PANEL -->
     <div id="panel-admin" class="hidden">
       <div id="admin-pane-sessions">
-        <section class="dash-band portal-card family-edit-panel" aria-labelledby="family-edit-heading">
-          <h2 id="family-edit-heading">Edit family details</h2>
-          <p class="hint">Edit form preview. Changes are not saved to existing family records.</p>
-          <details>
-            <summary class="button"><span class="edit-open-label">Open edit form</span><span class="edit-close-label">Close edit form</span></summary>
-            <p class="hint">Choose a grade and subject, or use the suggested session options below.</p>
-            <fieldset class="book-section" style="margin-top:20px;">
-              <legend>Parent or guardian</legend>
-              <div class="field-row">
-                <label class="field">Full name <input class="input" id="edit-parent-name" autocomplete="name"></label>
-                <label class="field">Email <input class="input" id="edit-parent-email" type="email"></label>
-              </div>
-              <label class="field">Phone <input class="input" id="edit-parent-phone" type="tel"></label>
-              <label class="field">Tutor notes <textarea class="textarea" id="edit-notes" rows="3"></textarea></label>
-              <label class="check"><input type="checkbox" id="edit-photo"><span>Photos may be shared</span></label>
-            </fieldset>
-            <fieldset class="book-section">
-              <legend>Student details</legend>
-              <div class="field-row">
-                <label class="field">Student name <input class="input" id="edit-student-name"></label>
-                <label class="field">School <input class="input" id="edit-school"></label>
-              </div>
-              <fieldset class="field">
-                <legend class="label">Grade</legend>
-                <div class="chip-group">
-                  <input type="radio" name="edit-grade" id="edit-grade-K" value="K"><label for="edit-grade-K">K</label>
-                  <input type="radio" name="edit-grade" id="edit-grade-1" value="1"><label for="edit-grade-1">1</label>
-                  <input type="radio" name="edit-grade" id="edit-grade-2" value="2"><label for="edit-grade-2">2</label>
-                  <input type="radio" name="edit-grade" id="edit-grade-3" value="3"><label for="edit-grade-3">3</label>
-                  <input type="radio" name="edit-grade" id="edit-grade-4" value="4"><label for="edit-grade-4">4</label>
-                  <input type="radio" name="edit-grade" id="edit-grade-5" value="5"><label for="edit-grade-5">5</label>
-                  <input type="radio" name="edit-grade" id="edit-grade-6" value="6"><label for="edit-grade-6">6</label>
-                  <input type="radio" name="edit-grade" id="edit-grade-7" value="7"><label for="edit-grade-7">7</label>
-                  <input type="radio" name="edit-grade" id="edit-grade-8" value="8"><label for="edit-grade-8">8</label>
-                </div>
-              </fieldset>
-              <fieldset class="field">
-                <legend class="label">Subject</legend>
-                <div class="chip-group">
-                  <input type="radio" name="edit-subject" id="edit-subject-0" value="Math"><label for="edit-subject-0">Math</label>
-                  <input type="radio" name="edit-subject" id="edit-subject-1" value="Science"><label for="edit-subject-1">Science</label>
-                  <input type="radio" name="edit-subject" id="edit-subject-2" value="Technology"><label for="edit-subject-2">Technology</label>
-                  <input type="radio" name="edit-subject" id="edit-subject-3" value="Engineering"><label for="edit-subject-3">Engineering</label>
-                  <input type="radio" name="edit-subject" id="edit-subject-4" value="English"><label for="edit-subject-4">English</label>
-                  <input type="radio" name="edit-subject" id="edit-subject-5" value="Languages"><label for="edit-subject-5">Languages</label>
-                  <input type="radio" name="edit-subject" id="edit-subject-6" value="Not sure"><label for="edit-subject-6">Not sure</label>
-                </div>
-              </fieldset>
-              <label class="field">What are they working on? <input class="input" id="edit-topic"></label>
-              <label class="check"><input type="checkbox" id="edit-first-time"><span>First time at Spark</span></label>
-            </fieldset>
-            <fieldset class="book-section">
-              <legend>Reserved time slot</legend>
-              <div class="field-row">
-                <label class="field">Day and date <input class="input" id="edit-slot-day" list="edit-day-options" placeholder="Day or date"><datalist id="edit-day-options"><option value="Saturday"></option><option value="Sunday"></option></datalist></label>
-                <label class="field">Time <input class="input" id="edit-slot-time" list="edit-time-options" placeholder="Choose a time">
-                  <datalist id="edit-time-options"><option value="1:00 PM"></option><option value="1:30 PM"></option><option value="2:00 PM"></option><option value="2:30 PM"></option><option value="3:00 PM"></option><option value="3:30 PM"></option><option value="4:00 PM"></option><option value="4:30 PM"></option></datalist></label>
-              </div>
-              <label class="field">Library branch <input class="input" id="edit-slot-location" list="edit-branch-options" placeholder="Choose a library">
-                <datalist id="edit-branch-options"><option value="Central Branch Library"></option><option value="Miller Branch Library"></option></datalist></label>
-            </fieldset>
-          </details>
-        </section>
-        <style>
-          #admin-roster .board-row li { grid-template-columns: minmax(0, 1fr) auto; }
-          #admin-roster .board-parent { grid-row: auto; }
-          #admin-roster .actions { margin: 0; }
-          .family-edit-panel details { margin-top: 14px; }
-          .family-edit-panel .edit-close-label,
-          .family-edit-panel details[open] .edit-open-label { display: none; }
-          .family-edit-panel details[open] .edit-close-label { display: inline; }
-          .family-edit-panel details[open] {
-            position: fixed;
-            inset: 0;
-            z-index: 1000;
-            margin: 0;
-            padding: clamp(16px, 3vw, 48px);
-            overflow-y: auto;
-            background: var(--bg, #040a1c);
-            color: var(--ink, #eef2fb);
-          }
-          .family-edit-panel details[open] > summary {
-            display: inline-flex;
-            position: sticky;
-            top: 0;
-            z-index: 1;
-            background: var(--navy, #061233);
-          }
-          .family-edit-panel details[open] .book-section {
-            width: 100%;
-            padding: clamp(16px, 2.5vw, 36px);
-          }
-          .family-edit-panel summary { cursor: pointer; }
-          .family-edit-panel .book-section { border: 1px solid var(--line-2); border-radius: 14px; padding: 16px; margin: 18px 0; min-width: 0; background: var(--surface); }
-          .family-edit-panel .book-section > legend { float: none; width: auto; padding: 0 6px; color: var(--gold-2); font-size: 19px; }
-          .family-edit-panel .field { display: block; min-width: 0; }
-          .family-edit-panel .chip-group input:checked + label { background: rgba(255,192,0,.16); border-color: var(--gold); color: var(--gold-2); }
-          @media (max-width: 560px) {
-            .family-edit-panel .book-section { padding: 12px; }
-            .family-edit-panel .field-row { grid-template-columns: minmax(0,1fr); }
-          }
-        </style>
-
-
+        <dialog id="booking-dialog" class="portal-card booking-dialog" aria-labelledby="be-title">
+          <form id="booking-form" novalidate>
+            <div class="booking-head">
+              <h2 id="be-title">Edit booking</h2>
+              <button id="be-close" class="btn btn-outline btn-sm" type="button">Close</button>
+            </div>
+            <p id="be-sub" class="admin-help"></p>
+            <div class="booking-grid">
+              <div><label for="be-student">Student’s name</label><input id="be-student" type="text" maxlength="100" autocomplete="off"></div>
+              <div><label for="be-time">Time</label><select id="be-time"></select></div>
+              <div><label for="be-grade">Grade</label><select id="be-grade"><option value="">Not set</option><option>K</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></div>
+              <div><label for="be-subject">Subject</label><select id="be-subject"><option value="">Not set</option><option>Math</option><option>Science</option><option>Technology</option><option>Engineering</option><option value="English / Reading &amp; Writing">English</option><option value="World Languages">Languages</option><option value="General STEM+">Not sure</option></select></div>
+              <div id="be-weekly-wrap"><label for="be-weekly">Repeats</label><select id="be-weekly"><option value="weekly">Every week</option><option value="once">Just this day</option></select></div>
+              <div><label for="be-parent">Parent’s name</label><input id="be-parent" type="text" maxlength="100" autocomplete="off"></div>
+              <div><label for="be-email">Parent’s email</label><input id="be-email" type="email" maxlength="254" autocomplete="off"></div>
+              <div><label for="be-phone">Phone <span class="opt">optional</span></label><input id="be-phone" class="input" type="tel" maxlength="30" autocomplete="off"></div>
+              <div><label for="be-school">School <span class="opt">optional</span></label><input id="be-school" type="text" maxlength="120"></div>
+              <div><label for="be-topic">Working on <span class="opt">optional</span></label><input id="be-topic" type="text" maxlength="200"></div>
+            </div>
+            <label for="be-notes">Notes for tutors <span class="opt">optional</span></label>
+            <textarea id="be-notes" rows="2" maxlength="1000"></textarea>
+            <div class="booking-checks">
+              <label><input id="be-first" type="checkbox"> First time at Spark</label>
+              <label><input id="be-photo" type="checkbox"> Photos may be shared</label>
+            </div>
+            <div id="be-status" class="msg" role="alert"></div>
+            <button id="be-save" class="btn" type="submit">Save changes</button>
+            <div id="be-more" class="booking-more">
+              <button id="be-skip" class="btn btn-outline btn-sm" type="button">Skip this week</button>
+              <button id="be-remove" class="btn btn-danger btn-sm" type="button">Remove booking</button>
+              <p>Parents aren’t emailed about these changes.</p>
+            </div>
+          </form>
+        </dialog>
         <div class="board-top portal-card">
           <div class="board-pick">
             <label for="admin-date-select">Session day</label>
@@ -606,12 +537,80 @@
         </div>
         <div id="roster-status" class="msg" role="status" aria-live="polite"></div>
         <dl id="admin-stats" class="board-stats"></dl>
+        <div class="board-tools">
+          <label class="sr-only" for="roster-search">Find a student or parent</label>
+          <input id="roster-search" class="input" type="search" placeholder="Find a student or parent" autocomplete="off">
+          <button id="roster-add" class="btn btn-sm" type="button">Add a booking</button>
+          <button id="roster-email" class="btn btn-outline btn-sm" type="button">Email these families</button>
+          <button id="roster-copy" class="btn btn-outline btn-sm" type="button">Copy emails</button>
+        </div>
         <div id="admin-roster" class="board portal-card"></div>
+        <div id="roster-away" class="portal-card dash-past hidden"></div>
+
+      <section id="admin-off-dates" class="dash-band portal-card" aria-labelledby="h-offdates">
+        <div class="dash-band-head">
+          <h2 id="h-offdates">Block out no-tutoring dates</h2>
+          <p>Block one day, or add a last day to block a whole break. Weekly families keep their spots, and the dates show as a notice on the booking page.</p>
+        </div>
+        <div class="dash-band-body">
+          <form id="admin-block-date-form" class="portal-row" style="align-items:end;">
+            <div>
+              <label for="admin-block-date">Date to block <span class="opt">*</span></label>
+              <input id="admin-block-date" type="date" required>
+            </div>
+            <div>
+              <label for="admin-block-end">Last day <span class="opt">(optional)</span></label>
+              <input id="admin-block-end" type="date">
+            </div>
+            <div>
+              <label for="admin-block-reason">Reason <span class="opt">(optional)</span></label>
+              <input id="admin-block-reason" type="text" placeholder="e.g., Winter break, Library closed">
+            </div>
+            <div>
+              <button class="btn" type="submit" style="width:100%;">Block date</button>
+            </div>
+          </form>
+          <div id="admin-block-date-status" class="msg" role="status" aria-live="polite"></div>
+          <button id="admin-block-email" class="btn btn-outline btn-sm" type="button" hidden></button>
+          <div id="admin-blocked-dates-list" style="margin-top:14px;"></div>
+        </div>
+      </section>
+
+      <section id="admin-lock" class="dash-band portal-card" aria-labelledby="h-lock">
+        <div class="dash-band-head">
+          <h2 id="h-lock">Early access code</h2>
+          <p>Only families with the 4-digit code can book while this is on.</p>
+          <span id="admin-lock-pill" class="badge-soft">Open to everyone</span>
+        </div>
+        <div class="dash-band-body">
+          <div class="setting-row">
+            <div class="setting-row-info"><strong>Require a code to book</strong><span>Turn it off to open booking to everyone.</span></div>
+<button id="admin-lock-toggle" class="a11y-switch" type="button" role="switch" aria-checked="false" aria-label="Require 4-digit access code for all sessions">
+              <span class="a11y-switch-track" aria-hidden="true"><span class="a11y-switch-thumb"></span></span>
+              <span class="a11y-switch-label">Off</span>
+            </button>
+          </div>
+<form id="admin-lock-form" style="margin-top:14px;">
+            <div class="portal-row" style="align-items:end;">
+              <div>
+                <label for="admin-lock-code">4-digit code</label>
+                <input id="admin-lock-code" class="code-digit-input" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="e.g., 4829" required>
+              </div>
+              <div class="inline-actions" style="padding-bottom:2px;">
+                <button id="admin-lock-random-btn" class="btn btn-outline btn-sm" type="button">Random code</button>
+                <button id="admin-lock-copy-btn" class="btn btn-outline btn-sm" type="button">Copy code</button>
+                <button class="btn btn-sm" type="submit">Save code</button>
+              </div>
+            </div>
+          </form>
+          <div id="admin-lock-status" class="msg" role="status" aria-live="polite"></div>
+        </div>
+      </section>
 
       <section id="admin-day" class="dash-band portal-card" aria-labelledby="h-day">
         <div class="dash-band-head">
           <h2 id="h-day">Plan this session</h2>
-          <p>Set the place, room notes, and spots for the Saturday or Sunday picked above. Saturdays are open by default; pick any Sunday above to open it.</p>
+          <p>Set the place, room notes, and spots for the session day picked at the top of this tab. Saturdays are open by default; pick any Sunday there to open it.</p>
         </div>
         <div class="dash-band-body">
 <form id="add-day-form">
@@ -662,61 +661,6 @@
             <button class="btn" type="submit" style="margin-top:18px;">Save changes</button>
           </form>
           <div id="admin-status" class="msg" role="status" aria-live="polite"></div>
-        </div>
-      </section>
-
-      <section id="admin-off-dates" class="dash-band portal-card" aria-labelledby="h-offdates">
-        <div class="dash-band-head">
-          <h2 id="h-offdates">Block out no-tutoring dates</h2>
-          <p>Add holidays or off-days here. Families can still sign up for recurring weekly spots anytime, and blocked dates show as a notice on /book.</p>
-        </div>
-        <div class="dash-band-body">
-          <form id="admin-block-date-form" class="portal-row" style="align-items:end;">
-            <div>
-              <label for="admin-block-date">Date to block <span class="opt">*</span></label>
-              <input id="admin-block-date" type="date" required>
-            </div>
-            <div>
-              <label for="admin-block-reason">Reason <span class="opt">(optional)</span></label>
-              <input id="admin-block-reason" type="text" placeholder="e.g., Winter break, Library closed">
-            </div>
-            <div>
-              <button class="btn" type="submit" style="width:100%;">Block date</button>
-            </div>
-          </form>
-          <div id="admin-block-date-status" class="msg" role="status" aria-live="polite"></div>
-          <div id="admin-blocked-dates-list" style="margin-top:14px;"></div>
-        </div>
-      </section>
-
-      <section id="admin-lock" class="dash-band portal-card" aria-labelledby="h-lock">
-        <div class="dash-band-head">
-          <h2 id="h-lock">Early access code</h2>
-          <p>Only families with the 4-digit code can book while this is on.</p>
-          <span id="admin-lock-pill" class="badge-soft">Open to everyone</span>
-        </div>
-        <div class="dash-band-body">
-          <div class="setting-row">
-            <div class="setting-row-info"><strong>Require a code to book</strong><span>Turn it off to open booking to everyone.</span></div>
-<button id="admin-lock-toggle" class="a11y-switch" type="button" role="switch" aria-checked="false" aria-label="Require 4-digit access code for all sessions">
-              <span class="a11y-switch-track" aria-hidden="true"><span class="a11y-switch-thumb"></span></span>
-              <span class="a11y-switch-label">Off</span>
-            </button>
-          </div>
-<form id="admin-lock-form" style="margin-top:14px;">
-            <div class="portal-row" style="align-items:end;">
-              <div>
-                <label for="admin-lock-code">4-digit code</label>
-                <input id="admin-lock-code" class="code-digit-input" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="e.g., 4829" required>
-              </div>
-              <div class="inline-actions" style="padding-bottom:2px;">
-                <button id="admin-lock-random-btn" class="btn btn-outline btn-sm" type="button">Random code</button>
-                <button id="admin-lock-copy-btn" class="btn btn-outline btn-sm" type="button">Copy code</button>
-                <button class="btn btn-sm" type="submit">Save code</button>
-              </div>
-            </div>
-          </form>
-          <div id="admin-lock-status" class="msg" role="status" aria-live="polite"></div>
         </div>
       </section>
       </div>
@@ -782,7 +726,7 @@
 
       <section id="admin-email-broadcast" class="dash-band portal-card" aria-labelledby="h-broadcast">
         <div class="dash-band-head">
-          <h2 id="h-broadcast">Migrate parents &amp; send emails (Resend)</h2>
+          <h2 id="h-broadcast">Send an email</h2>
           <p id="email-bot-badge">Checking Resend email bot status…</p>
           <div class="inline-actions">
             <button id="bc-fill-all" class="btn btn-outline btn-sm" type="button">Fill all</button>
@@ -814,7 +758,7 @@ We’ve launched our new website at sparktutoring.org to make signing up for fre
 Sessions repeat every Saturday (1:00–5:00 PM at Central Branch Library), so you only need to book your weekly spot once — and you can manage or cancel anytime online.</textarea>
             </div>
             <div class="inline-actions" style="margin-top:14px;">
-              <button id="bc-send-btn" class="btn" type="submit">Send via Resend</button>
+              <button id="bc-send-btn" class="btn" type="submit">Send email</button>
             </div>
           </form>
           <div id="admin-bc-status" class="msg" role="status" aria-live="polite"></div>

@@ -4,3 +4,6 @@ node_modules/
 public/*.html
 public/js/
 public/css/
+
+# never commit keys
+*service-account*.json

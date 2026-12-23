@@ -132,6 +132,28 @@ export function reminderEmail(b, siteUrl, unsubscribe = '') {
 }
 
 
+const claimBy = (ms, timeZone) => new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone }).format(new Date(ms));
+
+/** A weekly spot opened for the next family on the waitlist. entry: { id, parentName, studentName, timeKey, subject, date, location, offerExpiresAt } */
+export function spotOpenEmail(e, siteUrl, timeZone, unsubscribe = '') {
+  const b = { date: e.date, location: e.location, students: [{ name: e.studentName, subject: e.subject, slots: [e.timeKey] }] };
+  const name = firstName(e.studentName) || 'your student';
+  const time = timeText([e.timeKey]);
+  const hi = `Hi ${firstName(e.parentName) || 'there'},`;
+  const lead = `A weekly ${time} spot opened up, and ${name} is next on the waitlist. The first session would be ${longDay(e.date)}.`;
+  const hold = `We’re holding it for you until ${claimBy(e.offerExpiresAt, timeZone)}. After that it goes to the next family.`;
+  const url = `${siteUrl}/book?claim=${encodeURIComponent(e.id)}`;
+  return {
+    subject: `A ${time} spot opened up for ${name}`,
+    html: emailShell({
+      title: 'Your spot is ready to claim', siteUrl, unsubscribe, preheader: hold,
+      body: p(esc(hi)) + p(esc(lead)) + details(b) + `<p style="margin:0;">${esc(hold)}</p>`,
+      cta: 'Claim this spot', ctaUrl: url,
+    }),
+    text: `${hi}\n\n${lead}\n\n${plain(b)}\n\n${hold}\n\nClaim this spot: ${url}\n\nSpark Tutoring${leave(unsubscribe)}`,
+  };
+}
+
 // Invitation design for families who already have a reserved spot.
 // The caller supplies the existing claim URL and reservation details.
 export function claimSpotEmail({ parentName = '', slots = [], claimUrl, siteUrl }) {

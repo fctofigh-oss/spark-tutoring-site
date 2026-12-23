@@ -1,0 +1,119 @@
+rules_version = '2';
+
+// Paste this into Firebase console > Firestore Database > Rules.
+// The website's server uses its own key (FIREBASE_SERVICE_ACCOUNT in Cloudflare), so it must be set up
+// and the matching site version must be live BEFORE these are published. See FIRESTORE.md.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function userEmail() {
+      return isSignedIn() && request.auth.token.email != null
+        ? request.auth.token.email.lower()
+        : "";
+    }
+    function assignedRole() {
+      let docPath = /databases/$(database)/documents/sessions/role_assignments;
+      return isSignedIn() && exists(docPath) && userEmail() in get(docPath).data.byEmail
+        ? get(docPath).data.byEmail[userEmail()].role
+        : "";
+    }
+    function isExecutive() {
+      return userEmail() == "fctofigh@gmail.com"
+        || assignedRole() == "executive"
+        || (isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get("role", "") in ["admin", "executive"]);
+    }
+    function isMod() {
+      return assignedRole() == "mod";
+    }
+    function isWorkshopHost() {
+      return assignedRole() == "workshop_host";
+    }
+    function isStaff() {
+      return assignedRole() in ["executive", "mod", "workshop_host", "tutor"] || isExecutive();
+    }
+
+    // Session days, workshops, team, photos and settings are public, one at a time.
+    // Tutoring logs and the list of roles are for the team.
+    match /sessions/{docId} {
+      function isTeamOnly() {
+        return docId == "role_assignments"
+          || docId.matches("^(log|shift)_.*")
+          || (resource != null && resource.data.get("type", "") in ["session_log", "shift_log", "role_assignments"]);
+      }
+      allow get: if !isTeamOnly() || isStaff();
+      allow list: if isStaff();
+      allow write: if isExecutive()
+        || (isMod() && docId.matches("^(log|shift)_.*"))
+        || (isWorkshopHost() && docId.matches("^workshop_.*"));
+    }
+
+    // Profiles: your own, except that only executives can change anyone's role.
+    match /users/{uid} {
+      function isMe() {
+        return isSignedIn() && request.auth.uid == uid;
+      }
+      allow read, delete: if isMe() || isExecutive();
+      allow create: if isExecutive()
+        || (isMe() && request.resource.data.get("role", "parent") == "parent");
+      allow update: if isExecutive()
+        || (isMe() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["role"]));
+    }
+
+    // Invites: readable only with the exact link, claimed once by the invited email.
+    match /claim_invites/{token} {
+      allow get: if true;
+      allow list, create, delete: if isExecutive();
+      allow update: if isSignedIn()
+        && userEmail() == resource.data.email.lower()
+        && resource.data.claimed == false
+        && request.resource.data.claimed == true
+        && request.resource.data.get("claimedByUid", request.auth.uid) == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["claimed", "claimedAt", "claimedByUid"]);
+    }
+
+    // Bookings, waitlist, cancellations, SAT requests and tutor applications:
+    // each family sees and changes only its own; executives see all.
+    match /bookings/{bookingId} {
+      function isOwn(data) {
+        return isSignedIn() && data.get("userId", "") == request.auth.uid;
+      }
+      // Joining the waitlist: under your own email, at the end of the line, without an offer.
+      function fairPlaceInLine(data) {
+        return !("queued" in data)
+          || (data.queued == true && data.offerExpiresAt == 0
+              && data.parentEmail == userEmail() && data.createdAt == request.time);
+      }
+      function isTutorApplication(data) {
+        return data.type == "tutor_application" && data.status == "pending"
+          && data.keys().hasOnly(["type", "status", "name", "email", "parentEmail", "phone", "school", "grade",
+                                  "subjects", "shift", "satScore", "notes", "submittedAt", "createdAt"])
+          && data.name is string && data.name.size() <= 200
+          && data.email is string && data.email.size() <= 254
+          && data.get("notes", "").size() <= 5000;
+      }
+
+      allow get: if isSignedIn() && (resource == null || isOwn(resource.data) || isExecutive());
+      // Plain field names here: the database has to match these against the page's query.
+      allow list: if (isSignedIn() && resource.data.userId == request.auth.uid)
+        || (isSignedIn() && request.auth.token.email_verified == true
+            && resource.data.parentEmail == request.auth.token.email)
+        || isExecutive();
+      allow create: if isExecutive()
+        || isTutorApplication(request.resource.data)
+        || (isOwn(request.resource.data)
+            && request.resource.data.type in ["tutoring", "mailing_list", "sat_request", "workshop"]
+            && !("unsubscribed" in request.resource.data)
+            && fairPlaceInLine(request.resource.data));
+      // Waitlist entries change only on the server, so nobody can give themselves an offer.
+      allow update: if isExecutive()
+        || (isOwn(resource.data) && isOwn(request.resource.data)
+            && request.resource.data.type == resource.data.type
+            && !("queued" in resource.data) && !("queued" in request.resource.data)
+            && !("unsubscribed" in request.resource.data));
+      allow delete: if isOwn(resource.data) || isExecutive();
+    }
+  }
+}

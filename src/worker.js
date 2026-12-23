@@ -1,6 +1,7 @@
 import { SLOTS, slotLabel, sessionEndMs, sessionStartMs, weekStatus } from './schedule.js';
-import { adminFrom, currentWeek, parentEmailsOn, sampleBooking, send, sendConfirmation, sendReminders } from './bot.js';
-import { clean, confirmationEmail, emailShell, esc, reminderEmail } from './emails.js';
+import { adminFrom, currentWeek, offerSpots, parentEmailsOn, useServerKey, sampleBooking, send, sendConfirmation, sendReminders } from './bot.js';
+import { clean, confirmationEmail, emailShell, esc, reminderEmail, timeText } from './emails.js';
+import { handleFamily } from './family.js';
 import { handleMailingList, unsubscribeUrl, withoutOptOuts } from './mailing.js';
 
 const json = (data, status = 200) =>
@@ -111,12 +112,14 @@ async function handleEmailApi(request, env, origin) {
 
   if (kind === 'waitlist_join') {
     if (!isEmail(d.email)) return json({ ok: false, error: 'Valid email required.' }, 400);
+    const times = (Array.isArray(d.times) ? d.times : []).filter((t) => SLOTS.includes(t));
+    const what = times.length ? `${esc(timeText(times))} waitlist${clean(d.studentName) ? ` for ${esc(clean(d.studentName))}` : ''}` : 'waitlist';
     const html = wrapEmailHtml(
       'You’re on the Spark Tutoring waitlist',
       `<p>Hi ${esc(clean(d.name) || 'there')},</p>
-       <p>Thanks for joining the waitlist! We’ll email you as soon as a tutoring spot opens up.</p>`,
-      'View Schedule',
-      `${siteUrl}/book`,
+       <p>You’re on the ${what}. When it’s your turn, we’ll email you and hold the spot for 24 hours so you can claim it.</p>`,
+      'See your place in line',
+      `${siteUrl}/account`,
       await leaveUrl(d.email)
     );
     const r = await resendSend(apiKey, {
@@ -244,6 +247,7 @@ async function handleEmailApi(request, env, origin) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    useServerKey(env);
 
     if (url.pathname === '/api/session' && request.method === 'GET') {
       const tz = env.TIMEZONE || 'America/New_York';
@@ -288,11 +292,20 @@ export default {
       return handleMailingList(request, env, url.origin, json);
     }
 
+    const family = await handleFamily(request, url, json);
+    if (family) return family;
+
     return env.ASSETS.fetch(request);
   },
 
-  // The reminder timer (see "triggers" in wrangler.jsonc)
+  // The timers (see "triggers" in wrangler.jsonc)
   async scheduled(event, env) {
+    useServerKey(env);
+    if (event.cron === '*/15 * * * *') {
+      const offers = await offerSpots(env, event.scheduledTime, env.SITE_URL || 'https://sparktutoring.org');
+      console.log('waitlist', JSON.stringify(offers));
+      return;
+    }
     const result = await sendReminders(env, event.scheduledTime, env.SITE_URL || 'https://sparktutoring.org');
     console.log('reminders', JSON.stringify(result));
   },

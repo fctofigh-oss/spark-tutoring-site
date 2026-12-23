@@ -3,8 +3,9 @@
 //
 // Nothing goes to parents unless PARENT_EMAILS is "on" in wrangler.jsonc.
 import { SLOTS, addDays, isClosedDay, slotLabel, todayYMD, weekStatus, weekdayOf, zonedParts } from './schedule.js';
-import { confirmationEmail, reminderEmail } from './emails.js';
+import { confirmationEmail, reminderEmail, spotOpenEmail } from './emails.js';
 import { unsubscribeUrl } from './mailing.js';
+import { firstSessionFor, hasOffer, HOLD_HOURS, isQueued, lineFor, offerRanOut } from './waitlist.js';
 
 const PROJECT = 'spark-tutoring-2826d';
 const API_KEY = 'AIzaSyBke7emEN0kjDmwVKtYSAwjVatEavQwFXg'; // Firebase's public web key, the same one the pages use
@@ -25,8 +26,41 @@ function decode(v) {
 }
 const fields = (f = {}) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, decode(v)]));
 
-async function fsPost(method, body) {
-  const r = await fetch(`${FS}:${method}?key=${API_KEY}`, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(5000) });
+// The server reads family records with its own key: FIREBASE_SERVICE_ACCOUNT, a Cloudflare secret holding the
+// service account's JSON. Without it, the server can only see what a logged-out visitor can.
+let serverKey = '';
+let serverToken = { value: '', until: 0 };
+export function useServerKey(env) {
+  const next = env?.FIREBASE_SERVICE_ACCOUNT || '';
+  if (next !== serverKey) serverToken = { value: '', until: 0 };
+  serverKey = next;
+}
+
+const b64url = (x) => btoa(typeof x === 'string' ? x : String.fromCharCode(...new Uint8Array(x))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+async function serverAuth() {
+  if (!serverKey) return {};
+  if (Date.now() > serverToken.until) {
+    const account = JSON.parse(serverKey);
+    const now = Math.floor(Date.now() / 1000);
+    const claims = { iss: account.client_email, scope: 'https://www.googleapis.com/auth/datastore', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 };
+    const unsigned = `${b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${b64url(JSON.stringify(claims))}`;
+    const der = Uint8Array.from(atob(account.private_key.replace(/-----[^-]+-----|\s/g, '')), (c) => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+    const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(unsigned));
+    const r = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${unsigned}.${b64url(signature)}` }).toString(),
+    });
+    if (!r.ok) throw new Error(`Server sign-in ${r.status}`);
+    const t = await r.json();
+    serverToken = { value: t.access_token, until: Date.now() + (t.expires_in - 300) * 1000 };
+  }
+  return { Authorization: `Bearer ${serverToken.value}` };
+}
+
+export async function fsPost(method, body) {
+  const r = await fetch(`${FS}:${method}?key=${API_KEY}`, { method: 'POST', headers: await serverAuth(), body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error(`Firestore ${method} ${r.status}`);
   return r.json();
 }
@@ -40,14 +74,14 @@ export async function readSchedule(from) {
   }
   const found = await fsPost('batchGet', {
     documents: ['site_config', ...days].map((id) => `${ROOT}/sessions/${id}`),
-    mask: { fieldPaths: ['closed', 'defaultDay', 'location', 'locationName', 'locationAddress', 'locationNotes'] },
+    mask: { fieldPaths: ['closed', 'defaultDay', 'location', 'locationName', 'locationAddress', 'locationNotes', 'slots', 'defaultCapacity'] },
   });
   const docs = new Map(found.filter((x) => x.found).map((x) => [x.found.name.split('/').pop(), fields(x.found.fields)]));
   const config = docs.get('site_config') || {};
   return { config, mainDay: Number(config.defaultDay ?? 6) === 0 ? 0 : 6, day: (date) => docs.get(date) };
 }
 
-async function queryBookings(field, value) {
+export async function queryBookings(field, value) {
   const rows = await fsPost('runQuery', {
     structuredQuery: {
       from: [{ collectionId: 'bookings' }],
@@ -55,9 +89,23 @@ async function queryBookings(field, value) {
     },
   });
   return rows.filter((r) => r.document).map((r) => ({
-    id: r.document.name.split('/').pop(), savedAt: Date.parse(r.document.createTime), ...fields(r.document.fields),
+    id: r.document.name.split('/').pop(), savedAt: Date.parse(r.document.createTime), version: r.document.updateTime, ...fields(r.document.fields),
   }));
 }
+
+/** Records in `sessions` whose id is in [from, to), or all of them. */
+export async function readSessions(from = '', to = '') {
+  const edge = (op, id) => ({ fieldFilter: { field: { fieldPath: '__name__' }, op, value: { referenceValue: `${ROOT}/sessions/${id}` } } });
+  const rows = await fsPost('runQuery', {
+    structuredQuery: {
+      from: [{ collectionId: 'sessions' }],
+      ...(from ? { where: { compositeFilter: { op: 'AND', filters: [edge('GREATER_THAN_OR_EQUAL', from), edge('LESS_THAN', to)] } } } : {}),
+    },
+  });
+  return rows.filter((r) => r.document).map((r) => ({ ...fields(r.document.fields), id: r.document.name.split('/').pop() }));
+}
+
+export const bookingPath = (id) => `${ROOT}/bookings/${id}`;
 
 /* ---------- who left the mailing list ---------- */
 const sha = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].slice(0, 10).map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -132,7 +180,7 @@ export function groupByParent(bookings, date, schedule) {
   return [...parents.values()].map(({ tokens, ...g }) => ({ ...g, token: tokens.size === 1 ? [...tokens][0] : '' }));
 }
 
-const active = (b) => (b.type || 'tutoring') === 'tutoring' && b.status !== 'cancelled';
+export const active = (b) => (b.type || 'tutoring') === 'tutoring' && b.status !== 'cancelled';
 const runsOn = (b, date) => (b.recurring
   ? (b.startDate || b.date || '') <= date && !(b.cancelledDates || []).includes(date)
   : b.date === date);
@@ -190,6 +238,77 @@ export async function sendReminders(env, now, siteUrl, pause = 600) {
     await new Promise((res) => setTimeout(res, pause)); // Resend allows about two a second
   }
   return { date, sent, failed };
+}
+
+/* ---------- the waitlist ---------- */
+/** Changes a waitlist entry only if nobody touched it since it was read, so two timers can't both offer it. */
+async function patchEntry(id, version, values) {
+  const enc = (v) => (typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? { integerValue: String(v) } : { stringValue: v });
+  const r = await fsPost('commit', {
+    writes: [{
+      update: { name: `${ROOT}/bookings/${id}`, fields: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, enc(v)])) },
+      updateMask: { fieldPaths: Object.keys(values) },
+      currentDocument: version ? { updateTime: version } : { exists: true },
+    }],
+  });
+  return r.writeResults?.[0]?.updateTime;
+}
+
+/** Runs on a timer. Offers every open weekly spot to the next family in line, and ends offers nobody claimed. */
+export async function offerSpots(env, now, siteUrl, pause = 600) {
+  if (!parentEmailsOn(env) || !env.RESEND_API_KEY) return { skipped: 'parent emails are off' };
+  const timeZone = env.TIMEZONE || 'America/New_York';
+  const entries = (await queryBookings('queued', { booleanValue: true })).filter(isQueued);
+  const result = { offered: 0, expired: 0, failed: 0 };
+  if (!entries.length) return result;
+
+  for (const e of entries.filter((x) => offerRanOut(x, now))) {
+    try {
+      await patchEntry(e.id, e.version, { queued: false });
+      result.expired++;
+    } catch { result.failed++; }
+  }
+
+  const [schedule, weekly] = await Promise.all([
+    readSchedule(todayYMD(now, timeZone)),
+    queryBookings('recurring', { booleanValue: true }),
+  ]);
+  for (const weekday of new Set(entries.map((e) => (e.dayOfWeek === 0 ? 0 : 6)))) {
+    const date = firstSessionFor(weekday, { now, timeZone, mainDay: schedule.mainDay, flagFor: (d) => schedule.day(d)?.closed });
+    if (!date) continue;
+    const oneOff = (await queryBookings('date', { stringValue: date })).filter((b) => !b.recurring);
+    // a family skipping one week still has their weekly spot, so cancelledDates doesn't open one here
+    const taken = [...weekly, ...oneOff].filter(active);
+    for (const timeKey of SLOTS) {
+      const line = lineFor(entries, timeKey, now).filter((e) => (e.dayOfWeek === 0 ? 0 : 6) === weekday);
+      if (!line.length) continue;
+      const label = `${slotLabel(timeKey).start} PM`;
+      const cap = Number(schedule.day(date)?.slots?.[label] ?? schedule.config.defaultCapacity ?? 4);
+      let free = cap - taken.filter((b) => b.time === label).length - line.filter((e) => hasOffer(e, now)).length;
+      for (const e of line) {
+        if (free <= 0) break;
+        if (hasOffer(e, now) || !isEmail(e.parentEmail)) continue;
+        const offerExpiresAt = now + HOLD_HOURS * 3600_000;
+        let version;
+        try {
+          version = await patchEntry(e.id, e.version, { offerExpiresAt, offerDate: date });
+        } catch { result.failed++; continue; } // they just left, or another timer got here first
+        const email = String(e.parentEmail).trim().toLowerCase();
+        const mail = spotOpenEmail({ ...e, date, offerExpiresAt, location: placeFor(schedule, date, e.location) }, siteUrl, timeZone, await unsubscribeUrl(env, email, siteUrl));
+        const r = await send(env, { to: email, ...mail }, `offer/${e.id}/${offerExpiresAt}`).catch(() => ({ ok: false }));
+        if (r.ok) {
+          free--;
+          result.offered++;
+        } else {
+          // they never heard about it: put them back, and let the next family have a turn
+          result.failed++;
+          await patchEntry(e.id, version, { offerExpiresAt: 0, offerDate: '' }).catch(() => {});
+        }
+        await new Promise((res) => setTimeout(res, pause));
+      }
+    }
+  }
+  return result;
 }
 
 /* ---------- who is asking ---------- */
