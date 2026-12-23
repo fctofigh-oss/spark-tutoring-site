@@ -487,11 +487,12 @@
     <!-- ADMIN PANEL -->
     <div id="panel-admin" class="hidden">
       <div id="admin-pane-sessions">
-        <section class="dash-band portal-card" aria-labelledby="family-edit-heading">
+        <section class="dash-band portal-card family-edit-panel" aria-labelledby="family-edit-heading">
           <h2 id="family-edit-heading">Edit family details</h2>
-          <p class="hint">Form preview. Changes are not saved to existing family records.</p>
+          <p class="hint">Edit form preview. Changes are not saved to existing family records.</p>
           <details>
             <summary class="button">Open edit form</summary>
+            <p class="hint">Choose a grade and subject, or use the suggested session options below.</p>
             <fieldset class="book-section" style="margin-top:20px;">
               <legend>Parent or guardian</legend>
               <div class="field-row">
@@ -540,13 +541,28 @@
             <fieldset class="book-section">
               <legend>Reserved time slot</legend>
               <div class="field-row">
-                <label class="field">Day and date <input class="input" id="edit-slot-day"></label>
-                <label class="field">Time <input class="input" id="edit-slot-time"></label>
+                <label class="field">Day and date <input class="input" id="edit-slot-day" list="edit-day-options" placeholder="Day or date"><datalist id="edit-day-options"><option value="Saturday"></option><option value="Sunday"></option></datalist></label>
+                <label class="field">Time <input class="input" id="edit-slot-time" list="edit-time-options" placeholder="Choose a time">
+                  <datalist id="edit-time-options"><option value="1:00 PM"></option><option value="1:30 PM"></option><option value="2:00 PM"></option><option value="2:30 PM"></option><option value="3:00 PM"></option><option value="3:30 PM"></option><option value="4:00 PM"></option><option value="4:30 PM"></option></datalist></label>
               </div>
-              <label class="field">Library branch <input class="input" id="edit-slot-location"></label>
+              <label class="field">Library branch <input class="input" id="edit-slot-location" list="edit-branch-options" placeholder="Choose a library">
+                <datalist id="edit-branch-options"><option value="Central Branch Library"></option><option value="Miller Branch Library"></option></datalist></label>
             </fieldset>
           </details>
         </section>
+        <style>
+          .family-edit-panel details { margin-top: 14px; }
+          .family-edit-panel summary { cursor: pointer; }
+          .family-edit-panel .book-section { border: 1px solid var(--line-2); border-radius: 14px; padding: 16px; margin: 18px 0; min-width: 0; background: var(--surface); }
+          .family-edit-panel .book-section > legend { float: none; width: auto; padding: 0 6px; color: var(--gold-2); font-size: 19px; }
+          .family-edit-panel .field { display: block; min-width: 0; }
+          .family-edit-panel .chip-group input:checked + label { background: rgba(255,192,0,.16); border-color: var(--gold); color: var(--gold-2); }
+          @media (max-width: 560px) {
+            .family-edit-panel .book-section { padding: 12px; }
+            .family-edit-panel .field-row { grid-template-columns: minmax(0,1fr); }
+          }
+        </style>
+
 
         <div class="board-top portal-card">
           <div class="board-pick">
