@@ -1875,7 +1875,13 @@ async function loadAdminRoster() {
             .filter(([, value]) => value != null && String(value).trim() !== "")
             .map(([label, value]) => `<p><span>${label}:</span> ${esc(value)}</p>`).join("")}
         </div>
-        <div class="actions"><button class="button button-sm" type="button" data-edit-session aria-label="Edit ${esc(b.parentName || "parent")}">Edit</button></div>
+        <div class="actions"><button class="button button-sm" type="button" data-edit-session data-edit-values="${esc(JSON.stringify({
+          parentName: b.parentName, email: b.parentEmail, phone: b.parentPhone,
+          studentName: b.studentName, school: b.school, grade: b.grade, subject: b.subject,
+          topic: b.topic || b.note, notes: b.notes || b.note,
+          firstTime: b.firstTime, photo: b.photoConsent ?? b.photoOk,
+          day: b.date, time: blockLabel(t), location: b.location
+        }))}" aria-label="Edit ${esc(b.parentName || "parent")}">Edit</button></div>
       </li>`).join("");
     const pips = Array.from({ length: Math.min(total, 12) }, (_, i) => `<i${i < here.length ? ' class="on"' : ""}></i>`).join("");
     return `<div class="board-row">
