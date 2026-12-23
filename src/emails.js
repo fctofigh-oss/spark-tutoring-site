@@ -130,3 +130,36 @@ export function reminderEmail(b, siteUrl, unsubscribe = '') {
     text: `${hi}\n\n${lead}\n\n${plain(b)}\n\n${bring}\n${change}\n\nView or cancel: ${manageUrl(b, siteUrl)}\n\nSpark Tutoring${leave(unsubscribe)}`,
   };
 }
+
+
+// Invitation design for families who already have a reserved spot.
+// The caller supplies the existing claim URL and reservation details.
+export function claimSpotEmail({ parentName = '', slots = [], claimUrl, siteUrl }) {
+  const greeting = firstName(parentName);
+  const rows = slots.map((slot) => {
+    const label = [clean(slot.studentName), clean(slot.day), clean(slot.time), clean(slot.location, 120)]
+      .filter(Boolean);
+    return label.length ? row('Reserved', label.map(esc).join('<br>')) : '';
+  }).join('');
+  const body = [
+    p(greeting ? `Hi ${esc(greeting)},` : 'Hello,'),
+    p('Your Spark Tutoring spot is reserved. Finish setting up your family account to review your details and get ready for your session.'),
+    rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;border-bottom:1px solid #e3e8f3;">${rows}</table>` : '',
+    p('Use the button below to claim your spot. If anything looks incorrect, reply to this email and we’ll help.')
+  ].join('');
+  return {
+    subject: 'Claim your spot at Spark Tutoring',
+    html: emailShell({
+      title: 'Claim your spot',
+      preheader: 'Finish your family setup for your reserved Spark Tutoring session.',
+      body, cta: 'Claim your spot', ctaUrl: claimUrl, siteUrl
+    }),
+    text: [
+      greeting ? `Hi ${greeting},` : 'Hello,',
+      'Your Spark Tutoring spot is reserved. Finish setting up your family account.',
+      ...slots.map(slot => [slot.studentName, slot.day, slot.time, slot.location].filter(Boolean).join(' · ')),
+      `Claim your spot: ${claimUrl}`,
+      `Questions? Reply to this email or write to ${CONTACT}.`
+    ].filter(Boolean).join('\n\n')
+  };
+}
