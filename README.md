@@ -28,7 +28,7 @@ No additional paid service was added. Static Pages requests are free and unlimit
 
 ## Build, preview and deploy
 
-Wrangler **4.159.0** is pinned in `package.json` and `package-lock.json`. On another computer, install Node.js 22.12 or newer and run `npm ci`.
+Wrangler **4.177.0** is pinned in `package.json` and `package-lock.json`. On another computer, install Node.js 22.19 or newer and run `npm ci`.
 
 For the normal Cloudflare development workflow:
 
@@ -62,6 +62,19 @@ The supplied **Pages upload ZIP** is already built. In the [Cloudflare dashboard
 
 The ZIP contains the static website, a prebundled `_worker.js` and `_routes.json` scoped to `/api/*`. Normal static assets bypass the Worker. No dashboard build command is needed. Future Pages upload ZIPs must include the updated server bundle and routes as well as the edited public files. See [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/).
 
+## Accounts, bookings and access rules
+
+`public/account.html` and `public/account.js` run the family portal on Firebase. `firestore.rules` decides who can read or change data; hiding things in the page does not protect them.
+
+- `users`: private to each family and admins. The admin role can only be set by hand in the Firebase console.
+- `bookings`: private to the family that made the booking and admins.
+- `occupancy`: schedule-only copy of each booking (no names or emails) used to count open spots. An admin sign-in repairs it automatically.
+- `sessions`: Saturdays, locations and workshops. Do not put personal information here.
+
+**Deploying the site does not publish the rules.** After changing `firestore.rules`, paste it into Firebase console → Firestore Database → Rules and select Publish, then sign in to the site once as an admin.
+
+Security headers live in `public/_headers`. If a page needs a new outside script, embed or API, add its address to `Content-Security-Policy` there or the browser will block it.
+
 ## Donations
 
 The Donate page embeds the Spark Tutoring HCB donation form with a responsive width and a direct link fallback. The destination is https://hcb.hackclub.com/donations/start/spark-tutoring.
@@ -75,6 +88,8 @@ The Donate page embeds the Spark Tutoring HCB donation form with a responsive wi
 - `public/site-config.js`: donation payment-page URL.
 - `public/assets/`: local photos and the primary `spark-logo.png`. Its artwork and transparent background are preserved; `.spark-logo-frame` controls framing and sizing without painting a background.
 - `worker/impact-api.js`: server-only aggregate data integration.
+- `public/account.html`, `public/account.js`: family portal and admin panel.
+- `firestore.rules`: database access rules (published separately, see above).
 - `worker/index.js`: API routing and static asset fallback.
 
 The HTML files are edited directly. Shared navigation and footer markup appears in each page; update each copy when changing links. Rebuild and republish after source changes. Contact links open the visitor's email app; email list submissions go to Google Forms.

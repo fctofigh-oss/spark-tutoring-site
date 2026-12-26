@@ -1,0 +1,147 @@
+rules_version = '2';
+
+// These rules are what actually protects family data; the website code cannot.
+// They take effect only after being published: Firebase console > Firestore Database > Rules.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'parent') == 'admin';
+    }
+
+    function isText(value, limit) {
+      return value is string && value.size() <= limit;
+    }
+
+    // Profiles. Nobody can grant themselves the admin role: set it by hand in the Firebase console.
+    match /users/{uid} {
+      function profileFields() {
+        return ['name', 'savedStudentName', 'savedStudentGrade', 'savedStudentSubject', 'savedStudents', 'onMailingList'];
+      }
+      function validProfile(data) {
+        return isText(data.get('name', ''), 120)
+          && isText(data.get('savedStudentName', ''), 80)
+          && isText(data.get('savedStudentGrade', ''), 2)
+          && isText(data.get('savedStudentSubject', ''), 40)
+          && data.get('savedStudents', []) is list
+          && data.get('savedStudents', []).size() <= 6
+          && data.get('onMailingList', false) is bool;
+      }
+
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(profileFields().concat(['email', 'role', 'createdAt']))
+        && request.resource.data.get('role', 'parent') == 'parent'
+        && request.resource.data.get('email', request.auth.token.email) == request.auth.token.email
+        && validProfile(request.resource.data);
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(profileFields())
+        && validProfile(request.resource.data);
+    }
+
+    // Schedule, locations and workshops. No personal information belongs here.
+    match /sessions/{sessionId} {
+      // Signed-out visitors need only the default location shown beside the login form.
+      allow get: if sessionId == '__config__' || signedIn();
+      allow list: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Bookings and mailing-list entries: student names, grades and parent emails.
+    match /bookings/{bookingId} {
+      function ownsNew() {
+        return request.resource.data.userId == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+      }
+      function validFamily(data) {
+        return isText(data.parentName, 120)
+          && isText(data.studentName, 80)
+          && data.grade in ['', 'K', '1', '2', '3', '4', '5', '6', '7', '8'];
+      }
+      function saturdayIsOpen(date) {
+        return !exists(/databases/$(database)/documents/sessions/$(date))
+          || get(/databases/$(database)/documents/sessions/$(date)).data.get('closed', false) == false;
+      }
+      function validTutoring(data) {
+        return data.keys().hasOnly(['type', 'userId', 'parentName', 'parentEmail', 'date', 'startDate', 'time',
+            'recurring', 'studentName', 'grade', 'subject', 'note', 'createdAt'])
+          && data.parentEmail == request.auth.token.email
+          && data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && data.startDate == data.date
+          && data.time in ['1:00 PM', '1:30 PM', '2:00 PM', '2:30 PM', '3:00 PM', '3:30 PM', '4:00 PM', '4:30 PM']
+          && data.recurring is bool
+          && isText(data.subject, 40)
+          && isText(data.note, 500)
+          && saturdayIsOpen(data.date);
+      }
+      function matchesWorkshop(data, workshop) {
+        return workshop.get('type', '') == 'workshop'
+          && workshop.get('open', true) == true
+          && data.workshopTitle == workshop.title
+          && data.date == workshop.date
+          && data.time == workshop.time;
+      }
+      function validWorkshop(data) {
+        return data.keys().hasOnly(['type', 'workshopId', 'workshopTitle', 'date', 'time', 'location', 'userId',
+            'parentName', 'parentEmail', 'studentName', 'grade', 'note', 'createdAt'])
+          && data.parentEmail == request.auth.token.email
+          && isText(data.location, 300)
+          && isText(data.note, 500)
+          && matchesWorkshop(data, get(/databases/$(database)/documents/sessions/$(data.workshopId)).data);
+      }
+      function validMailingList(data) {
+        return data.keys().hasOnly(['type', 'status', 'userId', 'parentName', 'parentEmail', 'studentName',
+            'grade', 'requestedDate', 'createdAt'])
+          && data.status == 'waitlist'
+          && isText(data.parentEmail, 254)
+          && isText(data.requestedDate, 10);
+      }
+      function hasOccupancy() {
+        return existsAfter(/databases/$(database)/documents/occupancy/$(bookingId));
+      }
+
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow create: if signedIn() && ownsNew() && validFamily(request.resource.data) && (
+        (request.resource.data.type == 'tutoring' && validTutoring(request.resource.data) && hasOccupancy())
+        || (request.resource.data.type == 'workshop' && validWorkshop(request.resource.data) && hasOccupancy())
+        || (request.resource.data.type == 'mailing_list' && validMailingList(request.resource.data))
+      );
+      allow update: if isAdmin();
+      allow delete: if isAdmin()
+        || (signedIn() && resource.data.userId == request.auth.uid && !hasOccupancy());
+    }
+
+    // Schedule-only mirror of bookings, so families can see open spots without seeing each other.
+    match /occupancy/{bookingId} {
+      function mirrorsMyBooking(data, booking) {
+        return booking.userId == request.auth.uid
+          && data.type == booking.type
+          && data.date == booking.date
+          && data.time == booking.time
+          && ((data.type == 'tutoring'
+              && data.keys().hasOnly(['type', 'date', 'startDate', 'time', 'recurring'])
+              && data.startDate == booking.startDate
+              && data.recurring == booking.recurring)
+            || (data.type == 'workshop'
+              && data.keys().hasOnly(['type', 'workshopId', 'date', 'time'])
+              && data.workshopId == booking.workshopId));
+      }
+
+      allow read: if signedIn();
+      allow create: if isAdmin()
+        || (signedIn() && mirrorsMyBooking(request.resource.data,
+              getAfter(/databases/$(database)/documents/bookings/$(bookingId)).data));
+      allow update: if isAdmin();
+      allow delete: if isAdmin()
+        || (signedIn() && !existsAfter(/databases/$(database)/documents/bookings/$(bookingId)));
+    }
+
+    // Everything not listed above is denied.
+  }
+}
