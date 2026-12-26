@@ -8,7 +8,7 @@ if command -v node >/dev/null 2>&1; then
 elif [ -x /Applications/ChatGPT.app/Contents/Resources/cua_node/bin/node ]; then
   cloudflare_node=/Applications/ChatGPT.app/Contents/Resources/cua_node/bin/node
 else
-  echo "Install Node.js 22.12 or newer, then run this command again." >&2
+  echo "Install Node.js 22.19 or newer, then run this command again." >&2
   exit 1
 fi
 
